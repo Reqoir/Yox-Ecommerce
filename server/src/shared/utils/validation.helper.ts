@@ -67,3 +67,12 @@ export const zodSafeParse = <T>(schema: ZodSchema<T>, data: unknown): T | null =
   const result = schema.safeParse(data);
   return result.success ? result.data : null;
 };
+
+/**
+ * Escape regular expression special characters to treat user search inputs as literal strings.
+ * Strictly prevents NoSQL Regex Injection and ReDoS attacks.
+ */
+export const escapeRegex = (input: string): string => {
+  if (typeof input !== 'string') return '';
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};

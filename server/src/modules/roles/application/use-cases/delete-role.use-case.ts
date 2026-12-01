@@ -7,6 +7,7 @@ import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import { NotFoundError, ValidationError } from '@core/application/errors/application.error';
 import { IRoleRepository } from '../../domain/repositories/role.repository.interface';
 import { IUserRepository } from '../../../users/domain/repositories/user.repository.interface';
+import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 
 export class DeleteRoleUseCase implements IUseCase<string, void> {
   constructor(
@@ -30,5 +31,20 @@ export class DeleteRoleUseCase implements IUseCase<string, void> {
     }
 
     await this.roleRepository.delete(id);
+
+    // Record audit log for role deletion
+    try {
+      await AuditLogService.getInstance()?.record({
+        actorId: 'ADMIN',
+        actorRole: 'ADMIN',
+        action: 'ROLE_DELETED',
+        resourceType: 'Role',
+        resourceId: id,
+        description: `Deleted custom role "${role.name}" (ID: ${id})`,
+        before: { name: role.name, permissions: role.permissions, level: role.level },
+      });
+    } catch (auditErr: any) {
+      console.error('[AuditLog] Failed to record role deletion audit log:', auditErr?.message);
+    }
   }
 }

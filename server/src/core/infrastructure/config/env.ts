@@ -82,9 +82,42 @@ const envSchema = z.object({
   SHIPROCKET_WEBHOOK_SECRET: z.string().default(''),
   SHIPROCKET_PICKUP_LOCATION_NAME: z.string().default('warehouse'),
   SHIPROCKET_PICKUP_POSTCODE: z.string().default('400051'),
-});
+
+  // ── Audit Outbox ──────────────────────────────────────────────────────────
+  AUDIT_OUTBOX_DIR: z.string().optional(),
+
+  // ── Token Replay Protection Pepper ─────────────────────────────────────────
+  TOKEN_REPLAY_PEPPER: z
+    .string()
+    .trim()
+    .min(32, 'TOKEN_REPLAY_PEPPER must be at least 32 characters')
+    .refine((val) => new Set(val).size >= 8, {
+      message: 'TOKEN_REPLAY_PEPPER must have sufficient entropy (at least 8 unique characters)',
+    })
+    .optional(),
+}).refine(
+  (data) => {
+    if (data.NODE_ENV === 'production') {
+      return (
+        typeof data.TOKEN_REPLAY_PEPPER === 'string' &&
+        data.TOKEN_REPLAY_PEPPER.trim().length >= 32 &&
+        new Set(data.TOKEN_REPLAY_PEPPER.trim()).size >= 8
+      );
+    }
+    return true;
+  },
+  {
+    message: 'TOKEN_REPLAY_PEPPER is mandatory in production (min 32 chars, >= 8 unique chars).',
+    path: ['TOKEN_REPLAY_PEPPER'],
+  }
+);
 
 export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Validate an arbitrary environment dictionary against envSchema (used for startup & tests).
+ */
+export const validateEnv = (rawEnv: Record<string, unknown>) => envSchema.safeParse(rawEnv);
 
 /**
  * Parse and validate environment variables.

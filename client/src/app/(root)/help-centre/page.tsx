@@ -35,7 +35,7 @@ const CATEGORIES: { id: FAQCategory; label: string }[] = [
   { id: 'sizing', label: 'Sizing & Garment Care' },
 ];
 
-export const FAQS: FAQItem[] = [
+const FAQS: FAQItem[] = [
   // ─── Top Queries ───────────────────────────────────────────────────────────
   {
     id: 'top-1',

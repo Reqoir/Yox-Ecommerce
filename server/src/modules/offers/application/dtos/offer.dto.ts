@@ -3,7 +3,18 @@
  * @layer Application › DTOs
  */
 
+import { z } from 'zod';
 import { OfferType, DiscountType, OfferBanner } from '../../domain/entities/offer.entity';
+
+export const offerListQuerySchema = z.object({
+  page: z.coerce.number().int().positive().optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  search: z.string().trim().max(100, 'Search query cannot exceed 100 characters').optional(),
+  isActive: z.union([z.string(), z.boolean()]).optional(),
+  offerType: z.string().trim().max(50).optional(),
+});
+
+export type OfferListQueryDTO = z.infer<typeof offerListQuerySchema>;
 
 export interface CreateOfferRequestDTO {
   title: string;

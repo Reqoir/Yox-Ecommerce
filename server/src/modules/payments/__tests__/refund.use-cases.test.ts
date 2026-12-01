@@ -1,6 +1,6 @@
 import { ProcessRefundUseCase } from '../application/use-cases/refund.use-cases';
 import { Return } from '../../returns/domain/entities/return.entity';
-import { Payment } from '../domain/entities/payment.entity';
+import { Payment, Refund } from '../domain/entities/payment.entity';
 
 describe('Refund Use Case Unit Tests', () => {
   let mockRefundRepo: any;
@@ -11,7 +11,9 @@ describe('Refund Use Case Unit Tests', () => {
 
   beforeEach(() => {
     mockRefundRepo = {
-      save: jest.fn(async (r) => r),
+      save: jest.fn(async (r) =>
+        r.id ? r : Refund.reconstitute({ ...r.toJSON(), id: 'rfnd_db_unit_001' })
+      ),
       findByReturnId: jest.fn(async () => null),
       findByOrderId: jest.fn(async () => []),
       findByGatewayRefundId: jest.fn(async () => null),
@@ -107,7 +109,9 @@ describe('Refund Use Case Unit Tests', () => {
     expect(mockRazorpayService.createRefund).toHaveBeenCalledWith(
       'pay_test_123456',
       75000,
-      expect.objectContaining({ orderId: 'ord-100', returnId: 'ret-100' })
+      expect.objectContaining({ orderId: 'ord-100', returnId: 'ret-100' }),
+      expect.stringMatching(/^rcpt_/),
+      expect.stringMatching(/^refund_idem_/)
     );
     expect(result.amount).toBe(750);
     expect(result.status).toBe('COMPLETED');

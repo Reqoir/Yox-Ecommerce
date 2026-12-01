@@ -135,6 +135,8 @@ export class RefundRepository implements IRefundRepository {
       paymentId: doc.paymentId,
       orderId: doc.orderId,
       returnId: doc.returnId,
+      reservationKey: doc.reservationKey ?? null,
+      fencingToken: doc.fencingToken ?? null,
       amount: doc.amount,
       paymentMethod: doc.paymentMethod,
       gatewayRefundId: doc.gatewayRefundId,
@@ -152,8 +154,16 @@ export class RefundRepository implements IRefundRepository {
   }
 
   async findByReturnId(returnId: string): Promise<Refund | null> {
-    const doc = await RefundModel.findOne({ returnId }).exec();
-    return doc ? this.toDomain(doc) : null;
+    const activeOrCompleted = await RefundModel.findOne({
+      returnId,
+      status: { $in: ['COMPLETED', 'PROCESSING', 'PENDING'] },
+    })
+      .sort({ createdAt: -1 })
+      .exec();
+    if (activeOrCompleted) return this.toDomain(activeOrCompleted);
+
+    const latest = await RefundModel.findOne({ returnId }).sort({ createdAt: -1 }).exec();
+    return latest ? this.toDomain(latest) : null;
   }
 
   async findByGatewayRefundId(gatewayRefundId: string): Promise<Refund | null> {
@@ -188,10 +198,17 @@ export class RefundRepository implements IRefundRepository {
       if (!doc) throw new Error('Refund record not found for update');
       return this.toDomain(doc);
     } else {
+      const reservationKey =
+        refund.reservationKey ??
+        (refund.returnId
+          ? `return:${refund.returnId}`
+          : `direct:${refund.orderId}:${Number(refund.amount.toFixed(2))}`);
       const created = await RefundModel.create({
         paymentId: refund.paymentId,
         orderId: refund.orderId,
         returnId: refund.returnId,
+        reservationKey,
+        fencingToken: refund.fencingToken ?? null,
         amount: refund.amount,
         paymentMethod: refund.paymentMethod,
         gatewayRefundId: refund.gatewayRefundId,

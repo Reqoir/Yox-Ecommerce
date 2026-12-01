@@ -9,6 +9,7 @@ import { IOfferRepository } from '../../domain/repositories/offer.repository.int
 import { Offer } from '../../domain/entities/offer.entity';
 import { OfferModel, IOfferDocument } from '../models/offer.model';
 import { Types } from 'mongoose';
+import { escapeRegex } from '@shared/utils/validation.helper';
 
 export class OfferRepository implements IOfferRepository {
   private mapToDomain(doc: IOfferDocument): Offer {
@@ -86,21 +87,25 @@ export class OfferRepository implements IOfferRepository {
     if (query.offerType) {
       filter.offerType = query.offerType;
     }
-    if (query.search) {
-      filter.$or = [
-        { title: { $regex: query.search, $options: 'i' } },
-        { code: { $regex: query.search, $options: 'i' } },
-        { description: { $regex: query.search, $options: 'i' } },
-      ];
+    if (query.search && typeof query.search === 'string') {
+      const trimmed = query.search.trim();
+      if (trimmed.length > 0) {
+        const cleanSearch = escapeRegex(trimmed.slice(0, 100));
+        filter.$or = [
+          { title: { $regex: cleanSearch, $options: 'i' } },
+          { code: { $regex: cleanSearch, $options: 'i' } },
+          { description: { $regex: cleanSearch, $options: 'i' } },
+        ];
+      }
     }
 
-    const limit = parseInt(query.limit) || 50;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(Math.max(parseInt(query.limit) || 50, 1), 100);
+    const page = Math.max(parseInt(query.page) || 1, 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([
-      OfferModel.find(filter).sort({ priority: -1, createdAt: -1 }).skip(skip).limit(limit).exec(),
-      OfferModel.countDocuments(filter).exec(),
+      OfferModel.find(filter).sort({ priority: -1, createdAt: -1 }).skip(skip).limit(limit).maxTimeMS(5000).exec(),
+      OfferModel.countDocuments(filter).maxTimeMS(5000).exec(),
     ]);
 
     return {

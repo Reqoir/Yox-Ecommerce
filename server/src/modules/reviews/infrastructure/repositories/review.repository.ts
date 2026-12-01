@@ -122,7 +122,8 @@ export class ReviewRepository implements IReviewRepository {
     }
 
     if (options.search && options.search.trim()) {
-      const searchRegex = new RegExp(options.search.trim(), 'i');
+      const safeSearch = options.search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(safeSearch, 'i');
       const [matchedProducts, matchedUsers] = await Promise.all([
         ProductModel.find({ name: searchRegex }).select('_id').lean(),
         UserModel.find({ $or: [{ fullName: searchRegex }, { email: searchRegex }] }).select('_id').lean(),
@@ -139,11 +140,14 @@ export class ReviewRepository implements IReviewRepository {
       ];
     }
 
+    const safeSkip = Math.max(0, Number(options.skip) || 0);
+    const safeLimit = Math.min(100, Math.max(1, Number(options.limit) || 20));
+
     const [docs, total, countsResult] = await Promise.all([
       ReviewModel.find(query)
         .sort({ createdAt: -1 })
-        .skip(options.skip)
-        .limit(options.limit)
+        .skip(safeSkip)
+        .limit(safeLimit)
         .lean(),
       ReviewModel.countDocuments(query),
       ReviewModel.aggregate([

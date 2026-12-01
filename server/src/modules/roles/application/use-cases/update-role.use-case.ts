@@ -7,6 +7,7 @@ import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import { NotFoundError, ValidationError } from '@core/application/errors/application.error';
 import { IRoleRepository } from '../../domain/repositories/role.repository.interface';
 import { UpdateRoleRequestDTO, RoleDTO } from '../dtos/role.dto';
+import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 
 export class UpdateRoleUseCase implements IUseCase<{ id: string; data: UpdateRoleRequestDTO }, RoleDTO> {
   constructor(private readonly roleRepository: IRoleRepository) {}
@@ -45,6 +46,21 @@ export class UpdateRoleUseCase implements IUseCase<{ id: string; data: UpdateRol
 
     const savedRole = await this.roleRepository.update(input.id, updatedRole);
     if (!savedRole) throw new NotFoundError('Role not found after update');
+
+    // Record audit log for role update
+    try {
+      await AuditLogService.getInstance()?.record({
+        actorId: (input as any).actorId || 'ADMIN',
+        actorRole: 'ADMIN',
+        action: 'ROLE_UPDATED',
+        resourceType: 'Role',
+        resourceId: savedRole.id,
+        description: `Updated role "${savedRole.name}"`,
+        after: { name: savedRole.name, permissions: savedRole.permissions, level: savedRole.level },
+      });
+    } catch (auditErr: any) {
+      console.error('[AuditLog] Failed to record role update audit log:', auditErr?.message);
+    }
 
     return {
       id: savedRole.id,

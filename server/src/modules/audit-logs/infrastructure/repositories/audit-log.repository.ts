@@ -6,6 +6,7 @@
 import { IAuditLogRepository, AuditLogFilter, PaginatedAuditLogs } from '../../domain/repositories/audit-log.repository.interface';
 import { AuditLog } from '../../domain/entities/audit-log.entity';
 import { AuditLogModel, IAuditLogDocument } from '../models/audit-log.model';
+import { escapeRegex } from '@shared/utils/validation.helper';
 
 export class AuditLogRepository implements IAuditLogRepository {
   private toDomain(doc: IAuditLogDocument): AuditLog {
@@ -21,6 +22,7 @@ export class AuditLogRepository implements IAuditLogRepository {
       resourceId: data.resourceId,
       description: data.description,
       metadata: data.metadata,
+      outboxEventId: data.outboxEventId || data.metadata?.outboxEventId || null,
       before: data.before,
       after: data.after,
       ipAddress: data.ipAddress,
@@ -32,22 +34,58 @@ export class AuditLogRepository implements IAuditLogRepository {
 
   async save(auditLog: AuditLog): Promise<AuditLog> {
     const data = auditLog.toJSON() as any;
-    const created = await AuditLogModel.create({
-      actorId: data.actorId,
-      actorRole: data.actorRole,
-      actorName: data.actorName || null,
-      actorEmail: data.actorEmail || null,
-      action: data.action,
-      resourceType: data.resourceType,
-      resourceId: data.resourceId,
-      description: data.description,
-      metadata: data.metadata || null,
-      before: data.before || null,
-      after: data.after || null,
-      ipAddress: data.ipAddress || null,
-      userAgent: data.userAgent || null,
-    });
-    return this.toDomain(created);
+    const rawOutboxId = data.outboxEventId || data.metadata?.outboxEventId;
+    const outboxEventId =
+      typeof rawOutboxId === 'string' && rawOutboxId.trim().length > 0
+        ? rawOutboxId.trim()
+        : undefined;
+
+    try {
+      const created = await AuditLogModel.create({
+        actorId: data.actorId,
+        actorRole: data.actorRole,
+        actorName: data.actorName || null,
+        actorEmail: data.actorEmail || null,
+        action: data.action,
+        resourceType: data.resourceType,
+        resourceId: data.resourceId,
+        description: data.description,
+        metadata: data.metadata || null,
+        ...(outboxEventId ? { outboxEventId } : {}),
+        before: data.before || null,
+        after: data.after || null,
+        ipAddress: data.ipAddress || null,
+        userAgent: data.userAgent || null,
+      });
+      return this.toDomain(created);
+    } catch (err: any) {
+      if (err?.code === 11000 && outboxEventId) {
+        const existingDoc = await AuditLogModel.findOne({
+          $or: [
+            { outboxEventId },
+            { 'metadata.outboxEventId': outboxEventId },
+          ],
+        }).exec();
+
+        if (existingDoc) {
+          // Verify that the duplicate document matches the immutable event identity
+          const isMatch =
+            existingDoc.action === data.action &&
+            existingDoc.resourceType === data.resourceType &&
+            existingDoc.resourceId === data.resourceId &&
+            existingDoc.actorId === data.actorId;
+
+          if (isMatch) {
+            // Idempotent duplicate delivery confirmed: return existing record safely
+            return this.toDomain(existingDoc);
+          }
+          throw new Error(
+            `[AUDIT INTEGRITY VIOLATION] Duplicate key collision on outboxEventId "${outboxEventId}" with mismatched event identity!`
+          );
+        }
+      }
+      throw err;
+    }
   }
 
   async findById(id: string): Promise<AuditLog | null> {
@@ -78,7 +116,8 @@ export class AuditLogRepository implements IAuditLogRepository {
     }
 
     if (filter.search && filter.search.trim() !== '') {
-      const searchRegex = new RegExp(filter.search.trim(), 'i');
+      const safeSearch = escapeRegex(filter.search.trim().slice(0, 100));
+      const searchRegex = new RegExp(safeSearch, 'i');
       query.$or = [
         { description: searchRegex },
         { resourceId: searchRegex },

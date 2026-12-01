@@ -18,4 +18,20 @@ export interface IOrderRepository {
     orderId: string,
     params: { reason: string; bankDetails?: any; isAdmin?: boolean }
   ): Promise<Order | null>;
+  atomicReserveRefundAmount?(
+    orderId: string,
+    amount: number,
+    meta?: { reservationKey?: string; returnId?: string | null; fencingToken?: string; leaseTtlMs?: number }
+  ): Promise<boolean>;
+  atomicConfirmRefundReservation?(
+    orderId: string,
+    reservationKey: string,
+    fencingToken: string
+  ): Promise<boolean>;
+  atomicReleaseRefundReservation?(orderId: string, amount: number, reservationKey?: string): Promise<void>;
+  atomicCompleteRefundReservation?(orderId: string, amount: number, reservationKey?: string): Promise<boolean>;
+  reconcileOrphanedRefundReservations?(
+    orderId: string,
+    options?: { orphanTtlMs?: number }
+  ): Promise<{ recoveredCount: number; recoveredAmount: number }>;
 }

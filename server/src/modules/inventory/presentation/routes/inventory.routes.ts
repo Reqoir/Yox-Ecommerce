@@ -3,14 +3,16 @@
  * @layer Presentation › Routes
  *
  * Route Security Summary:
- *   Public (no auth):         GET /          — browse inventory (for product pages)
- *                             GET /:id       — get single inventory record
- *   Auth (logged-in user):    POST /:id/reserve  — lock stock when adding to checkout
- *                             POST /:id/release  — unlock stock if order cancelled
- *   Admin (manage_inventory): PATCH /:id         — update warehouse info / threshold
- *                             POST /:id/adjust   — manual stock correction
- *                             GET /:id/logs      — audit trail
- *                             GET /low-stock     — items below alert threshold
+ *   Protected (manage_inventory): All inventory endpoints are strictly internal/operational
+ *                                 and require authentication + 'manage_inventory' permission.
+ *                                 GET /              — list inventory with warehouse locations
+ *                                 GET /low-stock     — items below alert threshold
+ *                                 GET /:id           — get single inventory record
+ *                                 POST /:id/reserve  — lock stock
+ *                                 POST /:id/release  — unlock stock
+ *                                 PATCH /:id         — update warehouse info / threshold
+ *                                 POST /:id/adjust   — manual stock correction
+ *                                 GET /:id/logs      — audit trail
  */
 
 import { Router } from 'express';
@@ -60,22 +62,22 @@ const inventoryController = new InventoryController(
   getLowStockUseCase
 );
 
-// ── Public Routes ──────────────────────────────────────────────────────────────
-router.get('/', inventoryController.getAll);
+// ── Strict Authentication & RBAC Enforcement (SEC-503) ────────────────────────
+// All inventory routes are restricted to authenticated users with manage_inventory permission
+const inventoryPermission = requirePermission('manage_inventory');
 
-// ── Admin-only Routes (must be before /:id to avoid param conflicts) ──────────
-router.get('/low-stock', requireAuth, requirePermission('manage_inventory'), inventoryController.getLowStock);
+// Specific named route before wildcard :id
+router.get('/low-stock', requireAuth, inventoryPermission, inventoryController.getLowStock);
 
-// ── Public single-item route ───────────────────────────────────────────────────
-router.get('/:id', inventoryController.getById);
+// General inventory read endpoints
+router.get('/', requireAuth, inventoryPermission, inventoryController.getAll);
+router.get('/:id', requireAuth, inventoryPermission, inventoryController.getById);
 
-// ── Staff/Admin-only Reserve & Release Routes ─────────────────────────────────
-router.post('/:id/reserve', requireAuth, requirePermission('manage_inventory'), inventoryController.reserve);
-router.post('/:id/release', requireAuth, requirePermission('manage_inventory'), inventoryController.release);
-
-// ── Admin-only Routes ──────────────────────────────────────────────────────────
-router.patch('/:id', requireAuth, requirePermission('manage_inventory'), inventoryController.update);
-router.post('/:id/adjust', requireAuth, requirePermission('manage_inventory'), inventoryController.adjustStock);
-router.get('/:id/logs', requireAuth, requirePermission('manage_inventory'), inventoryController.getLogs);
+// Stock mutations
+router.post('/:id/reserve', requireAuth, inventoryPermission, inventoryController.reserve);
+router.post('/:id/release', requireAuth, inventoryPermission, inventoryController.release);
+router.patch('/:id', requireAuth, inventoryPermission, inventoryController.update);
+router.post('/:id/adjust', requireAuth, inventoryPermission, inventoryController.adjustStock);
+router.get('/:id/logs', requireAuth, inventoryPermission, inventoryController.getLogs);
 
 export { router as inventoryRouter };

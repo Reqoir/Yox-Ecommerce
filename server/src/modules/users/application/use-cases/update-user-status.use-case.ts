@@ -2,6 +2,7 @@ import { IUserRepository } from '../../domain/repositories/user.repository.inter
 import { NotFoundError } from '@core/application/errors/application.error';
 import { UserStatus } from '../../domain/entities/user.entity';
 import { ApiError } from '@shared/utils/api-error.util';
+import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 
 export interface UpdateUserStatusDTO {
   userId: string;
@@ -44,6 +45,28 @@ export class UpdateUserStatusUseCase {
     const updatedUser = await this.userRepository.update(user.id, user);
     if (!updatedUser) {
       throw new Error('Failed to update user status');
+    }
+
+    // Record audit log for user status change (suspension, deactivation, activation)
+    try {
+      const action =
+        dto.status === UserStatus.SUSPENDED
+          ? 'USER_SUSPENDED'
+          : dto.status === UserStatus.INACTIVE
+            ? 'USER_DEACTIVATED'
+            : 'USER_STATUS_UPDATED';
+
+      await AuditLogService.getInstance()?.record({
+        actorId: (dto.actor as any)?.id || 'ADMIN',
+        actorRole: dto.actor?.isSuperAdmin ? 'ADMIN' : 'STAFF',
+        action,
+        resourceType: 'User',
+        resourceId: user.id,
+        description: `Updated status for user ${user.fullName || user.email} to ${dto.status}`,
+        after: { status: dto.status, userId: user.id },
+      });
+    } catch (auditErr: any) {
+      console.error('[AuditLog] Failed to record user status change audit log:', auditErr?.message);
     }
 
     const userJson = updatedUser.toJSON();

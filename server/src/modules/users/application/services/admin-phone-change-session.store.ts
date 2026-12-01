@@ -51,8 +51,12 @@ export class AdminPhoneChangeSessionStore {
   private memoryLocks = new Map<string, string>(); // adminId -> sessionId
   private memoryConsumedTokens = new Set<string>();
   private forceFailClosed: boolean = false;
+  private testPepper: string | null = null;
 
   private constructor() {
+    // Validate high-entropy replay pepper on startup
+    this.getReplayPepper();
+
     // Periodic cleanup for in-memory fallback
     setInterval(() => {
       const now = Date.now();
@@ -72,6 +76,55 @@ export class AdminPhoneChangeSessionStore {
       AdminPhoneChangeSessionStore.instance = new AdminPhoneChangeSessionStore();
     }
     return AdminPhoneChangeSessionStore.instance;
+  }
+
+  /**
+   * Allows injecting a custom replay pepper for testing key rotation and missing/invalid key behavior.
+   * Strictly prohibited in production environments.
+   */
+  public setTestPepper(pepper: string | null): void {
+    if (env.NODE_ENV === 'production') {
+      throw ApiError.internal('Test pepper configuration is prohibited in production.');
+    }
+    this.testPepper = pepper;
+  }
+
+  /**
+   * Enforces minimum cryptographic entropy on the replay pepper.
+   */
+  private assertHighEntropy(pepper: string): void {
+    const trimmed = pepper.trim();
+    if (trimmed.length < 32) {
+      throw ApiError.internal('Token replay protection configuration error: Secure HMAC key must be at least 32 characters.');
+    }
+    const uniqueChars = new Set(trimmed).size;
+    if (uniqueChars < 8) {
+      throw ApiError.internal('Token replay protection configuration error: Insufficient key entropy (too few unique characters).');
+    }
+  }
+
+  /**
+   * Resolves and validates the high-entropy pepper used for token replay HMAC generation.
+   * In production, TOKEN_REPLAY_PEPPER is mandatory and fallback to JWT_ACCESS_SECRET is removed.
+   * In dev/test, fallback to JWT_ACCESS_SECRET is permitted if TOKEN_REPLAY_PEPPER is not provided.
+   * Fails closed if the required HMAC key is missing, invalid, or lower than 32 characters / 8 unique characters.
+   */
+  public getReplayPepper(): string {
+    if (env.NODE_ENV === 'production') {
+      const prodPepper = env.TOKEN_REPLAY_PEPPER;
+      if (!prodPepper || typeof prodPepper !== 'string') {
+        throw ApiError.internal('Token replay protection configuration error: TOKEN_REPLAY_PEPPER is mandatory in production.');
+      }
+      this.assertHighEntropy(prodPepper);
+      return prodPepper.trim();
+    }
+
+    const pepper = this.testPepper !== null ? this.testPepper : (env.TOKEN_REPLAY_PEPPER || env.JWT_ACCESS_SECRET);
+    if (!pepper || typeof pepper !== 'string') {
+      throw ApiError.internal('Token replay protection configuration error: Secure HMAC key is missing or invalid.');
+    }
+    this.assertHighEntropy(pepper);
+    return pepper.trim();
   }
 
   /**
@@ -331,7 +384,9 @@ export class AdminPhoneChangeSessionStore {
   public async consumeToken(token: string): Promise<boolean> {
     if (!token || !token.trim()) return false;
     const cleanToken = token.trim();
-    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+    // Use keyed HMAC-SHA256 with validated high-entropy secret; fails closed if missing or invalid
+    const pepper = this.getReplayPepper();
+    const tokenHash = crypto.createHmac('sha256', pepper).update(cleanToken).digest('hex');
     const tokenKey = `admin:phone_change:consumed_token:${tokenHash}`;
 
     if (this.isRedisAvailable()) {

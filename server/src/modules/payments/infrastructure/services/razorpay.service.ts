@@ -76,11 +76,25 @@ export class RazorpayService {
   }
 
   /**
-   * Verify HMAC SHA-256 signature using timing-safe comparison to prevent timing attack vulnerabilities
+   * Verify HMAC SHA-256 signature using timing-safe comparison to prevent timing attack vulnerabilities.
+   * Enforces strict type, length (64-char hex), and format validation before comparison.
    */
   verifyPaymentSignature(input: VerifySignatureInput): boolean {
     const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = input;
-    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    if (
+      !razorpayOrderId ||
+      !razorpayPaymentId ||
+      !razorpaySignature ||
+      typeof razorpayOrderId !== 'string' ||
+      typeof razorpayPaymentId !== 'string' ||
+      typeof razorpaySignature !== 'string'
+    ) {
+      return false;
+    }
+
+    const cleanSignature = razorpaySignature.trim();
+    // HMAC-SHA256 digests in hex format are strictly 64 hexadecimal characters
+    if (!/^[a-f0-9]{64}$/i.test(cleanSignature)) {
       return false;
     }
 
@@ -89,7 +103,7 @@ export class RazorpayService {
       throw new Error('Razorpay secret is missing on server.');
     }
 
-    const body = `${razorpayOrderId}|${razorpayPaymentId}`;
+    const body = `${razorpayOrderId.trim()}|${razorpayPaymentId.trim()}`;
     const expectedSignature = crypto
       .createHmac('sha256', secret)
       .update(body)
@@ -97,7 +111,7 @@ export class RazorpayService {
 
     try {
       const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-      const actualBuffer = Buffer.from(razorpaySignature, 'utf8');
+      const actualBuffer = Buffer.from(cleanSignature, 'utf8');
 
       if (expectedBuffer.length !== actualBuffer.length) {
         return false;
@@ -111,10 +125,16 @@ export class RazorpayService {
 
   /**
    * Verify Razorpay Webhook HMAC SHA-256 signature against raw request body using timing-safe comparison.
+   * Enforces strict type, length (64-char hex), and format validation.
    */
   verifyWebhookSignature(rawBody: Buffer | string, signature: string, secret?: string): boolean {
     const webhookSecret = (secret ?? env.RAZORPAY_WEBHOOK_SECRET ?? '').trim();
-    if (!webhookSecret || !signature || !rawBody) {
+    if (!webhookSecret || !signature || !rawBody || typeof signature !== 'string') {
+      return false;
+    }
+
+    const cleanSignature = signature.trim();
+    if (!/^[a-f0-9]{64}$/i.test(cleanSignature)) {
       return false;
     }
 
@@ -125,7 +145,7 @@ export class RazorpayService {
 
     try {
       const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-      const actualBuffer = Buffer.from(String(signature).trim(), 'utf8');
+      const actualBuffer = Buffer.from(cleanSignature, 'utf8');
       if (expectedBuffer.length !== actualBuffer.length) {
         return false;
       }
@@ -144,12 +164,17 @@ export class RazorpayService {
   }
 
   /**
-   * Issue an official gateway refund on Razorpay
+   * Issue an official gateway refund on Razorpay with X-Refund-Idempotency and receipt support.
+   * Razorpay's /v1/payments/{id}/refund supports the X-Refund-Idempotency header (>=10 chars, [a-zA-Z0-9_-]).
+   * Because razorpay-node v2.9.8 strips custom headers in api.js, we use the SDK's authenticated
+   * axios transport (instance.api.rq) when available so X-Refund-Idempotency is preserved.
    */
   async createRefund(
     paymentId: string,
     amountInPaise: number,
-    notes?: Record<string, string>
+    notes?: Record<string, string>,
+    receipt?: string,
+    idempotencyKey?: string
   ): Promise<{
     id: string;
     paymentId: string;
@@ -157,16 +182,118 @@ export class RazorpayService {
     status: string;
   }> {
     const instance = this.getInstance();
-    const refund = await (instance.payments as any).refund(paymentId, {
+    const payload: any = {
       amount: Math.round(amountInPaise),
       notes: notes || {},
-    });
-    return {
-      id: refund.id,
-      paymentId: refund.payment_id,
-      amount: Number(refund.amount),
-      status: refund.status || 'processed',
     };
+    if (receipt) {
+      payload.receipt = receipt;
+    }
+
+    const rq = (instance as any).api?.rq;
+    if (rq && typeof rq.post === 'function' && idempotencyKey) {
+      try {
+        const res = await rq.post(`/v1/payments/${paymentId}/refund`, payload, {
+          headers: {
+            'X-Refund-Idempotency': idempotencyKey,
+          },
+        });
+        const refund = res?.data;
+        return {
+          id: refund.id,
+          paymentId: refund.payment_id,
+          amount: Number(refund.amount),
+          status: refund.status || 'processed',
+        };
+      } catch (axiosErr: any) {
+        if (axiosErr?.response) {
+          throw {
+            statusCode: axiosErr.response.status,
+            error: axiosErr.response.data?.error || { description: axiosErr.message },
+            message: axiosErr.response.data?.error?.description || axiosErr.message,
+          };
+        }
+        throw axiosErr;
+      }
+    }
+
+    try {
+      const refund = await (instance.payments as any).refund(paymentId, payload);
+      return {
+        id: refund.id,
+        paymentId: refund.payment_id,
+        amount: Number(refund.amount),
+        status: refund.status || 'processed',
+      };
+    } catch (err: any) {
+      if (err instanceof TypeError && err.message?.includes("reading 'status'")) {
+        const netErr: any = new Error('Gateway network timeout or connection drop (no HTTP response received)');
+        netErr.code = 'ETIMEDOUT';
+        throw netErr;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Fetch all refunds associated with a payment across paginated responses for reconciliation.
+   * Uses Razorpay SDK v2.9.8 `payments.fetchMultipleRefund` (GET /v1/payments/:id/refunds).
+   * Propagates API errors so reconciliation distinguishes empty results from lookup failures.
+   */
+  async fetchPaymentRefunds(paymentId: string, maxPages: number = 20): Promise<any[]> {
+    const instance = this.getInstance();
+    const pageSize = 100;
+    const allItems: any[] = [];
+    const seenIds = new Set<string>();
+    let skip = 0;
+
+    for (let page = 0; page < maxPages; page++) {
+      let response: any;
+      if (typeof (instance.payments as any).fetchMultipleRefund === 'function') {
+        response = await (instance.payments as any).fetchMultipleRefund(paymentId, {
+          count: pageSize,
+          skip,
+        });
+      } else if (typeof (instance.refunds as any)?.all === 'function') {
+        response = await (instance.refunds as any).all({
+          payment_id: paymentId,
+          count: pageSize,
+          skip,
+        });
+      } else {
+        break;
+      }
+
+      const items: any[] = response?.items || (Array.isArray(response) ? response : []);
+      for (const item of items) {
+        if (item && item.id) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            allItems.push(item);
+          }
+        } else if (item) {
+          allItems.push(item);
+        }
+      }
+
+      if (items.length < pageSize) {
+        return allItems;
+      }
+      skip += items.length;
+    }
+
+    // Reached maxPages with a full page: cannot prove no refund exists beyond this boundary
+    throw new Error(
+      `RECONCILIATION_PAGINATION_TRUNCATED: Exceeded maxPages (${maxPages}) while fetching refunds for payment ${paymentId}`
+    );
+  }
+
+  /**
+   * Fetch a specific refund by refundId directly from Razorpay
+   */
+  async fetchRefund(refundId: string): Promise<any> {
+    const instance = this.getInstance();
+    return await (instance.refunds as any).fetch(refundId);
   }
 }
 

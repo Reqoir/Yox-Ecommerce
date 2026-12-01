@@ -19,6 +19,7 @@ import {
 } from '../../application/use-cases/offer.use-cases';
 import { ApiResponse } from '@shared/utils/api-response.util';
 import { HttpStatus } from '@shared/constants/http-status.constants';
+import { offerListQuerySchema } from '../../application/dtos/offer.dto';
 
 export class OfferController {
   constructor(
@@ -88,7 +89,8 @@ export class OfferController {
 
   public getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.getAllOffersUseCase.execute(req.query);
+      const validatedQuery = offerListQuerySchema.parse(req.query);
+      const result = await this.getAllOffersUseCase.execute(validatedQuery);
       ApiResponse.success(res, result, 'Offers retrieved successfully', HttpStatus.OK);
     } catch (error) {
       next(error);

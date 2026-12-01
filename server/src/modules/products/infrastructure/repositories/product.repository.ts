@@ -13,6 +13,7 @@ import { ProductVariantModel } from '../models/product-variant.model';
 import { CategoryModel } from '../../../categories/infrastructure/models/category.model';
 import { BrandModel } from '../../../brands/infrastructure/models/brand.model';
 import { Types } from 'mongoose';
+import { escapeRegex } from '@shared/utils/validation.helper';
 
 export class ProductRepository implements IProductRepository {
 
@@ -68,7 +69,7 @@ export class ProductRepository implements IProductRepository {
     const trimmed = slug.trim();
     let doc = await ProductModel.findOne({ slug: trimmed }).exec();
     if (!doc) {
-      doc = await ProductModel.findOne({ slug: new RegExp(`^${trimmed}$`, 'i') }).exec();
+      doc = await ProductModel.findOne({ slug: new RegExp(`^${escapeRegex(trimmed)}$`, 'i') }).exec();
     }
     return doc ? this.mapToDomain(doc) : null;
   }
@@ -100,7 +101,7 @@ export class ProductRepository implements IProductRepository {
       categoryIds.push(...ids);
     }
     if (query.category || query.categorySlug) {
-      const catParam = (query.category || query.categorySlug).trim();
+      const catParam = escapeRegex(String(query.category || query.categorySlug).trim().slice(0, 100));
       const matchedCat = await CategoryModel.findOne({
         $or: [
           { slug: new RegExp(`^${catParam}$`, 'i') },
@@ -148,7 +149,7 @@ export class ProductRepository implements IProductRepository {
       subCategoryIds.push(...ids);
     }
     if (query.subCategory || query.subCategorySlug) {
-      const subCatParam = (query.subCategory || query.subCategorySlug).trim();
+      const subCatParam = escapeRegex(String(query.subCategory || query.subCategorySlug).trim().slice(0, 100));
       const matchedSubCat = await CategoryModel.findOne({
         $or: [
           { slug: new RegExp(`^${subCatParam}$`, 'i') },
@@ -176,7 +177,7 @@ export class ProductRepository implements IProductRepository {
       brandIds.push(...ids);
     }
     if (query.brand || query.brandSlug) {
-      const brandParam = (query.brand || query.brandSlug).trim();
+      const brandParam = escapeRegex(String(query.brand || query.brandSlug).trim().slice(0, 100));
       const matchedBrand = await BrandModel.findOne({
         $or: [
           { slug: new RegExp(`^${brandParam}$`, 'i') },
@@ -205,7 +206,7 @@ export class ProductRepository implements IProductRepository {
     }
     if (fits.length > 0) {
       const uniqueFits = Array.from(new Set(fits));
-      filter.fit = { $in: uniqueFits.map(f => new RegExp(`^${f}$`, 'i')) };
+      filter.fit = { $in: uniqueFits.map(f => new RegExp(`^${escapeRegex(String(f).trim().slice(0, 100))}$`, 'i')) };
     }
 
     // 7. Tag filtering (supports multiple tags e.g. "NEW,SALE,TRENDING")
@@ -219,7 +220,7 @@ export class ProductRepository implements IProductRepository {
     }
     if (tags.length > 0) {
       const uniqueTags = Array.from(new Set(tags));
-      filter.tag = { $in: uniqueTags.map(t => new RegExp(`^${t}$`, 'i')) };
+      filter.tag = { $in: uniqueTags.map(t => new RegExp(`^${escapeRegex(String(t).trim().slice(0, 100))}$`, 'i')) };
     }
 
     // 8. Rating filtering (minimum average rating)
@@ -253,7 +254,7 @@ export class ProductRepository implements IProductRepository {
     if (colors.length > 0) {
       hasVariantFilter = true;
       const uniqueColors = Array.from(new Set(colors));
-      variantFilter.color = { $in: uniqueColors.map(c => new RegExp(`^${c}$`, 'i')) };
+      variantFilter.color = { $in: uniqueColors.map(c => new RegExp(`^${escapeRegex(String(c).trim().slice(0, 100))}$`, 'i')) };
     }
 
     // Sizes filtering (supports array or comma-separated)
@@ -268,7 +269,7 @@ export class ProductRepository implements IProductRepository {
     if (sizes.length > 0) {
       hasVariantFilter = true;
       const uniqueSizes = Array.from(new Set(sizes));
-      variantFilter.size = { $in: uniqueSizes.map(s => new RegExp(`^${s}$`, 'i')) };
+      variantFilter.size = { $in: uniqueSizes.map(s => new RegExp(`^${escapeRegex(String(s).trim().slice(0, 100))}$`, 'i')) };
     }
 
     // Stock availability filtering
@@ -307,7 +308,7 @@ export class ProductRepository implements IProductRepository {
 
     // 10. Smart Search (Search across name, description, shortDescription, fit, tag, or matching variant SKU/color)
     if (query.search && query.search.trim()) {
-      const searchKeyword = query.search.trim();
+      const searchKeyword = escapeRegex(String(query.search).trim().slice(0, 100));
       const searchRegex = new RegExp(searchKeyword, 'i');
 
       // Check if any variants match SKU or color

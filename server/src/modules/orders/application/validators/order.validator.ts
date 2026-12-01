@@ -35,3 +35,16 @@ export const placeOrderSchema = z.object({
   directBuyItem: directBuyItemSchema.optional(),
 });
 
+export const orderListQuerySchema = z.object({
+  page: z.coerce.number().int().positive().optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+  search: z.string().trim().max(100, 'Search query cannot exceed 100 characters').optional(),
+  status: z.string().trim().max(50).optional(),
+  userId: z.string().trim().optional(),
+  all: z.union([z.string(), z.boolean()]).optional(),
+  includePendingPayment: z.union([z.string(), z.boolean()]).optional(),
+  paymentStatus: z.string().trim().optional(),
+});
+
+export type OrderListQueryDTO = z.infer<typeof orderListQuerySchema>;
+

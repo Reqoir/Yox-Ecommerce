@@ -7,7 +7,7 @@ import { Request, Response, NextFunction } from 'express';
 import { HttpStatus } from '../../../../shared/constants/http-status.constants';
 import { ApiResponse } from '../../../../shared/utils/api-response.util';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
-import { placeOrderSchema } from '../../application/validators/order.validator';
+import { placeOrderSchema, orderListQuerySchema } from '../../application/validators/order.validator';
 import {
   PlaceOrderUseCase,
   GetAllOrdersUseCase,
@@ -86,9 +86,10 @@ export class OrderController {
     try {
       const userId = req.user!.id;
       const isAdmin = await this.checkIsAdmin(req);
+      const validQuery = orderListQuerySchema.parse(req.query);
       const query = {
-        ...req.query,
-        userId: (!isAdmin || (isAdmin && !req.query.all && !req.query.userId)) ? userId : req.query.userId,
+        ...validQuery,
+        userId: (!isAdmin || (isAdmin && !validQuery.all && !validQuery.userId)) ? userId : (validQuery.userId || req.query.userId),
         isAdmin,
       };
       const result = await this.getAllOrdersUseCase.execute(query);

@@ -14,6 +14,7 @@ import compression from 'compression';
 import pinoHttp from 'pino-http';
 import cookieParser from 'cookie-parser';
 import { globalLimiter } from './middleware/rate-limiter.middleware';
+import { csrfProtection } from './middleware/csrf.middleware';
 
 import { env } from '../../core/infrastructure/config/env';
 import { rootRouter } from './routes/index';
@@ -75,6 +76,7 @@ export const createApp = (): Application => {
   );
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use(cookieParser());
+  app.use(csrfProtection);
 
   // ── Compression ───────────────────────────────────────────────────────────
   app.use(

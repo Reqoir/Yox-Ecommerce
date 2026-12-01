@@ -66,6 +66,7 @@ export interface AuditLogProps extends EntityProps {
   resourceId: string;
   description: string;
   metadata?: Record<string, any> | null;
+  outboxEventId?: string | null;
   before?: Record<string, any> | null;
   after?: Record<string, any> | null;
   ipAddress?: string | null;
@@ -86,6 +87,7 @@ export class AuditLog extends BaseEntity<AuditLogProps> {
   get resourceId(): string { return this._props.resourceId; }
   get description(): string { return this._props.description; }
   get metadata(): Record<string, any> | null | undefined { return this._props.metadata; }
+  get outboxEventId(): string | null | undefined { return this._props.outboxEventId ?? (this._props.metadata?.outboxEventId || null); }
   get before(): Record<string, any> | null | undefined { return this._props.before; }
   get after(): Record<string, any> | null | undefined { return this._props.after; }
   get ipAddress(): string | null | undefined { return this._props.ipAddress; }

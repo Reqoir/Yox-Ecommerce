@@ -3,10 +3,11 @@ import { SettingsModel } from '../../infrastructure/models/settings.model';
 import { ProductModel } from '../../../products/infrastructure/models/product.model';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
 import { updateSettingBodySchema, storeConfigSchema } from '../validators/settings.validator';
+import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 
 const roleRepository = new RoleRepository();
 
-const PUBLIC_SETTINGS_KEYS = new Set([
+export const PUBLIC_SETTINGS_KEYS = new Set([
   'store_config',
   'storefront.exclusive_offers',
   'storefront.hero_banners',
@@ -77,6 +78,10 @@ export class SettingsController {
 
       // Access control: Non-public setting keys strictly require manage_settings permission
       if (!PUBLIC_SETTINGS_KEYS.has(key)) {
+        if (typeof res.setHeader === 'function') {
+          res.setHeader('Cache-Control', 'no-store, private');
+          res.setHeader('Pragma', 'no-cache');
+        }
         const isAuthorized = await checkHasManageSettings(req.user);
         if (!isAuthorized) {
           res.status(403).json({
@@ -128,6 +133,12 @@ export class SettingsController {
         return;
       }
       
+      if (!PUBLIC_SETTINGS_KEYS.has(key)) {
+        if (typeof res.setHeader === 'function') {
+          res.setHeader('Cache-Control', 'no-store, private');
+          res.setHeader('Pragma', 'no-cache');
+        }
+      }
       res.status(200).json({ success: true, data: setting.value });
     } catch (error: any) {
       res.status(500).json({ success: false, message: error.message });
@@ -180,6 +191,27 @@ export class SettingsController {
         { new: true, upsert: true }
       );
       
+      // Record critical audit log for security settings modification
+      try {
+        await AuditLogService.getInstance()?.record(
+          {
+            actorId: (req.user as any)?.id || 'ADMIN',
+            actorRole: (req.user as any)?.role || 'ADMIN',
+            action: 'SECURITY_SETTINGS_UPDATED',
+            resourceType: 'Settings',
+            resourceId: key,
+            description: `Updated configuration settings for: ${key}`,
+            after: {
+              key,
+              updatedFields: typeof finalValue === 'object' && finalValue !== null ? Object.keys(finalValue) : [key],
+            },
+          },
+          req
+        );
+      } catch (auditErr: any) {
+        console.error('[AuditLog] Failed to record settings update audit log:', auditErr?.message);
+      }
+
       res.status(200).json({ success: true, data: setting.value });
     } catch (error: any) {
       res.status(500).json({ success: false, message: error.message });

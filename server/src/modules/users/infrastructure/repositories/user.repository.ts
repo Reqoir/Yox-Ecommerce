@@ -21,7 +21,8 @@ export class UserRepository
   }
 
   protected buildSearchFilter(search: string): FilterQuery<IUserDocument> {
-    const regex = new RegExp(search, 'i');
+    const safeSearch = String(search || '').trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(safeSearch, 'i');
     return {
       $or: [
         { fullName: { $regex: regex } },
@@ -44,9 +45,13 @@ export class UserRepository
       excludeRoleIds,
     } = query;
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 10));
+    const skip = (safePage - 1) * safeLimit;
     const sortOrder = order === 'asc' ? 1 : -1;
-    const sortQuery: Record<string, 1 | -1> = { [sort]: sortOrder };
+    const allowedSortFields = new Set(['createdAt', 'updatedAt', 'fullName', 'email', 'status', 'lastLogin']);
+    const safeSort = allowedSortFields.has(String(sort)) ? String(sort) : 'createdAt';
+    const sortQuery: Record<string, 1 | -1> = { [safeSort]: sortOrder };
 
     const filter: FilterQuery<IUserDocument> = search ? this.buildSearchFilter(search) : {};
 
@@ -72,19 +77,19 @@ export class UserRepository
     }
 
     const [docs, totalItems] = await Promise.all([
-      this.model.find(filter).sort(sortQuery).skip(skip).limit(Number(limit)).exec(),
+      this.model.find(filter).sort(sortQuery).skip(skip).limit(safeLimit).exec(),
       this.model.countDocuments(filter).exec(),
     ]);
 
-    const totalPages = Math.ceil(totalItems / Number(limit));
+    const totalPages = Math.ceil(totalItems / safeLimit);
 
     const meta = {
-      currentPage: Number(page),
+      currentPage: safePage,
       totalPages,
       totalItems,
-      itemsPerPage: Number(limit),
-      hasNextPage: Number(page) < totalPages,
-      hasPreviousPage: Number(page) > 1,
+      itemsPerPage: safeLimit,
+      hasNextPage: safePage < totalPages,
+      hasPreviousPage: safePage > 1,
     };
 
     return { data: docs.map((doc) => this.toDomain(doc)), meta };

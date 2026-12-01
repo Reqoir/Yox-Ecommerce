@@ -1,5 +1,5 @@
-import { Router } from 'express';
-import { SettingsController } from '../controllers/settings.controller';
+import { Router, Request, Response, NextFunction } from 'express';
+import { SettingsController, PUBLIC_SETTINGS_KEYS } from '../controllers/settings.controller';
 import { requireAuth, optionalAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
 import { cacheMiddleware, invalidateCache } from '../../../../presentation/http/middleware/cache.middleware';
@@ -7,8 +7,50 @@ import { cacheMiddleware, invalidateCache } from '../../../../presentation/http/
 const router = Router();
 const controller = new SettingsController();
 
-// Public route to fetch public settings (cached for 10 minutes; non-public keys require manage_settings)
-router.get('/:key', optionalAuth, cacheMiddleware(600, 'settings'), controller.getSetting.bind(controller));
+/**
+ * Route Guard:
+ * - If the requested key is in PUBLIC_SETTINGS_KEYS:
+ *   Proceed with optionalAuth (public access allowed).
+ * - If the key is NOT public:
+ *   Strictly require authentication and requirePermission('manage_settings').
+ */
+const settingsAuthGuard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const { key } = req.params;
+  if (PUBLIC_SETTINGS_KEYS.has(key)) {
+    optionalAuth(req, res, next);
+    return;
+  }
+  await requireAuth(req, res, async (err?: any) => {
+    if (err) return next(err);
+    await requirePermission('manage_settings')(req, res, next);
+  });
+};
+
+/**
+ * Cache Guard:
+ * - If the requested key is public:
+ *   Execute Redis cacheMiddleware(600, 'settings').
+ * - If the key is NOT public:
+ *   Never perform a shared cache lookup or write! Set 'Cache-Control: no-store, private'.
+ */
+const settingsCacheMiddleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const { key } = req.params;
+  if (PUBLIC_SETTINGS_KEYS.has(key)) {
+    await cacheMiddleware(600, 'settings')(req, res, next);
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+};
+
+// Route to fetch settings (Public keys cached for 10 minutes; non-public keys strictly require manage_settings)
+router.get(
+  '/:key',
+  settingsAuthGuard,
+  settingsCacheMiddleware,
+  controller.getSetting.bind(controller)
+);
 
 // Admin route to update settings (Requires auth + manage_settings permission, invalidates settings cache upon mutation)
 router.put('/:key', requireAuth, requirePermission('manage_settings'), async (req, res, next) => {

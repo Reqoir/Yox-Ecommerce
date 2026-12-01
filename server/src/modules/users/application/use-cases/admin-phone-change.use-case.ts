@@ -76,11 +76,12 @@ export class AdminPhoneChangeUseCase {
     after?: Record<string, any>;
     ip?: string | null;
     userAgent?: string | null;
+    isCritical?: boolean;
   }): Promise<void> {
     const auditService = AuditLogService.getInstance();
     if (auditService) {
-      auditService
-        .record({
+      if (params.isCritical || params.action === 'ADMIN_PHONE_CHANGE_COMPLETED') {
+        await auditService.recordCritical({
           actorId: params.actorId,
           actorEmail: params.actorEmail,
           actorRole: 'ADMIN',
@@ -92,8 +93,24 @@ export class AdminPhoneChangeUseCase {
           after: params.after,
           ipAddress: params.ip,
           userAgent: params.userAgent,
-        })
-        .catch(() => {});
+        });
+      } else {
+        await auditService
+          .record({
+            actorId: params.actorId,
+            actorEmail: params.actorEmail,
+            actorRole: 'ADMIN',
+            action: params.action,
+            resourceType: 'User',
+            resourceId: params.actorId,
+            description: params.description,
+            before: params.before,
+            after: params.after,
+            ipAddress: params.ip,
+            userAgent: params.userAgent,
+          })
+          .catch(() => {});
+      }
     }
   }
 
@@ -582,17 +599,27 @@ export class AdminPhoneChangeUseCase {
     // 5. Terminate session and release concurrency lock
     await this.sessionStore.destroySession(session.sessionId, session.adminId);
 
-    // Record audit log
-    await this.recordAuditLog({
-      actorId: adminUser.id,
-      actorEmail: adminUser.email,
-      action: 'ADMIN_PHONE_CHANGE_COMPLETED',
-      description: `Administrator registered mobile number successfully updated from ${maskPhoneNumber(oldPhone)} to ${maskPhoneNumber(newPhone)}. Old number completely unlinked and all previous device sessions revoked.`,
-      before: { phone: maskPhoneNumber(oldPhone) },
-      after: { phone: maskPhoneNumber(newPhone) },
-      ip: dto.ip,
-      userAgent: dto.userAgent,
-    });
+    // Record critical audit log with operational safety wrapper:
+    // If audit persistence fails after successful database update and session revocation,
+    // log an emergency recovery alert rather than throwing, to maintain database consistency.
+    try {
+      await this.recordAuditLog({
+        actorId: adminUser.id,
+        actorEmail: adminUser.email,
+        action: 'ADMIN_PHONE_CHANGE_COMPLETED',
+        description: `Administrator registered mobile number successfully updated from ${maskPhoneNumber(oldPhone)} to ${maskPhoneNumber(newPhone)}. Old number completely unlinked and all previous device sessions revoked.`,
+        before: { phone: maskPhoneNumber(oldPhone) },
+        after: { phone: maskPhoneNumber(newPhone) },
+        ip: dto.ip,
+        userAgent: dto.userAgent,
+        isCritical: true,
+      });
+    } catch (auditErr: any) {
+      console.error(
+        '[CRITICAL AUDIT FAILURE] Admin phone updated in database, but audit log persistence failed:',
+        auditErr?.message
+      );
+    }
 
     return {
       success: true,

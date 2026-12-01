@@ -14,6 +14,17 @@ export interface IOrderCancellationBankDetails {
   bankName?: string | null;
 }
 
+export interface IOrderRefundReservation {
+  reservationKey: string;
+  amount: number;
+  returnId?: string | null;
+  fencingToken?: string | null;
+  status?: 'ACTIVE' | 'PERSISTED' | 'RECOVERING';
+  leaseExpiresAt?: Date;
+  recoveryToken?: string | null;
+  createdAt: Date;
+}
+
 export interface IOrderDocument extends Document {
   orderNumber: string;
   userId: string;
@@ -24,6 +35,9 @@ export interface IOrderDocument extends Document {
   shippingCharge: number;
   tax: number;
   totalAmount: number;
+  refundedAmount?: number;
+  reservedRefundAmount?: number;
+  activeRefundReservations?: IOrderRefundReservation[];
   paymentMethod: string;
   paymentStatus: string;
   orderStatus: string;
@@ -103,6 +117,26 @@ const orderSchema = new Schema<IOrderDocument>(
     shippingCharge: { type: Number, required: true, default: 0 },
     tax: { type: Number, required: true, default: 0 },
     totalAmount: { type: Number, required: true, default: 0 },
+    refundedAmount: { type: Number, required: true, default: 0, min: 0 },
+    reservedRefundAmount: { type: Number, required: true, default: 0, min: 0 },
+    activeRefundReservations: {
+      type: [
+        new Schema(
+          {
+            reservationKey: { type: String, required: true },
+            amount: { type: Number, required: true, min: 0 },
+            returnId: { type: String, default: null },
+            fencingToken: { type: String, default: null },
+            status: { type: String, enum: ['ACTIVE', 'PERSISTED', 'RECOVERING'], default: 'ACTIVE' },
+            leaseExpiresAt: { type: Date, default: () => new Date(Date.now() + 30000) },
+            recoveryToken: { type: String, default: null },
+            createdAt: { type: Date, default: Date.now },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     paymentMethod: { type: String, required: true },
     paymentStatus: { type: String, required: true, index: true },
     orderStatus: { type: String, required: true, index: true },

@@ -14,6 +14,8 @@ export interface RefundProps extends EntityProps {
   paymentId?: string | null;
   orderId: string;
   returnId?: string | null;
+  reservationKey?: string | null;
+  fencingToken?: string | null;
   amount: number;
   paymentMethod: PaymentMethod | string;
   gatewayRefundId?: string | null;
@@ -30,6 +32,8 @@ export class Refund extends BaseEntity<RefundProps> {
   get paymentId(): string | null | undefined { return this._props.paymentId; }
   get orderId(): string { return this._props.orderId; }
   get returnId(): string | null | undefined { return this._props.returnId; }
+  get reservationKey(): string | null | undefined { return this._props.reservationKey; }
+  get fencingToken(): string | null | undefined { return this._props.fencingToken; }
   get amount(): number { return this._props.amount; }
   get paymentMethod(): string { return this._props.paymentMethod; }
   get gatewayRefundId(): string | null | undefined { return this._props.gatewayRefundId; }

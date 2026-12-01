@@ -23,6 +23,8 @@ export interface IRefundDocument extends Document {
   paymentId?: string | null;
   orderId: string;
   returnId?: string | null;
+  reservationKey?: string | null;
+  fencingToken?: string | null;
   amount: number;
   paymentMethod: string;
   gatewayRefundId?: string | null;
@@ -55,6 +57,8 @@ const refundSchema = new Schema<IRefundDocument>(
     paymentId: { type: String, default: null },
     orderId: { type: String, required: true, index: true },
     returnId: { type: String, default: null },
+    reservationKey: { type: String, default: null, index: true },
+    fencingToken: { type: String, default: null },
     amount: { type: Number, required: true, min: 0 },
     paymentMethod: { type: String, required: true },
     gatewayRefundId: { type: String, default: null },
@@ -88,7 +92,10 @@ refundSchema.index(
   { returnId: 1 },
   {
     unique: true,
-    partialFilterExpression: { returnId: { $type: 'string' } },
+    partialFilterExpression: {
+      returnId: { $type: 'string' },
+      status: { $in: ['PENDING', 'PROCESSING', 'COMPLETED'] },
+    },
   },
 );
 refundSchema.index(

@@ -16,6 +16,7 @@ export interface IAuditLogDocument extends Document {
   resourceId: string;
   description: string;
   metadata?: Record<string, any> | null;
+  outboxEventId?: string;
   before?: Record<string, any> | null;
   after?: Record<string, any> | null;
   ipAddress?: string | null;
@@ -35,6 +36,7 @@ const auditLogSchema = new Schema<IAuditLogDocument>(
     resourceId: { type: String, required: true },
     description: { type: String, required: true },
     metadata: { type: Schema.Types.Mixed, default: null },
+    outboxEventId: { type: String, required: false },
     before: { type: Schema.Types.Mixed, default: null },
     after: { type: Schema.Types.Mixed, default: null },
     ipAddress: { type: String, default: null },
@@ -54,5 +56,14 @@ auditLogSchema.index({ actorId: 1, createdAt: -1 });
 auditLogSchema.index({ actorRole: 1, createdAt: -1 });
 auditLogSchema.index({ actorName: 1 });
 auditLogSchema.index({ actorEmail: 1 });
+auditLogSchema.index(
+  { outboxEventId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      outboxEventId: { $type: 'string' },
+    },
+  }
+);
 
 export const AuditLogModel = model<IAuditLogDocument>('AuditLog', auditLogSchema);
