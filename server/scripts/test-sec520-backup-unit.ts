@@ -31,6 +31,8 @@ import {
 import {
   runEncryptedBackup,
   applyVerifiedRetention,
+  runBackupWorkflowWithVerifiedRetention,
+  inspectActiveWriteOperations,
 } from '../../infrastructure/backup/backup-pipeline';
 
 async function main() {
@@ -176,6 +178,120 @@ async function main() {
       assert.throws(() => ensureSecureDirectory(linkDir), /SYMLINK DIRECTORY REJECTED/);
     }
     check(symlinkCreated ? 'Symlink directory rejection' : 'Symlink directory check (skipped on non-admin Windows)');
+
+    // 7. Phase 2: Retention ordering — restore failure must NOT delete previously verified backups
+    const wfRoot = path.join(root, 'wf_root');
+    const wfArchives = path.join(wfRoot, 'archives');
+    const wfManifests = path.join(wfRoot, 'manifests');
+    ensureSecureDirectory(wfRoot);
+    ensureSecureDirectory(wfArchives);
+    ensureSecureDirectory(wfManifests);
+
+    const prevOldEnc = path.join(wfArchives, 'yox_test_2025-12-01.gz.enc');
+    const prevOldMan = path.join(wfManifests, 'yox_test_2025-12-01.manifest.json');
+    const prevKeepEnc = path.join(wfArchives, 'yox_test_2026-12-01.gz.enc');
+    const prevKeepMan = path.join(wfManifests, 'yox_test_2026-12-01.manifest.json');
+    fs.copyFileSync(sampleEnc, prevOldEnc);
+    fs.copyFileSync(manifestPath, prevOldMan);
+    fs.copyFileSync(sampleEnc, prevKeepEnc);
+    fs.copyFileSync(manifestPath, prevKeepMan);
+    fs.utimesSync(prevOldEnc, oldDate, oldDate);
+
+    const mockRunDump = ({ plainDumpPath }: { configPath: string; plainDumpPath: string }) => {
+      fs.writeFileSync(plainDumpPath, Buffer.from('MOCK_DUMP_DATA'));
+    };
+
+    // 7a. Restore failure prevents retention
+    await assert.rejects(
+      () =>
+        runBackupWorkflowWithVerifiedRetention({
+          backupRoot: wfRoot,
+          mongoUri: 'mongodb://127.0.0.1:27017/yox_test',
+          dbName: 'yox_test',
+          keyPath,
+          db: fakeDb,
+          runDump: mockRunDump,
+          timestamp: '2026-12-02T01-00-00Z',
+          retentionDays: 7,
+          minVerifiedRetain: 2,
+          verifyRestore: async () => {
+            throw new Error('Simulated isolated restore verification failure');
+          },
+        }),
+      /Simulated isolated restore verification failure/
+    );
+    assert(fs.existsSync(prevOldEnc), 'Expired verified backup MUST remain untouched when restore fails');
+    assert(fs.existsSync(prevKeepEnc), 'Recent verified backup MUST remain untouched when restore fails');
+    check('Restore failure prevents retention and preserves previous verified backups');
+
+    // 7b. Manifest failure during backup creation prevents retention
+    await assert.rejects(
+      () =>
+        runBackupWorkflowWithVerifiedRetention({
+          backupRoot: wfRoot,
+          mongoUri: 'mongodb://127.0.0.1:27017/yox_test',
+          dbName: 'yox_test',
+          keyPath,
+          db: fakeDb,
+          runDump: mockRunDump,
+          simulateFailureStage: 'manifest',
+          timestamp: '2026-12-02T02-00-00Z',
+          retentionDays: 7,
+          minVerifiedRetain: 2,
+          verifyRestore: async () => ({ verifiedCollections: 1, port: 27018 }),
+        }),
+      /Simulated manifest generation failure/
+    );
+    assert(fs.existsSync(prevOldEnc), 'Expired verified backup MUST remain untouched when manifest fails');
+    check('Manifest failure prevents retention and preserves previous verified backups');
+
+    // 7c. Successful restore triggers retention (deletes expired verified archive while respecting minVerifiedRetain)
+    const wfSuccess = await runBackupWorkflowWithVerifiedRetention({
+      backupRoot: wfRoot,
+      mongoUri: 'mongodb://127.0.0.1:27017/yox_test',
+      dbName: 'yox_test',
+      keyPath,
+      db: fakeDb,
+      runDump: mockRunDump,
+      timestamp: '2026-12-02T03-00-00Z',
+      retentionDays: 7,
+      minVerifiedRetain: 2,
+      verifyRestore: async () => ({ verifiedCollections: 1, port: 27018 }),
+    });
+    assert.strictEqual(wfSuccess.restore.port, 27018);
+    assert(wfSuccess.retention.deleted.includes('yox_test_2025-12-01.gz.enc'), 'Expired archive should be pruned after successful restore');
+    assert(!fs.existsSync(prevOldEnc), 'Pruned archive should be removed');
+    assert(fs.existsSync(prevKeepEnc), 'Recent verified archive within retentionDays must be preserved');
+    assert(fs.existsSync(wfSuccess.backup.archivePath), 'New verified archive must be preserved');
+    check('Successful restore followed by verified retention (minVerifiedRetain preserved)');
+
+    // 8. Phase 2: Maintenance-window currentOp detection of modern command-based writes
+    const mockAdminDb = {
+      command: async () => ({
+        inprog: [
+          { opid: 1, active: true, op: 'command', ns: 'admin.$cmd', command: { currentOp: 1, active: true } },
+          { opid: 2, active: true, op: 'command', ns: 'yox_ecommerce.orders', command: { find: 'orders', filter: {} } },
+          { opid: 3, active: true, op: 'command', ns: 'yox_ecommerce.orders', command: { insert: 'orders', documents: [] } },
+          { opid: 4, active: true, op: 'command', ns: 'yox_ecommerce.orders', command: { update: 'orders', updates: [] } },
+          { opid: 5, active: true, op: 'command', ns: 'yox_ecommerce.sessions', command: { delete: 'sessions', deletes: [] } },
+          {
+            opid: 6,
+            active: true,
+            op: 'command',
+            ns: 'yox_ecommerce.audit_logs',
+            command: { aggregate: 'audit_logs', pipeline: [{ $match: {} }, { $out: 'audit_archive' }] },
+          },
+          { opid: 7, active: true, op: 'command', ns: 'yox_ecommerce.products', command: { aggregate: 'products', pipeline: [{ $match: {} }] } },
+        ],
+      }),
+    };
+    const detectedWriters = await inspectActiveWriteOperations(mockAdminDb, { targetDbName: 'yox_ecommerce' });
+    assert.strictEqual(detectedWriters.length, 4, 'Must detect insert, update, delete, and $out aggregate commands');
+    assert.deepStrictEqual(
+      detectedWriters.map((w) => w.commandName),
+      ['insert', 'update', 'delete', 'aggregate($out/$merge)']
+    );
+    check('Maintenance-window currentOp detection of command-based CRUD writes');
 
     console.log(`\nALL SEC-520 UNIT TESTS PASSED (${passed}/${passed}).`);
   } finally {

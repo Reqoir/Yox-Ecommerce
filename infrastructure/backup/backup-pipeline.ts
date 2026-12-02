@@ -41,6 +41,7 @@ export interface RunEncryptedBackupOptions {
   db: any;
   timestamp?: string;
   mongodumpBin?: string;
+  runDump?: (params: { configPath: string; plainDumpPath: string }) => void;
   simulateFailureStage?: 'dump' | 'encrypt' | 'manifest';
   logSink?: (line: string) => void;
 }
@@ -97,16 +98,23 @@ export async function runEncryptedBackup(options: RunEncryptedBackupOptions): Pr
       throw new Error('Simulated mongodump interruption.');
     }
 
-    const dumpBin = options.mongodumpBin || 'mongodump';
-    const dumpRes = spawnSync(
-      dumpBin,
-      ['--config', configPath, `--archive=${plainDumpPath}`, '--gzip', '--quiet'],
-      { encoding: 'utf8' }
-    );
-    if (dumpRes.error || dumpRes.status !== 0 || !fs.existsSync(plainDumpPath)) {
-      throw new Error(
-        `mongodump failed (exit=${dumpRes.status}): ${dumpRes.error?.message || dumpRes.stderr || 'unknown error'}`
+    if (options.runDump) {
+      options.runDump({ configPath, plainDumpPath });
+      if (!fs.existsSync(plainDumpPath)) {
+        throw new Error('mongodump failed: output archive not created');
+      }
+    } else {
+      const dumpBin = options.mongodumpBin || 'mongodump';
+      const dumpRes = spawnSync(
+        dumpBin,
+        ['--config', configPath, `--archive=${plainDumpPath}`, '--gzip', '--quiet'],
+        { encoding: 'utf8' }
       );
+      if (dumpRes.error || dumpRes.status !== 0 || !fs.existsSync(plainDumpPath)) {
+        throw new Error(
+          `mongodump failed (exit=${dumpRes.status}): ${dumpRes.error?.message || dumpRes.stderr || 'unknown error'}`
+        );
+      }
     }
 
     if (options.simulateFailureStage === 'encrypt') {
@@ -236,4 +244,134 @@ export async function applyVerifiedRetention(options: {
   }
 
   return { deleted };
+}
+
+export interface ActiveWriteOpSummary {
+  opid?: any;
+  op: string;
+  ns?: string;
+  commandName?: string;
+  client?: string;
+}
+
+const WRITE_COMMAND_KEYS = new Set([
+  'insert',
+  'update',
+  'delete',
+  'findandmodify',
+  'bulkwrite',
+  'createindexes',
+  'dropindexes',
+  'drop',
+  'create',
+  'renamecollection',
+]);
+
+/**
+ * Inspects `currentOp` for active write operations, including modern MongoDB
+ * CRUD writes represented as `op: "command"` (`insert`, `update`, `delete`,
+ * `findAndModify`, `bulkWrite`, `$out`/`$merge` aggregations, and DDL commands).
+ *
+ * Requires `inprog` privilege (e.g. `clusterMonitor` or admin) to inspect
+ * operations across all clients.
+ */
+export async function inspectActiveWriteOperations(
+  adminDb: { command: (cmd: Record<string, any>) => Promise<{ inprog?: any[] }> },
+  options: { targetDbName?: string } = {}
+): Promise<ActiveWriteOpSummary[]> {
+  const res = await adminDb.command({ currentOp: 1, active: true });
+  const inprog = Array.isArray(res?.inprog) ? res.inprog : [];
+  const writers: ActiveWriteOpSummary[] = [];
+
+  for (const entry of inprog) {
+    if (!entry || entry.active === false) continue;
+
+    const op = String(entry.op || '');
+    const ns = entry.ns ? String(entry.ns) : undefined;
+    const cmd = entry.command && typeof entry.command === 'object' ? entry.command : null;
+    const cmdKeys = cmd ? Object.keys(cmd) : [];
+    const primaryCmd = cmdKeys[0];
+
+    // Ignore our own currentOp inspection command
+    if (cmd && ('currentOp' in cmd || primaryCmd === 'currentOp')) {
+      continue;
+    }
+
+    // Filter by target database if requested (ignoring admin.$cmd unless DDL targets targetDbName)
+    if (options.targetDbName && ns && !ns.startsWith(`${options.targetDbName}.`) && !ns.startsWith('admin.')) {
+      continue;
+    }
+
+    let isWrite = op === 'insert' || op === 'update' || op === 'remove';
+    let detectedCmd: string | undefined = primaryCmd;
+
+    if (!isWrite && op === 'command' && cmd) {
+      for (const k of cmdKeys) {
+        const lower = k.toLowerCase();
+        if (WRITE_COMMAND_KEYS.has(lower)) {
+          isWrite = true;
+          detectedCmd = k;
+          break;
+        }
+        if (lower === 'aggregate' && Array.isArray(cmd.pipeline)) {
+          const hasWriteStage = cmd.pipeline.some(
+            (stage: any) => stage && typeof stage === 'object' && ('$out' in stage || '$merge' in stage)
+          );
+          if (hasWriteStage) {
+            isWrite = true;
+            detectedCmd = 'aggregate($out/$merge)';
+            break;
+          }
+        }
+      }
+    }
+
+    if (isWrite) {
+      writers.push({
+        opid: entry.opid,
+        op,
+        ns,
+        commandName: detectedCmd,
+        client: entry.client ? String(entry.client) : undefined,
+      });
+    }
+  }
+
+  return writers;
+}
+
+export interface RunBackupWorkflowOptions extends RunEncryptedBackupOptions {
+  verifyRestore: (backupResult: RunEncryptedBackupResult) => Promise<{ verifiedCollections: number; port: number }>;
+  retentionDays?: number;
+  minVerifiedRetain?: number;
+  nowMs?: number;
+}
+
+/**
+ * Enforces strict SEC-520 ordering:
+ * 1. Encrypted backup + signed manifest creation
+ * 2. Isolated restore verification (port 27018)
+ * 3. Retention cleanup ONLY after restore verification succeeds
+ */
+export async function runBackupWorkflowWithVerifiedRetention(
+  options: RunBackupWorkflowOptions
+): Promise<{
+  backup: RunEncryptedBackupResult;
+  restore: { verifiedCollections: number; port: number };
+  retention: { deleted: string[]; skippedReason?: string };
+}> {
+  const backup = await runEncryptedBackup(options);
+  const restore = await options.verifyRestore(backup);
+  const masterKey = loadAndValidateMasterKey(options.keyPath);
+  const retention = await applyVerifiedRetention({
+    backupRoot: options.backupRoot,
+    masterKey,
+    currentBackupVerified: true,
+    retentionDays: options.retentionDays ?? 7,
+    minVerifiedRetain: options.minVerifiedRetain ?? 3,
+    nowMs: options.nowMs,
+    logSink: options.logSink,
+  });
+
+  return { backup, restore, retention };
 }
