@@ -101,15 +101,16 @@ describe('PersistentAuditOutbox Durability, Concurrency & Lease Protection Tests
   it('POSIX DIRECTORY SYNC: propagates structured error when directory open or fsync fails', () => {
     const outbox = new PersistentAuditOutbox({ outboxDir: testOutboxDir });
 
-    // Mock process.platform and O_NOFOLLOW to simulate POSIX/Linux
+    // Mock process.platform to simulate POSIX/Linux without mutating fs.constants
     const originalPlatform = process.platform;
-    const originalNoFollow = (fs.constants as any).O_NOFOLLOW;
-    Object.defineProperty(process, 'platform', { value: 'linux' });
-    Object.defineProperty(fs.constants, 'O_NOFOLLOW', {
-      value: 0o400000,
-      configurable: true,
-      writable: true,
-    });
+    const effectiveConsts = {
+      O_RDONLY: fs.constants.O_RDONLY,
+      O_NOFOLLOW:
+        typeof (fs.constants as any).O_NOFOLLOW === 'number'
+          ? (fs.constants as any).O_NOFOLLOW
+          : 0o400000,
+    };
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
 
     try {
       // 1. Test directory open failure
@@ -118,26 +119,33 @@ describe('PersistentAuditOutbox Durability, Concurrency & Lease Protection Tests
         err.code = 'EACCES';
         throw err;
       });
-
-      expect(() => outbox.syncDirectory(testOutboxDir)).toThrow('[POSIX DIRECTORY OPEN FAILED]');
-      openSyncSpy.mockRestore();
+      try {
+        expect(() => outbox.syncDirectory(testOutboxDir, effectiveConsts)).toThrow(
+          '[POSIX DIRECTORY OPEN FAILED]'
+        );
+      } finally {
+        openSyncSpy.mockRestore();
+      }
 
       // 2. Test directory fsync failure
+      const openOkSpy = jest.spyOn(fs, 'openSync').mockReturnValueOnce(99 as any);
       const fsyncSyncSpy = jest.spyOn(fs, 'fsyncSync').mockImplementationOnce(() => {
         const err: any = new Error('EIO: i/o error, fsync directory');
         err.code = 'EIO';
         throw err;
       });
-
-      expect(() => outbox.syncDirectory(testOutboxDir)).toThrow('[POSIX DIRECTORY FSYNC FAILED]');
-      fsyncSyncSpy.mockRestore();
+      const closeSpy = jest.spyOn(fs, 'closeSync').mockImplementationOnce(() => undefined);
+      try {
+        expect(() => outbox.syncDirectory(testOutboxDir, effectiveConsts)).toThrow(
+          '[POSIX DIRECTORY FSYNC FAILED]'
+        );
+      } finally {
+        openOkSpy.mockRestore();
+        fsyncSyncSpy.mockRestore();
+        closeSpy.mockRestore();
+      }
     } finally {
-      Object.defineProperty(fs.constants, 'O_NOFOLLOW', {
-        value: originalNoFollow,
-        configurable: true,
-        writable: true,
-      });
-      Object.defineProperty(process, 'platform', { value: originalPlatform });
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
     }
   });
 
@@ -572,56 +580,69 @@ describe('PersistentAuditOutbox Durability, Concurrency & Lease Protection Tests
   it('POSIX O_NOFOLLOW: fails closed when O_NOFOLLOW is unavailable, rejects symlink ELOOP, and opens normal directory with O_RDONLY | O_NOFOLLOW', () => {
     const outbox = new PersistentAuditOutbox({ outboxDir: testOutboxDir });
     const originalPlatform = process.platform;
-    const originalNoFollow = (fs.constants as any).O_NOFOLLOW;
+    const realOrSimNoFollow =
+      typeof (fs.constants as any).O_NOFOLLOW === 'number'
+        ? (fs.constants as any).O_NOFOLLOW
+        : 0o400000;
 
-    Object.defineProperty(process, 'platform', { value: 'linux' });
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
 
     try {
-      // 1. Missing O_NOFOLLOW -> must fail closed and NEVER fall back to plain O_RDONLY
-      Object.defineProperty(fs.constants, 'O_NOFOLLOW', {
-        value: undefined,
-        configurable: true,
-        writable: true,
-      });
+      // 1. Missing O_NOFOLLOW -> helper and syncDirectory fail closed and NEVER fall back to plain O_RDONLY
+      expect(() =>
+        PersistentAuditOutbox.requirePosixNoFollowFlag(testOutboxDir, undefined)
+      ).toThrow(/O_NOFOLLOW UNAVAILABLE/);
+
       const openSpy = jest.spyOn(fs, 'openSync');
-      expect(() => outbox.syncDirectory(testOutboxDir)).toThrow(/O_NOFOLLOW UNAVAILABLE/);
-      expect(openSpy).not.toHaveBeenCalled();
-      openSpy.mockRestore();
+      try {
+        expect(() =>
+          outbox.syncDirectory(testOutboxDir, {
+            O_RDONLY: fs.constants.O_RDONLY,
+            O_NOFOLLOW: undefined,
+          })
+        ).toThrow(/O_NOFOLLOW UNAVAILABLE/);
+        expect(openSpy).not.toHaveBeenCalled();
+      } finally {
+        openSpy.mockRestore();
+      }
 
       // 2. Symlink substitution (ELOOP) -> must fail closed
-      Object.defineProperty(fs.constants, 'O_NOFOLLOW', {
-        value: 0o400000,
-        configurable: true,
-        writable: true,
-      });
+      const effectiveConsts = {
+        O_RDONLY: fs.constants.O_RDONLY,
+        O_NOFOLLOW: realOrSimNoFollow,
+      };
       const eloopSpy = jest.spyOn(fs, 'openSync').mockImplementationOnce(() => {
         const err: any = new Error('ELOOP: too many symbolic links encountered');
         err.code = 'ELOOP';
         throw err;
       });
-      expect(() => outbox.syncDirectory(testOutboxDir)).toThrow(/POSIX DIRECTORY OPEN FAILED/);
-      eloopSpy.mockRestore();
+      try {
+        expect(() => outbox.syncDirectory(testOutboxDir, effectiveConsts)).toThrow(
+          /POSIX DIRECTORY OPEN FAILED/
+        );
+      } finally {
+        eloopSpy.mockRestore();
+      }
 
       // 3. Normal POSIX directory opening -> passes O_RDONLY | O_NOFOLLOW and calls fsyncSync + closeSync
       const openOkSpy = jest.spyOn(fs, 'openSync').mockReturnValueOnce(42 as any);
       const fsyncSpy = jest.spyOn(fs, 'fsyncSync').mockImplementationOnce(() => undefined);
       const closeSpy = jest.spyOn(fs, 'closeSync').mockImplementationOnce(() => undefined);
-
-      outbox.syncDirectory(testOutboxDir);
-      expect(openOkSpy).toHaveBeenCalledWith(testOutboxDir, fs.constants.O_RDONLY | 0o400000);
-      expect(fsyncSpy).toHaveBeenCalledWith(42);
-      expect(closeSpy).toHaveBeenCalledWith(42);
-
-      openOkSpy.mockRestore();
-      fsyncSpy.mockRestore();
-      closeSpy.mockRestore();
+      try {
+        outbox.syncDirectory(testOutboxDir, effectiveConsts);
+        expect(openOkSpy).toHaveBeenCalledWith(
+          testOutboxDir,
+          fs.constants.O_RDONLY | realOrSimNoFollow
+        );
+        expect(fsyncSpy).toHaveBeenCalledWith(42);
+        expect(closeSpy).toHaveBeenCalledWith(42);
+      } finally {
+        openOkSpy.mockRestore();
+        fsyncSpy.mockRestore();
+        closeSpy.mockRestore();
+      }
     } finally {
-      Object.defineProperty(fs.constants, 'O_NOFOLLOW', {
-        value: originalNoFollow,
-        configurable: true,
-        writable: true,
-      });
-      Object.defineProperty(process, 'platform', { value: originalPlatform });
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
     }
   });
 });

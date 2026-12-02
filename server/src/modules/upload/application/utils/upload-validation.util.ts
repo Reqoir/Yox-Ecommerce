@@ -12,7 +12,8 @@ export type VerifiedImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
  * Strips path traversal segments, null bytes, and control characters from a filename.
  */
 export function sanitizeFilename(originalName: string): string {
-  const base = path.basename(String(originalName || '').replace(/\0/g, ''));
+  const stripped = String(originalName || '').replace(/\0/g, '');
+  const base = path.win32.basename(path.posix.basename(stripped));
   const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, '_');
   return cleaned || 'upload';
 }

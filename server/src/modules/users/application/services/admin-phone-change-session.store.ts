@@ -52,8 +52,10 @@ export class AdminPhoneChangeSessionStore {
   private memoryConsumedTokens = new Set<string>();
   private forceFailClosed: boolean = false;
   private testPepper: string | null = null;
+  private readonly keyPrefix: string;
 
-  private constructor() {
+  private constructor(keyPrefix: string = 'admin:phone_change') {
+    this.keyPrefix = keyPrefix;
     // Validate high-entropy replay pepper on startup
     this.getReplayPepper();
 
@@ -69,6 +71,16 @@ export class AdminPhoneChangeSessionStore {
         }
       }
     }, 60000).unref();
+  }
+
+  public static createTestInstance(keyPrefix: string): AdminPhoneChangeSessionStore {
+    if (env.NODE_ENV === 'production') {
+      throw ApiError.internal('Test session store instances are forbidden in production.');
+    }
+    if (!keyPrefix || keyPrefix === 'admin:phone_change') {
+      throw ApiError.internal('Test session store requires a dedicated non-production keyPrefix.');
+    }
+    return new AdminPhoneChangeSessionStore(keyPrefix);
   }
 
   public static getInstance(): AdminPhoneChangeSessionStore {
@@ -166,7 +178,7 @@ export class AdminPhoneChangeSessionStore {
    * Returns true if lock acquired, false if a session is already in progress.
    */
   public async acquireLock(adminId: string, sessionId: string): Promise<boolean> {
-    const lockKey = `admin:phone_change:lock:${adminId}`;
+    const lockKey = `${this.keyPrefix}:lock:${adminId}`;
     if (this.isRedisAvailable()) {
       try {
         const client = getRedisClient();
@@ -211,7 +223,7 @@ export class AdminPhoneChangeSessionStore {
    * If sessionId is provided, verifies that the caller owns the lock before deleting (safe lock release).
    */
   public async releaseLock(adminId: string, sessionId?: string): Promise<void> {
-    const lockKey = `admin:phone_change:lock:${adminId}`;
+    const lockKey = `${this.keyPrefix}:lock:${adminId}`;
     if (this.isRedisAvailable()) {
       try {
         const client = getRedisClient();
@@ -253,7 +265,7 @@ export class AdminPhoneChangeSessionStore {
    * Creates and persists a new session
    */
   public async createSession(session: AdminPhoneChangeSession): Promise<void> {
-    const key = `admin:phone_change:session:${session.sessionId}`;
+    const key = `${this.keyPrefix}:session:${session.sessionId}`;
     if (this.isRedisAvailable()) {
       try {
         const client = getRedisClient();
@@ -283,7 +295,7 @@ export class AdminPhoneChangeSessionStore {
    * Retrieves a session by its ID. Returns null if not found or expired.
    */
   public async getSession(sessionId: string): Promise<AdminPhoneChangeSession | null> {
-    const key = `admin:phone_change:session:${sessionId}`;
+    const key = `${this.keyPrefix}:session:${sessionId}`;
     if (this.isRedisAvailable()) {
       try {
         const client = getRedisClient();
@@ -325,7 +337,7 @@ export class AdminPhoneChangeSessionStore {
    * Updates an existing session
    */
   public async updateSession(session: AdminPhoneChangeSession): Promise<void> {
-    const key = `admin:phone_change:session:${session.sessionId}`;
+    const key = `${this.keyPrefix}:session:${session.sessionId}`;
     const remainingSeconds = Math.max(1, Math.ceil((session.expiresAt - Date.now()) / 1000));
 
     if (this.isRedisAvailable()) {
@@ -352,7 +364,7 @@ export class AdminPhoneChangeSessionStore {
    * Permanently destroys a session and safely releases the concurrency lock
    */
   public async destroySession(sessionId: string, adminId?: string): Promise<void> {
-    const key = `admin:phone_change:session:${sessionId}`;
+    const key = `${this.keyPrefix}:session:${sessionId}`;
     if (this.isRedisAvailable()) {
       try {
         const client = getRedisClient();
@@ -387,7 +399,7 @@ export class AdminPhoneChangeSessionStore {
     // Use keyed HMAC-SHA256 with validated high-entropy secret; fails closed if missing or invalid
     const pepper = this.getReplayPepper();
     const tokenHash = crypto.createHmac('sha256', pepper).update(cleanToken).digest('hex');
-    const tokenKey = `admin:phone_change:consumed_token:${tokenHash}`;
+    const tokenKey = `${this.keyPrefix}:consumed_token:${tokenHash}`;
 
     if (this.isRedisAvailable()) {
       try {
@@ -426,6 +438,27 @@ export class AdminPhoneChangeSessionStore {
     this.memoryLocks.clear();
     this.memoryConsumedTokens.clear();
     this.forceFailClosed = false;
+  }
+
+  /**
+   * Safely deletes ONLY Redis keys belonging to a dedicated non-production test namespace via SCAN.
+   */
+  public async clearNamespaceRedisKeys(): Promise<void> {
+    if (env.NODE_ENV === 'production' || this.keyPrefix === 'admin:phone_change') {
+      return;
+    }
+    const client = getRedisClient();
+    if (!client || client.status !== 'ready') return;
+
+    let cursor = '0';
+    const pattern = `${this.keyPrefix}:*`;
+    do {
+      const [nextCursor, keys] = await client.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+      cursor = nextCursor;
+      if (keys.length > 0) {
+        await client.del(...keys);
+      }
+    } while (cursor !== '0');
   }
 }
 

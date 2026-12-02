@@ -24,7 +24,7 @@
 import { User, UserStatus } from '../domain/entities/user.entity';
 import { IUserRepository } from '../domain/repositories/user.repository.interface';
 import { AdminPhoneChangeUseCase, PRIMARY_ADMIN_EMAIL } from '../application/use-cases/admin-phone-change.use-case';
-import { adminPhoneChangeSessionStore } from '../application/services/admin-phone-change-session.store';
+import { AdminPhoneChangeSessionStore } from '../application/services/admin-phone-change-session.store';
 import { UpdateProfileUseCase } from '../application/use-cases/update-profile.use-case';
 import { msg91OtpService } from '../../auth/infrastructure/services/msg91-otp.service';
 import { hashPassword } from '@shared/utils/password.helper';
@@ -45,12 +45,22 @@ describe('Admin Mobile Number Change Security Enhancement Test Suite', () => {
 
   let adminUser: User;
 
+  const adminPhoneChangeSessionStore = AdminPhoneChangeSessionStore.createTestInstance(
+    `test:admin_phone_change:${process.pid}:${Date.now()}`
+  );
+
   beforeAll(async () => {
     adminHashedPassword = await hashPassword(ADMIN_PASSWORD);
   });
 
-  beforeEach(() => {
+  afterAll(async () => {
     adminPhoneChangeSessionStore.clearAll();
+    await adminPhoneChangeSessionStore.clearNamespaceRedisKeys();
+  });
+
+  beforeEach(async () => {
+    adminPhoneChangeSessionStore.clearAll();
+    await adminPhoneChangeSessionStore.clearNamespaceRedisKeys();
 
     adminUser = User.reconstitute({
       id: ADMIN_ID,

@@ -50,7 +50,7 @@ export class AdminPhoneChangeUseCase {
     private readonly userRepository: IUserRepository,
     private readonly sessionStore: AdminPhoneChangeSessionStore = adminPhoneChangeSessionStore,
     private readonly roleRepository?: IRoleRepository
-  ) {}
+  ) { }
 
   /**
    * Internal guard to enforce that only the primary System Admin can invoke this workflow.
@@ -109,7 +109,7 @@ export class AdminPhoneChangeUseCase {
             ipAddress: params.ip,
             userAgent: params.userAgent,
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     }
   }
@@ -177,7 +177,7 @@ export class AdminPhoneChangeUseCase {
       });
       throw ApiError.badRequest(
         'No currently registered mobile phone number was found on your account. ' +
-          'Bypassing existing-number verification is prohibited. Please use the offline Account Recovery Protocol.'
+        'Bypassing existing-number verification is prohibited. Please use the offline Account Recovery Protocol.'
       );
     }
 
@@ -277,6 +277,20 @@ export class AdminPhoneChangeUseCase {
       throw ApiError.badRequest('Invalid session state for existing phone verification.');
     }
 
+    // Attempt limit check (before consuming token)
+    if (session.failedAttempts >= AdminPhoneChangeSessionStore.MAX_FAILED_ATTEMPTS) {
+      await this.sessionStore.destroySession(session.sessionId, session.adminId);
+      await this.recordAuditLog({
+        actorId: session.adminId,
+        actorEmail: session.adminEmail,
+        action: 'ADMIN_PHONE_CHANGE_FAILED',
+        description: 'Session terminated: Maximum OTP verification attempts exceeded on current phone',
+        ip: dto.ip,
+        userAgent: dto.userAgent,
+      });
+      throw ApiError.badRequest('Too many failed verification attempts. This session has been terminated for security.');
+    }
+
     // Replay attack prevention: Token cannot be consumed twice
     const tokenNotReplayed = await this.sessionStore.consumeToken(dto.verificationToken);
     if (!tokenNotReplayed) {
@@ -289,20 +303,6 @@ export class AdminPhoneChangeUseCase {
         userAgent: dto.userAgent,
       });
       throw ApiError.badRequest('This verification code has already been consumed. Please request a fresh OTP.');
-    }
-
-    // Attempt limit check
-    if (session.failedAttempts >= AdminPhoneChangeSessionStore.MAX_FAILED_ATTEMPTS) {
-      await this.sessionStore.destroySession(session.sessionId, session.adminId);
-      await this.recordAuditLog({
-        actorId: session.adminId,
-        actorEmail: session.adminEmail,
-        action: 'ADMIN_PHONE_CHANGE_FAILED',
-        description: 'Session terminated: Maximum OTP verification attempts exceeded on current phone',
-        ip: dto.ip,
-        userAgent: dto.userAgent,
-      });
-      throw ApiError.badRequest('Too many failed verification attempts. This session has been terminated for security.');
     }
 
     // Verify OTP with MSG91 against the current registered phone
@@ -497,6 +497,20 @@ export class AdminPhoneChangeUseCase {
       throw ApiError.badRequest('New phone verification is not currently pending for this session.');
     }
 
+    // Attempt limit check (before consuming token)
+    if (session.failedAttempts >= AdminPhoneChangeSessionStore.MAX_FAILED_ATTEMPTS) {
+      await this.sessionStore.destroySession(session.sessionId, session.adminId);
+      await this.recordAuditLog({
+        actorId: session.adminId,
+        actorEmail: session.adminEmail,
+        action: 'ADMIN_PHONE_CHANGE_FAILED',
+        description: 'Session terminated: Maximum OTP verification attempts exceeded on new phone',
+        ip: dto.ip,
+        userAgent: dto.userAgent,
+      });
+      throw ApiError.badRequest('Too many failed verification attempts. This session has been terminated for security.');
+    }
+
     // Replay attack prevention
     const tokenNotReplayed = await this.sessionStore.consumeToken(dto.verificationToken);
     if (!tokenNotReplayed) {
@@ -509,20 +523,6 @@ export class AdminPhoneChangeUseCase {
         userAgent: dto.userAgent,
       });
       throw ApiError.badRequest('This verification code has already been consumed. Please request a fresh OTP.');
-    }
-
-    // Attempt limit check
-    if (session.failedAttempts >= AdminPhoneChangeSessionStore.MAX_FAILED_ATTEMPTS) {
-      await this.sessionStore.destroySession(session.sessionId, session.adminId);
-      await this.recordAuditLog({
-        actorId: session.adminId,
-        actorEmail: session.adminEmail,
-        action: 'ADMIN_PHONE_CHANGE_FAILED',
-        description: 'Session terminated: Maximum OTP verification attempts exceeded on new phone',
-        ip: dto.ip,
-        userAgent: dto.userAgent,
-      });
-      throw ApiError.badRequest('Too many failed verification attempts. This session has been terminated for security.');
     }
 
     // Verify OTP with MSG91 against the new phone
@@ -581,7 +581,7 @@ export class AdminPhoneChangeUseCase {
       try {
         const r = await this.roleRepository.findById(adminUser.roleId);
         if (r) roleName = r.name;
-      } catch {}
+      } catch { }
     }
 
     // 4. Issue fresh JWT credentials with new tokenVersion so current administrator session remains active

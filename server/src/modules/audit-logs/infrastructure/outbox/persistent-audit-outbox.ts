@@ -175,27 +175,43 @@ export class PersistentAuditOutbox {
   }
 
   /**
-   * Synchronizes directory metadata to disk on Linux/POSIX filesystems.
-   * On POSIX systems, directory open or fsync failures propagate structured errors.
-   * On Windows, directory descriptors cannot be opened or fsynced via Win32; this is
-   * explicitly handled as a platform constraint without throwing.
+   * Validates that POSIX O_NOFOLLOW is available before opening a directory descriptor.
    */
-  public syncDirectory(dirPath: string): void {
-    if (process.platform === 'win32') {
-      // Platform constraint: Win32 does not support opening or fsyncing directory descriptors.
-      return;
-    }
-
-    const noFollowFlag = (fs.constants as any).O_NOFOLLOW;
+  public static requirePosixNoFollowFlag(
+    dirPath: string,
+    noFollowFlag: unknown = (fs.constants as any).O_NOFOLLOW
+  ): number {
     if (typeof noFollowFlag !== 'number' || noFollowFlag <= 0) {
       throw new Error(
         `[POSIX SECURITY FAILURE: O_NOFOLLOW UNAVAILABLE] Cannot safely open directory [${dirPath}] without O_NOFOLLOW symlink protection.`
       );
     }
+    return noFollowFlag;
+  }
+
+  /**
+   * Synchronizes directory metadata to disk on Linux/POSIX filesystems.
+   * On POSIX systems, directory open or fsync failures propagate structured errors.
+   * On Windows, directory descriptors cannot be opened or fsynced via Win32; this is
+   * explicitly handled as a platform constraint without throwing.
+   */
+  public syncDirectory(
+    dirPath: string,
+    fsConstantsOverride: { O_RDONLY: number; O_NOFOLLOW?: number } = fs.constants
+  ): void {
+    if (process.platform === 'win32') {
+      // Platform constraint: Win32 does not support opening or fsyncing directory descriptors.
+      return;
+    }
+
+    const noFollowFlag = PersistentAuditOutbox.requirePosixNoFollowFlag(
+      dirPath,
+      fsConstantsOverride.O_NOFOLLOW
+    );
 
     let dirFd: number | null = null;
     try {
-      dirFd = fs.openSync(dirPath, fs.constants.O_RDONLY | noFollowFlag);
+      dirFd = fs.openSync(dirPath, fsConstantsOverride.O_RDONLY | noFollowFlag);
     } catch (openErr: any) {
       const err = new Error(
         `[POSIX DIRECTORY OPEN FAILED] Failed to open directory descriptor for sync on [${dirPath}]: ${openErr?.message}`
