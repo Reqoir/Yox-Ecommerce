@@ -13,7 +13,10 @@ const figtree = Figtree({
   display: 'swap',
 });
 
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://yoxfashion.in').replace(/\/$/, '');
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     default: 'YOX Ecommerce',
     template: '%s | YOX Ecommerce',

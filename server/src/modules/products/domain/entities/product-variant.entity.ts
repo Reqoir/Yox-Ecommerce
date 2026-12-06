@@ -37,6 +37,9 @@ export class ProductVariant extends BaseEntity<ProductVariantProps> {
   get price(): number { return this._props.price; }
   get comparePrice(): number | null | undefined { return this._props.comparePrice; }
   get stock(): number { return this._props.stock; }
+  get lowStockThreshold(): number { return this._props.lowStockThreshold; }
+  get weight(): number | null | undefined { return this._props.weight; }
+  get barcode(): string | null | undefined { return this._props.barcode; }
   get images(): string[] { return this._props.images ? [...this._props.images] : []; }
   get isDefault(): boolean { return this._props.isDefault; }
   get isActive(): boolean { return this._props.isActive; }

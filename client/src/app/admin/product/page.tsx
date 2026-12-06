@@ -25,6 +25,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Star,
+  Scale,
+  Wand2,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -62,6 +64,8 @@ import { useBrands } from '@/hooks/admin/useBrands';
 import { useCategories } from '@/hooks/admin/useCategories';
 import { uploadApi } from '@/api/admin/upload';
 import { ImageCropperModal } from '@/components/ui/image-cropper-modal';
+import { BarcodePreview } from '@/components/ui/barcode-preview';
+import { generateEan13Barcode } from '@/lib/barcode';
 import { toast } from 'sonner';
 
 type SizeVariant = {
@@ -178,6 +182,7 @@ export default function AdminProductPage() {
     seoTitle: '',
     seoDescription: '',
     globalBarcode: '',
+    weight: null as number | null,
     colorGroups: [] as ColorGroup[],
   };
 
@@ -254,7 +259,7 @@ export default function AdminProductPage() {
         stock: v.stock,
         lowStockThreshold: v.lowStockThreshold || 10,
         sku: v.sku,
-        weight: v.weight || null,
+        weight: v.weight ?? null,
         isActive: v.isActive ?? true,
       });
     });
@@ -263,10 +268,21 @@ export default function AdminProductPage() {
   };
 
   // Flatten ColorGroups back into flat variants
-  const flattenVariants = (colorGroups: ColorGroup[], productName: string, globalBarcode: string): Omit<ProductVariant, 'id'>[] => {
+  const flattenVariants = (
+    colorGroups: ColorGroup[],
+    productName: string,
+    globalBarcode: string,
+    defaultWeight: number | null,
+  ): Omit<ProductVariant, 'id'>[] => {
     return colorGroups.flatMap(group =>
       group.sizes.map((size, index) => {
         const uppercaseSize = size.size ? size.size.trim().toUpperCase() : null;
+        const resolvedWeight =
+          size.weight !== null && size.weight !== undefined && !Number.isNaN(Number(size.weight))
+            ? Number(size.weight)
+            : defaultWeight !== null && defaultWeight !== undefined && !Number.isNaN(Number(defaultWeight))
+              ? Number(defaultWeight)
+              : null;
         return {
           title: `${productName} - ${group.color} - ${uppercaseSize || 'Standard'}`,
           sku: size.sku || `SKU-${Date.now().toString().slice(-4)}-${index}`,
@@ -276,7 +292,7 @@ export default function AdminProductPage() {
           costPrice: size.costPrice !== null ? Number(size.costPrice) : null,
           stock: Number(size.stock) || 0,
           lowStockThreshold: Number(size.lowStockThreshold) || 10,
-          weight: size.weight !== null ? Number(size.weight) : null,
+          weight: resolvedWeight,
           images: group.images.filter(img => img && img.trim() !== ''),
           isDefault: group.isDefault && index === 0,
           isActive: size.isActive,
@@ -365,6 +381,7 @@ export default function AdminProductPage() {
         seoTitle: fullProduct.seoTitle || '',
         seoDescription: fullProduct.seoDescription || '',
         globalBarcode: fullProduct.variants?.[0]?.barcode || '',
+        weight: fullProduct.variants?.find(v => v.weight !== null && v.weight !== undefined)?.weight ?? null,
         colorGroups: grouped,
       });
       setEditProduct(fullProduct);
@@ -550,7 +567,12 @@ export default function AdminProductPage() {
       }
     }
 
-    const flattenedVariants = flattenVariants(formData.colorGroups, formData.name, formData.globalBarcode);
+    const flattenedVariants = flattenVariants(
+      formData.colorGroups,
+      formData.name,
+      formData.globalBarcode,
+      formData.weight,
+    );
 
     const dataToSubmit = {
       name: formData.name.trim(),
@@ -587,6 +609,30 @@ export default function AdminProductPage() {
     }
   };
 
+  const handleProductWeightChange = (rawValue: string) => {
+    const parsed = rawValue === '' ? null : Number(rawValue);
+    const nextWeight = parsed !== null && !Number.isNaN(parsed) && parsed >= 0 ? parsed : null;
+
+    setFormData(prev => ({
+      ...prev,
+      weight: nextWeight,
+      colorGroups: prev.colorGroups.map(group => ({
+        ...group,
+        sizes: group.sizes.map(size => ({
+          ...size,
+          weight: size.weight === null || size.weight === prev.weight ? nextWeight : size.weight,
+        })),
+      })),
+    }));
+  };
+
+  const handleGenerateBarcode = () => {
+    const generated = generateEan13Barcode('890');
+    setFormData(prev => ({ ...prev, globalBarcode: generated }));
+    checkBarcodeExists(generated);
+    toast.success(`Generated EAN-13 barcode: ${generated}`);
+  };
+
   // Variant Helpers
   const addColorGroup = () => {
     const newGroupId = Math.random().toString();
@@ -605,7 +651,7 @@ export default function AdminProductPage() {
           stock: 0,
           lowStockThreshold: 10,
           sku: `SKU-${Math.floor(Math.random() * 10000)}`,
-          weight: null,
+          weight: formData.weight ?? null,
           isActive: true
         }
       ]
@@ -665,7 +711,7 @@ export default function AdminProductPage() {
                 stock: 0,
                 lowStockThreshold: 10,
                 sku: `SKU-${Math.floor(Math.random() * 10000)}`,
-                weight: null,
+                weight: g.sizes[0]?.weight ?? formData.weight ?? null,
                 isActive: true
               }
             ]
@@ -1047,6 +1093,20 @@ export default function AdminProductPage() {
                   </div>
                 )}
 
+                {/* Barcode Preview in View Details */}
+                {viewProduct.variants?.find(v => v.barcode)?.barcode && (
+                  <div className="border rounded-lg p-4 bg-muted/10">
+                    <h3 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 mb-1">
+                      <Barcode className="h-3.5 w-3.5 text-primary" /> Product Barcode
+                    </h3>
+                    <BarcodePreview
+                      value={viewProduct.variants.find(v => v.barcode)!.barcode!}
+                      label={viewProduct.name}
+                      compact
+                    />
+                  </div>
+                )}
+
                 {/* Variants table */}
                 {viewProduct.variants && viewProduct.variants.length > 0 && (
                   <div>
@@ -1060,6 +1120,7 @@ export default function AdminProductPage() {
                             <TableHead>Color</TableHead>
                             <TableHead>Size</TableHead>
                             <TableHead>Price</TableHead>
+                            <TableHead>Weight</TableHead>
                             <TableHead>Stock</TableHead>
                             <TableHead>Images</TableHead>
                           </TableRow>
@@ -1072,6 +1133,7 @@ export default function AdminProductPage() {
                               <TableCell className="font-semibold">{v.color}</TableCell>
                               <TableCell><span className="inline-block px-1.5 py-0.5 bg-muted rounded font-bold">{v.size || '-'}</span></TableCell>
                               <TableCell>₹{v.price}</TableCell>
+                              <TableCell>{v.weight !== null && v.weight !== undefined ? `${v.weight}g` : '-'}</TableCell>
                               <TableCell>{v.stock}</TableCell>
                               <TableCell>
                                 {v.images && v.images.length > 0 ? (
@@ -1141,6 +1203,98 @@ export default function AdminProductPage() {
               <ScrollArea className="flex-1 min-h-0 max-h-[calc(92vh-190px)] overflow-y-auto">
                 {/* GENERAL TAB */}
                 <TabsContent value="general" className="space-y-4 m-0 px-6 py-4">
+                  {/* Barcode Field at the Beginning of the Product Form */}
+                  <div className="rounded-xl border bg-muted/15 p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="globalBarcode" className="flex items-center gap-1.5 font-semibold">
+                        <Barcode className="h-4 w-4 text-primary" /> Product Barcode
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleGenerateBarcode}
+                        className="h-7 text-xs gap-1.5"
+                      >
+                        <Wand2 className="h-3.5 w-3.5" /> Generate Barcode
+                      </Button>
+                    </div>
+                    <div className="relative">
+                      <Input
+                        id="globalBarcode"
+                        value={formData.globalBarcode}
+                        onChange={(e) => setFormData({ ...formData, globalBarcode: e.target.value })}
+                        onKeyDown={(e) => {
+                          // Prevent hardware barcode scanner's trailing Enter key from submitting the form
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (formData.globalBarcode.trim()) {
+                              checkBarcodeExists(formData.globalBarcode.trim());
+                            }
+                          }
+                        }}
+                        placeholder="Scan barcode with scanner or enter / generate e.g. 8901234567893"
+                      />
+                      {isCheckingBarcode && (
+                        <div className="absolute right-3 top-2.5">
+                          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Scan or generate a barcode first. Applies across all variants and checks for existing products automatically.
+                    </p>
+
+                    {formData.globalBarcode.trim().length > 0 && (
+                      <BarcodePreview
+                        value={formData.globalBarcode}
+                        label={formData.name || undefined}
+                        compact
+                      />
+                    )}
+
+                    {/* Existing Barcode Warning / Details Card */}
+                    {existingBarcodeProduct && (
+                      <div className="mt-2 border border-amber-300 bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 space-y-2 text-xs text-amber-900 dark:text-amber-200 animate-in fade-in duration-300">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                          <div className="flex-1">
+                            <p className="font-semibold">Existing Product Found with Barcode &ldquo;{formData.globalBarcode}&rdquo;:</p>
+                            <div className="flex items-center gap-3 mt-2">
+                              {existingBarcodeProduct.thumbnail && (
+                                <img src={existingBarcodeProduct.thumbnail} alt="" className="w-10 h-10 object-cover rounded border" />
+                              )}
+                              <div>
+                                <p className="font-bold">{existingBarcodeProduct.name}</p>
+                                <p className="text-[11px] opacity-80">Slug: {existingBarcodeProduct.slug} | Variants: {existingBarcodeProduct.variants?.length || 0}</p>
+                              </div>
+                            </div>
+                            <div className="flex gap-2 mt-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs bg-white dark:bg-neutral-900 border-amber-300"
+                                onClick={() => handleOpenView(existingBarcodeProduct)}
+                              >
+                                <Eye className="h-3 w-3 mr-1" /> View Details
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 text-xs"
+                                onClick={() => handleOpenEdit(existingBarcodeProduct)}
+                              >
+                                <Pencil className="h-3 w-3 mr-1" /> Load & Edit This Product
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="name">Product Name <span className="text-red-500">*</span></Label>
@@ -1238,67 +1392,24 @@ export default function AdminProductPage() {
                     </div>
                   </div>
 
-                  {/* Barcode & Thumbnail Grid */}
+                  {/* Weight & Thumbnail Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="grid gap-2">
-                      <Label htmlFor="globalBarcode" className="flex items-center gap-1.5">
-                        <Barcode className="h-4 w-4 text-muted-foreground" /> Global Barcode
+                    <div className="grid gap-2 content-start">
+                      <Label htmlFor="productWeight" className="flex items-center gap-1.5">
+                        <Scale className="h-4 w-4 text-muted-foreground" /> Product Weight (grams)
                       </Label>
-                      <div className="relative">
-                        <Input
-                          id="globalBarcode"
-                          value={formData.globalBarcode}
-                          onChange={(e) => setFormData({ ...formData, globalBarcode: e.target.value })}
-                          placeholder="e.g. 8901234567890"
-                        />
-                        {isCheckingBarcode && (
-                          <div className="absolute right-3 top-2.5">
-                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">Applies across all variants. Existing barcodes are automatically checked.</p>
-
-                      {/* Existing Barcode Warning / Details Card */}
-                      {existingBarcodeProduct && (
-                        <div className="mt-2 border border-amber-300 bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 space-y-2 text-xs text-amber-900 dark:text-amber-200 animate-in fade-in duration-300">
-                          <div className="flex items-start gap-2">
-                            <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                            <div className="flex-1">
-                              <p className="font-semibold">Existing Product Found with Barcode &ldquo;{formData.globalBarcode}&rdquo;:</p>
-                              <div className="flex items-center gap-3 mt-2">
-                                {existingBarcodeProduct.thumbnail && (
-                                  <img src={existingBarcodeProduct.thumbnail} alt="" className="w-10 h-10 object-cover rounded border" />
-                                )}
-                                <div>
-                                  <p className="font-bold">{existingBarcodeProduct.name}</p>
-                                  <p className="text-[11px] opacity-80">Slug: {existingBarcodeProduct.slug} | Variants: {existingBarcodeProduct.variants?.length || 0}</p>
-                                </div>
-                              </div>
-                              <div className="flex gap-2 mt-2">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs bg-white dark:bg-neutral-900 border-amber-300"
-                                  onClick={() => handleOpenView(existingBarcodeProduct)}
-                                >
-                                  <Eye className="h-3 w-3 mr-1" /> View Details
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  className="h-7 text-xs"
-                                  onClick={() => handleOpenEdit(existingBarcodeProduct)}
-                                >
-                                  <Pencil className="h-3 w-3 mr-1" /> Load & Edit This Product
-                                </Button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                      <Input
+                        id="productWeight"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={formData.weight ?? ''}
+                        onChange={(e) => handleProductWeightChange(e.target.value)}
+                        placeholder="e.g. 250 (in grams)"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Default weight in grams applied to variants (you can override per size in Variants).
+                      </p>
                     </div>
 
                     <div className="grid gap-2">
@@ -1572,6 +1683,7 @@ export default function AdminProductPage() {
                                       <TableHead className="w-[120px]">Compare Price</TableHead>
                                       <TableHead className="w-[120px]">Cost Price</TableHead>
                                       <TableHead className="w-[100px]">Stock *</TableHead>
+                                      <TableHead className="w-[110px]">Weight (g)</TableHead>
                                       <TableHead className="w-[140px]">SKU</TableHead>
                                       <TableHead className="w-[50px]"></TableHead>
                                     </TableRow>
@@ -1636,6 +1748,17 @@ export default function AdminProductPage() {
                                             onChange={(e) => updateSize(group.id, s.id, 'stock', parseInt(e.target.value) || 0)}
                                             className="h-8 text-xs font-semibold"
                                             placeholder="0"
+                                          />
+                                        </TableCell>
+                                        <TableCell>
+                                          <Input
+                                            type="number"
+                                            min="0"
+                                            step="1"
+                                            value={s.weight ?? ''}
+                                            onChange={(e) => updateSize(group.id, s.id, 'weight', e.target.value !== '' ? parseFloat(e.target.value) : null)}
+                                            className="h-8 text-xs"
+                                            placeholder="e.g. 250"
                                           />
                                         </TableCell>
                                         <TableCell>
@@ -2028,6 +2151,7 @@ export default function AdminProductPage() {
                       </div>
                       <Input
                         id="seoTitle"
+                        maxLength={100}
                         value={formData.seoTitle}
                         onChange={(e) => setFormData({ ...formData, seoTitle: e.target.value })}
                         placeholder={formData.name ? `${formData.name} | YOX Apparel` : 'e.g. Classic Oxford Cotton Shirt | YOX Apparel'}
@@ -2054,6 +2178,7 @@ export default function AdminProductPage() {
                       </div>
                       <Textarea
                         id="seoDescription"
+                        maxLength={255}
                         rows={3}
                         value={formData.seoDescription}
                         onChange={(e) => setFormData({ ...formData, seoDescription: e.target.value })}
