@@ -176,12 +176,16 @@ export class PersistentAuditOutbox {
 
   /**
    * Validates that POSIX O_NOFOLLOW is available before opening a directory descriptor.
+   * Uses rest parameters so an explicit `undefined` argument never silently falls back
+   * to `fs.constants.O_NOFOLLOW` on Linux/POSIX hosts.
    */
   public static requirePosixNoFollowFlag(
     dirPath: string,
-    noFollowFlag: unknown = (fs.constants as any).O_NOFOLLOW
+    ...rest: [noFollowFlag?: unknown]
   ): number {
-    if (typeof noFollowFlag !== 'number' || noFollowFlag <= 0) {
+    const noFollowFlag =
+      rest.length > 0 ? rest[0] : (fs.constants as any).O_NOFOLLOW;
+    if (typeof noFollowFlag !== 'number' || !Number.isFinite(noFollowFlag) || noFollowFlag <= 0) {
       throw new Error(
         `[POSIX SECURITY FAILURE: O_NOFOLLOW UNAVAILABLE] Cannot safely open directory [${dirPath}] without O_NOFOLLOW symlink protection.`
       );

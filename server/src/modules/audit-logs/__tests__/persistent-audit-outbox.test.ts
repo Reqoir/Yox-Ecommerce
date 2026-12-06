@@ -588,10 +588,12 @@ describe('PersistentAuditOutbox Durability, Concurrency & Lease Protection Tests
     Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
 
     try {
-      // 1. Missing O_NOFOLLOW -> helper and syncDirectory fail closed and NEVER fall back to plain O_RDONLY
-      expect(() =>
-        PersistentAuditOutbox.requirePosixNoFollowFlag(testOutboxDir, undefined)
-      ).toThrow(/O_NOFOLLOW UNAVAILABLE/);
+      // 1. Missing or invalid O_NOFOLLOW -> helper and syncDirectory fail closed and NEVER fall back to plain O_RDONLY
+      for (const badFlag of [undefined, 0, -1, Number.NaN, null]) {
+        expect(() =>
+          PersistentAuditOutbox.requirePosixNoFollowFlag(testOutboxDir, badFlag)
+        ).toThrow(/O_NOFOLLOW UNAVAILABLE/);
+      }
 
       const openSpy = jest.spyOn(fs, 'openSync');
       try {
@@ -601,12 +603,18 @@ describe('PersistentAuditOutbox Durability, Concurrency & Lease Protection Tests
             O_NOFOLLOW: undefined,
           })
         ).toThrow(/O_NOFOLLOW UNAVAILABLE/);
+        expect(() =>
+          outbox.syncDirectory(testOutboxDir, {
+            O_RDONLY: fs.constants.O_RDONLY,
+            O_NOFOLLOW: 0,
+          })
+        ).toThrow(/O_NOFOLLOW UNAVAILABLE/);
         expect(openSpy).not.toHaveBeenCalled();
       } finally {
         openSpy.mockRestore();
       }
 
-      // 2. Symlink substitution (ELOOP) -> must fail closed
+      // 2. Symlink substitution (ELOOP) -> must fail closed and preserve ELOOP code
       const effectiveConsts = {
         O_RDONLY: fs.constants.O_RDONLY,
         O_NOFOLLOW: realOrSimNoFollow,
@@ -617,9 +625,15 @@ describe('PersistentAuditOutbox Durability, Concurrency & Lease Protection Tests
         throw err;
       });
       try {
-        expect(() => outbox.syncDirectory(testOutboxDir, effectiveConsts)).toThrow(
-          /POSIX DIRECTORY OPEN FAILED/
-        );
+        let caught: any = null;
+        try {
+          outbox.syncDirectory(testOutboxDir, effectiveConsts);
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(Error);
+        expect(caught?.message).toMatch(/POSIX DIRECTORY OPEN FAILED/);
+        expect(caught?.code).toBe('ELOOP');
       } finally {
         eloopSpy.mockRestore();
       }
