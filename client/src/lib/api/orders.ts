@@ -108,10 +108,11 @@ export const ordersApi = {
   getMyOrders: async (page: number = 1, limit: number = 20): Promise<{ orders: BackendOrder[]; total: number; totalPages: number }> => {
     const response = await apiClient.get<{ data: any }>(`/orders?page=${page}&limit=${limit}`);
     const resData = response.data?.data;
+    const total = resData?.total || 0;
     return {
       orders: resData?.orders || resData?.data || (Array.isArray(resData) ? resData : []),
-      total: resData?.total || 0,
-      totalPages: resData?.totalPages || 1,
+      total,
+      totalPages: resData?.totalPages ?? Math.max(1, Math.ceil(total / limit)),
     };
   },
 
@@ -120,10 +121,11 @@ export const ordersApi = {
     if (status && status !== 'all') query.append('status', status);
     const response = await apiClient.get<{ data: any }>(`/orders?${query.toString()}`);
     const resData = response.data?.data;
+    const total = resData?.total || 0;
     return {
       orders: resData?.orders || resData?.data || (Array.isArray(resData) ? resData : []),
-      total: resData?.total || 0,
-      totalPages: resData?.totalPages || 1,
+      total,
+      totalPages: resData?.totalPages ?? Math.max(1, Math.ceil(total / limit)),
     };
   },
 

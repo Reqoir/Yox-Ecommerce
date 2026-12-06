@@ -87,8 +87,10 @@ export class OrderController {
       const userId = req.user!.id;
       const isAdmin = await this.checkIsAdmin(req);
       const validQuery = orderListQuerySchema.parse(req.query);
+      const effectiveLimit = isAdmin ? validQuery.limit : Math.min(validQuery.limit, 100);
       const query = {
         ...validQuery,
+        limit: effectiveLimit,
         userId: (!isAdmin || (isAdmin && !validQuery.all && !validQuery.userId)) ? userId : (validQuery.userId || req.query.userId),
         isAdmin,
       };

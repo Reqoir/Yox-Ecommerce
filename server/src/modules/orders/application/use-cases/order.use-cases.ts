@@ -287,20 +287,38 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
   }
 }
 
-export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseDTO[]; total: number }> {
+export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseDTO[]; total: number; page: number; limit: number; totalPages: number }> {
   constructor(private readonly orderRepo: IOrderRepository) {}
 
-  async execute(input: any): Promise<{ data: OrderResponseDTO[]; total: number }> {
+  async execute(input: any): Promise<{ data: OrderResponseDTO[]; total: number; page: number; limit: number; totalPages: number }> {
+    const page = Math.max(Number(input?.page) || 1, 1);
+    const maxLimit = input?.isAdmin ? 500 : 100;
+    const limit = Math.min(Math.max(Number(input?.limit) || 20, 1), maxLimit);
+
     let res: { data: Order[]; total: number };
     if (input && input.userId && !input.isAdmin) {
-      res = await this.orderRepo.findByUserId(input.userId, input);
+      res = await this.orderRepo.findByUserId(input.userId, { ...input, page, limit });
     } else {
-      res = await this.orderRepo.findAllOrders(input || {});
+      res = await this.orderRepo.findAllOrders({ ...(input || {}), page, limit });
+    }
+
+    const totalPages = Math.max(1, Math.ceil(res.total / limit));
+
+    if (res.data.length === 0 || mongoose.connection.readyState !== 1) {
+      return {
+        data: res.data.map((o) => mapToOrderResponseDTO(o)),
+        total: res.total,
+        page,
+        limit,
+        totalPages,
+      };
     }
 
     try {
       const userIds = Array.from(new Set(res.data.map((o) => o.userId).filter(Boolean)));
-      const users = await UserModel.find({ _id: { $in: userIds } }).select('email fullName phone').lean();
+      const users = userIds.length > 0
+        ? await UserModel.find({ _id: { $in: userIds } }).select('email fullName phone').lean()
+        : [];
       const userMap = new Map(
         users.map((u) => [
           u._id.toString(),
@@ -311,7 +329,9 @@ export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseD
       const variantIds = Array.from(
         new Set(res.data.flatMap((o) => o.items.map((i) => i.variantId)).filter(Boolean))
       );
-      const variants = await ProductVariantModel.find({ _id: { $in: variantIds } }).select('images').lean();
+      const variants = variantIds.length > 0
+        ? await ProductVariantModel.find({ _id: { $in: variantIds } }).select('images').lean()
+        : [];
       const variantMap = new Map<string, string | null>(
         variants.map((v: any) => [v._id.toString(), (v.images?.[0] as string) || null])
       );
@@ -333,11 +353,17 @@ export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseD
       return {
         data: enriched,
         total: res.total,
+        page,
+        limit,
+        totalPages,
       };
     } catch (e) {
       return {
         data: res.data.map((o) => mapToOrderResponseDTO(o)),
         total: res.total,
+        page,
+        limit,
+        totalPages,
       };
     }
   }

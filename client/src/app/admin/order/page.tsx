@@ -234,8 +234,21 @@ function AdminOrdersContent() {
   const fetchAllOrders = async (quiet = false) => {
     try {
       if (!quiet) setIsLoading(true);
-      const res = await ordersApi.getAllOrdersAdmin(1, 150);
-      setOrders(res.orders || []);
+      const pageSize = 200;
+      const firstPage = await ordersApi.getAllOrdersAdmin(1, pageSize);
+      let allOrders = firstPage.orders || [];
+
+      if (firstPage.totalPages > 1) {
+        const maxPagesToFetch = Math.min(firstPage.totalPages, 5);
+        const remainingPromises = [];
+        for (let p = 2; p <= maxPagesToFetch; p++) {
+          remainingPromises.push(ordersApi.getAllOrdersAdmin(p, pageSize));
+        }
+        const remainingPages = await Promise.all(remainingPromises);
+        allOrders = allOrders.concat(...remainingPages.map((r) => r.orders || []));
+      }
+
+      setOrders(allOrders);
     } catch (error: any) {
       if (!quiet) {
         console.error('Failed to fetch admin orders:', error);
@@ -249,10 +262,27 @@ function AdminOrdersContent() {
   const fetchAllReturns = async (quiet = false) => {
     try {
       if (!quiet) setLoadingReturns(true);
-      const res = await returnsApi.getAllReturnsAdmin(1, 100);
-      setReturns(res.data || []);
+      const pageSize = 100;
+      const firstPage = await returnsApi.getAllReturnsAdmin(1, pageSize);
+      let allReturns = firstPage.data || [];
+
+      const totalPages = Math.max(1, Math.ceil((firstPage.total || 0) / pageSize));
+      if (totalPages > 1) {
+        const maxPagesToFetch = Math.min(totalPages, 5);
+        const remainingPromises = [];
+        for (let p = 2; p <= maxPagesToFetch; p++) {
+          remainingPromises.push(returnsApi.getAllReturnsAdmin(p, pageSize));
+        }
+        const remainingPages = await Promise.all(remainingPromises);
+        allReturns = allReturns.concat(...remainingPages.map((r) => r.data || []));
+      }
+
+      setReturns(allReturns);
     } catch (error: any) {
-      if (!quiet) console.error('Failed to fetch admin returns:', error);
+      if (!quiet) {
+        console.error('Failed to fetch admin returns:', error);
+        toast.error(error?.response?.data?.message || 'Failed to retrieve returns list.');
+      }
     } finally {
       if (!quiet) setLoadingReturns(false);
     }

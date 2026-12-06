@@ -103,8 +103,8 @@ export class OrderRepository implements IOrderRepository {
     filter.$nor = filter.$nor || [];
     filter.$nor.push({ paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING' });
 
-    const limit = parseInt(query.limit) || 10;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(Math.max(parseInt(query.limit) || 10, 1), 100);
+    const page = Math.max(parseInt(query.page) || 1, 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([
@@ -144,7 +144,8 @@ export class OrderRepository implements IOrderRepository {
       }
     }
 
-    const limit = Math.min(Math.max(parseInt(query.limit) || 20, 1), 100);
+    const maxLimit = query.isAdmin ? 500 : 100;
+    const limit = Math.min(Math.max(parseInt(query.limit) || 20, 1), maxLimit);
     const page = Math.max(parseInt(query.page) || 1, 1);
     const skip = (page - 1) * limit;
 
