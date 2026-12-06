@@ -250,7 +250,7 @@ export function AuthModal() {
 
       {/* Modal Card (Full width bottom sheet on mobile, centered modal on desktop) */}
       <div
-        className="relative z-10 bg-white w-full max-w-full sm:max-w-[480px] rounded-t-2xl sm:rounded-md rounded-b-none sm:rounded-b-md px-5 pt-5 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-8 shadow-2xl border-t border-x sm:border border-gray-200 sm:border-gray-100 border-b-0 sm:border-b animate-in slide-in-from-bottom sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-200 max-h-[90vh] sm:max-h-[92vh] overflow-y-auto"
+        className="relative z-10 bg-white w-full max-w-full sm:max-w-[480px] rounded-t-2xl sm:rounded-md rounded-b-none sm:rounded-b-md px-5 pt-5 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-8 shadow-2xl border-t border-x sm:border border-gray-200 sm:border-gray-100 border-b-0 sm:border-b animate-in slide-in-from-bottom sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-200 max-h-[92dvh] overflow-y-auto overscroll-contain"
         role="dialog"
         aria-modal="true"
       >
@@ -268,7 +268,7 @@ export function AuthModal() {
         </button>
 
         {/* Modal Header */}
-        <div className="mb-6 space-y-1.5">
+        <div className="mb-6 space-y-1.5 pr-8">
           {step === 'select-account' ? (
             <>
               <div className="flex items-center gap-2">
@@ -327,7 +327,6 @@ export function AuthModal() {
                   id="modal-customer-phone"
                   type="tel"
                   required
-                  autoFocus
                   maxLength={10}
                   placeholder="10-digit mobile number"
                   value={phone}
@@ -343,7 +342,7 @@ export function AuthModal() {
             <p className="text-[11px] text-gray-500 leading-relaxed pt-1">
               By continuing, you agree to our{' '}
               <Link
-                href="/terms-and-conditions"
+                href="/help-centre#terms"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[#C09B7A] font-medium underline underline-offset-2 hover:text-black transition-colors"
@@ -352,7 +351,7 @@ export function AuthModal() {
               </Link>{' '}
               and{' '}
               <Link
-                href="/privacy-policy"
+                href="/help-centre#privacy"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[#C09B7A] font-medium underline underline-offset-2 hover:text-black transition-colors"
@@ -397,7 +396,7 @@ export function AuthModal() {
                 Enter Verification Code
               </label>
               <div
-                className="flex items-center justify-center gap-3 sm:gap-4"
+                className="grid grid-cols-4 gap-2 sm:gap-3 max-w-[320px] mx-auto"
                 onPaste={handleOtpPaste}
               >
                 {otpDigits.map((digit, idx) => (
@@ -413,8 +412,8 @@ export function AuthModal() {
                     value={digit}
                     onChange={(e) => handleOtpChange(idx, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    className="w-14 sm:w-16 h-14 sm:h-16 text-center text-xl sm:text-2xl font-bold text-gray-900 bg-white border border-gray-300 rounded-none focus:outline-none focus:border-[#C09B7A] focus:ring-1 focus:ring-[#C09B7A] transition-all shadow-xs"
-                    autoFocus={idx === 0}
+                    className="w-full aspect-square text-center text-xl font-bold text-gray-900 bg-white border border-gray-300 rounded-none focus:outline-none focus:border-[#C09B7A] focus:ring-1 focus:ring-[#C09B7A] transition-all"
+                    autoFocus={false}
                   />
                 ))}
               </div>

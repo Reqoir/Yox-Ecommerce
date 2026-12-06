@@ -159,8 +159,8 @@ function CheckoutContent() {
   }
 
   return (
-    <main className="w-full bg-white min-h-screen pb-16 pt-4 lg:pt-8">
-      <div className="w-[98%] max-w-[1500px] mx-auto">
+    <main className="w-full bg-[#F8F7F4] min-h-screen pb-16 pt-4 lg:pt-8">
+      <div className="w-[95%] max-w-[1200px] mx-auto">
 
         {/* Header Breadcrumb */}
         <div className="border-b border-gray-200 pb-4 mb-6 lg:mb-8">

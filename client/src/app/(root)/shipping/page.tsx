@@ -40,7 +40,7 @@ export default function ShippingPage() {
             <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-3 py-1 mb-3 border border-emerald-200">
               100% Free Shipping Nationwide
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
               Shipping & Delivery Policy
             </h1>
             <p className="mt-3 text-sm sm:text-base text-gray-600 leading-relaxed">

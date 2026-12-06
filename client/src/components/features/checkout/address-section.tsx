@@ -112,7 +112,7 @@ export function AddressSection() {
   };
 
   return (
-    <div className="w-full bg-white border border-gray-200 rounded p-5 lg:p-6 mb-6">
+    <div className="w-full bg-white border border-gray-200 p-5 lg:p-6 mb-6">
       <div className="flex items-center justify-between mb-5 pb-3 border-b border-gray-100">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 bg-[#1A2E4C] text-white rounded-full flex items-center justify-center font-bold text-sm">

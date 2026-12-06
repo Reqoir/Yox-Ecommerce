@@ -4,27 +4,22 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
-  Truck,
-  ShieldCheck,
-  Award,
-  RefreshCw,
   Mail,
   Phone,
   MapPin,
   Check,
   Clock,
-  HelpCircle,
   X,
   Navigation,
   ExternalLink,
-  ChevronDown
+  ChevronDown,
+  Heart
 } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  FaFacebookF,
+  FaFacebook,
   FaInstagram,
-  FaYoutube,
   FaCcVisa,
   FaCcMastercard,
   FaCcAmex,
@@ -32,7 +27,24 @@ import {
   FaCcDiscover,
   FaCcDinersClub
 } from 'react-icons/fa';
-import { FaXTwitter } from 'react-icons/fa6';
+
+function helpHref(hash?: string) {
+  return hash ? `/help-centre#${hash}` : '/help-centre';
+}
+
+function openHelpBranch(hash?: string) {
+  return (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (window.location.pathname !== '/help-centre') return;
+    event.preventDefault();
+    if (!hash) {
+      if (window.location.hash) window.location.href = '/help-centre';
+      return;
+    }
+    if (window.location.hash !== `#${hash}`) {
+      window.location.hash = hash;
+    }
+  };
+}
 
 export function Footer() {
   const { config } = useStoreSettingsStore();
@@ -107,52 +119,32 @@ export function Footer() {
       <div className="border-b border-[#EAE6DF] bg-[#F8F7F4]">
         <div className="w-[95%] max-w-7xl mx-auto py-8 sm:py-10 grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
 
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none bg-white/80 shadow-2xs border border-[#EAE6DF] flex items-center justify-center text-gray-500 shrink-0">
-              <Truck size={20} strokeWidth={1.75} />
-            </div>
-            <div>
-              <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">100% Free Shipping</h4>
-              <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
-                Zero shipping charges on all orders nationwide
-              </p>
-            </div>
+          <div>
+            <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">100% Free Shipping</h4>
+            <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
+              Zero shipping charges on all orders nationwide
+            </p>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none bg-white/80 shadow-2xs border border-[#EAE6DF] flex items-center justify-center text-gray-500 shrink-0">
-              <RefreshCw size={20} strokeWidth={1.75} />
-            </div>
-            <div>
-              <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">Easy Returns</h4>
-              <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
-                {config.returnWindowDays}-day hassle-free returns
-              </p>
-            </div>
+          <div>
+            <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">Easy Returns</h4>
+            <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
+              {config.returnWindowDays}-day hassle-free returns
+            </p>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none bg-white/80 shadow-2xs border border-[#EAE6DF] flex items-center justify-center text-gray-500 shrink-0">
-              <ShieldCheck size={20} strokeWidth={1.75} />
-            </div>
-            <div>
-              <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">100% Secure Checkout</h4>
-              <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
-                Encrypted & verified payments
-              </p>
-            </div>
+          <div>
+            <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">100% Secure Checkout</h4>
+            <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
+              Encrypted & verified payments
+            </p>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none bg-white/80 shadow-2xs border border-[#EAE6DF] flex items-center justify-center text-gray-500 shrink-0">
-              <Award size={20} strokeWidth={1.75} />
-            </div>
-            <div>
-              <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">Premium Quality</h4>
-              <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
-                Authentic contemporary fabrics
-              </p>
-            </div>
+          <div>
+            <h4 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-gray-700">Premium Quality</h4>
+            <p className="text-[11px] sm:text-xs text-gray-400 mt-1 font-normal">
+              Authentic contemporary fabrics
+            </p>
           </div>
 
         </div>
@@ -200,18 +192,12 @@ export function Footer() {
             </div>
 
             {/* Social Icons */}
-            <div className="flex items-center gap-2.5 mt-2">
-              <a href="https://www.facebook.com/yoxgentsshoppe/" target="_blank" rel="noreferrer" aria-label="Facebook" className="w-8 h-8 rounded-none border border-[#EAE6DF] bg-white/70 flex items-center justify-center text-gray-500 hover:border-gray-800 hover:bg-gray-800 hover:text-white transition-all shadow-2xs">
-                <FaFacebookF size={12} />
+            <div className="flex items-center gap-4 mt-2 text-gray-500">
+              <a href="https://www.instagram.com/yox.menstore/" target="_blank" rel="noreferrer" aria-label="Instagram" className="hover:text-gray-800 transition-opacity hover:opacity-75">
+                <FaInstagram size={18} />
               </a>
-              <a href="https://twitter.com" target="_blank" rel="noreferrer" aria-label="X (Twitter)" className="w-8 h-8 rounded-none border border-[#EAE6DF] bg-white/70 flex items-center justify-center text-gray-500 hover:border-gray-800 hover:bg-gray-800 hover:text-white transition-all shadow-2xs">
-                <FaXTwitter size={12} />
-              </a>
-              <a href="https://www.instagram.com/yox.menstore/" target="_blank" rel="noreferrer" aria-label="Instagram" className="w-8 h-8 rounded-none border border-[#EAE6DF] bg-white/70 flex items-center justify-center text-gray-500 hover:border-gray-800 hover:bg-gray-800 hover:text-white transition-all shadow-2xs">
-                <FaInstagram size={13} />
-              </a>
-              <a href="https://youtube.com" target="_blank" rel="noreferrer" aria-label="YouTube" className="w-8 h-8 rounded-none border border-[#EAE6DF] bg-white/70 flex items-center justify-center text-gray-500 hover:border-gray-800 hover:bg-gray-800 hover:text-white transition-all shadow-2xs">
-                <FaYoutube size={13} />
+              <a href="https://www.facebook.com/yoxgentsshoppe/" target="_blank" rel="noreferrer" aria-label="Facebook" className="hover:text-gray-800 transition-opacity hover:opacity-75">
+                <FaFacebook size={16} />
               </a>
             </div>
           </div>
@@ -223,8 +209,8 @@ export function Footer() {
             </h4>
             <ul className="flex flex-col gap-2.5 text-sm text-gray-400 font-normal">
               <li><Link href="/shop" className="hover:text-gray-800 transition-colors">All Products</Link></li>
-              <li><Link href="/shop?sort=newest" className="hover:text-gray-800 transition-colors">New Arrivals</Link></li>
-              <li><Link href="/shop?sort=popular" className="hover:text-gray-800 transition-colors">Best Sellers</Link></li>
+              <li><Link href={`/shop?sort=${encodeURIComponent('Newest Arrivals')}`} className="hover:text-gray-800 transition-colors">New Arrivals</Link></li>
+              <li><Link href={`/shop?sort=${encodeURIComponent('Best Selling')}`} className="hover:text-gray-800 transition-colors">Best Sellers</Link></li>
               <li><Link href="/shop?category=shirts" className="hover:text-gray-800 transition-colors">Shirts & Overshirts</Link></li>
               <li><Link href="/shop?category=t-shirt" className="hover:text-gray-800 transition-colors">T-Shirts & Polos</Link></li>
               <li><Link href="/shop?category=jacket" className="hover:text-gray-800 transition-colors">Jackets & Outerwear</Link></li>
@@ -239,7 +225,7 @@ export function Footer() {
             </h4>
             <ul className="flex flex-col gap-2.5 text-sm text-gray-400 font-normal">
               <li>
-                <Link href="/shop" className="hover:text-gray-800 transition-colors">
+                <Link href="/about" className="hover:text-gray-800 transition-colors">
                   About us
                 </Link>
               </li>
@@ -252,18 +238,8 @@ export function Footer() {
                 </a>
               </li>
               <li>
-                <Link href="/shop" className="hover:text-gray-800 transition-colors">
-                  Careers
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-gray-800 transition-colors">
+                <Link href="/about#stores" className="hover:text-gray-800 transition-colors">
                   Take a Tour
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-gray-800 transition-colors">
-                  Blog
                 </Link>
               </li>
               <li>
@@ -297,39 +273,39 @@ export function Footer() {
                 </a>
               </li>
               <li>
-                <Link href="/help-centre#shipping" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref('shipping')} onClick={openHelpBranch('shipping')} className="hover:text-gray-800 transition-colors">
                   Shipping
-                </Link>
+                </a>
               </li>
               <li>
-                <Link href="/help-centre#cancellation" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref('cancellation')} onClick={openHelpBranch('cancellation')} className="hover:text-gray-800 transition-colors">
                   Cancellation
-                </Link>
+                </a>
               </li>
               <li>
-                <Link href="/help-centre#returns" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref('returns')} onClick={openHelpBranch('returns')} className="hover:text-gray-800 transition-colors">
                   Returns & Exchange
-                </Link>
+                </a>
               </li>
               <li>
-                <Link href="/help-centre" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref()} onClick={openHelpBranch()} className="hover:text-gray-800 transition-colors">
                   FAQ & Help Centre
-                </Link>
+                </a>
               </li>
               <li>
-                <Link href="/track-order" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref('orders')} onClick={openHelpBranch('orders')} className="hover:text-gray-800 transition-colors">
                   Track Your Order
-                </Link>
+                </a>
               </li>
               <li>
-                <Link href="/terms-and-conditions" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref('terms')} onClick={openHelpBranch('terms')} className="hover:text-gray-800 transition-colors">
                   Terms & Conditions
-                </Link>
+                </a>
               </li>
               <li>
-                <Link href="/privacy-policy" className="hover:text-gray-800 transition-colors">
+                <a href={helpHref('privacy')} onClick={openHelpBranch('privacy')} className="hover:text-gray-800 transition-colors">
                   Privacy Policy
-                </Link>
+                </a>
               </li>
             </ul>
           </div>
@@ -399,11 +375,7 @@ export function Footer() {
           <div className="flex flex-col sm:flex-row sm:items-center gap-6 sm:gap-8 lg:gap-12">
 
             {/* Talk to us */}
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none border border-[#EAE6DF] bg-white/80 flex items-center justify-center text-gray-500 shrink-0">
-                <Phone size={19} strokeWidth={1.75} />
-              </div>
-              <div className="flex flex-col">
+            <div className="flex flex-col">
                 <span className="text-xs text-gray-400 font-normal">Talk to us</span>
                 <a
                   href={`tel:${config.supportPhone || '1800-123-1444'}`}
@@ -411,15 +383,10 @@ export function Footer() {
                 >
                   {config.supportPhone || '1800-123-1444'}
                 </a>
-              </div>
             </div>
 
             {/* Helpcentre */}
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none border border-[#EAE6DF] bg-white/80 flex items-center justify-center text-gray-500 shrink-0">
-                <HelpCircle size={19} strokeWidth={1.75} />
-              </div>
-              <div className="flex flex-col">
+            <div className="flex flex-col">
                 <span className="text-xs text-gray-400 font-normal">Helpcentre</span>
                 <Link
                   href="/help-centre"
@@ -427,15 +394,10 @@ export function Footer() {
                 >
                   help.yoxfashion.in
                 </Link>
-              </div>
             </div>
 
             {/* Write to us */}
-            <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-none border border-[#EAE6DF] bg-white/80 flex items-center justify-center text-gray-500 shrink-0">
-                <Mail size={19} strokeWidth={1.75} />
-              </div>
-              <div className="flex flex-col">
+            <div className="flex flex-col">
                 <span className="text-xs text-gray-400 font-normal">Write to us</span>
                 <a
                   href={`mailto:${config.supportEmail || 'help@yoxfashion.in'}`}
@@ -443,40 +405,8 @@ export function Footer() {
                 >
                   {config.supportEmail || 'help@yoxfashion.in'}
                 </a>
-              </div>
             </div>
 
-          </div>
-
-          {/* Social Media Icons */}
-          <div className="flex items-center gap-6 text-xl text-gray-500 self-start md:self-auto pt-2 md:pt-0">
-            <a
-              href="https://www.facebook.com/yoxgentsshoppe/"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Facebook"
-              className="hover:text-gray-800 transition-opacity hover:opacity-75"
-            >
-              <FaFacebookF size={18} />
-            </a>
-            <a
-              href="https://twitter.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="X (Twitter)"
-              className="hover:text-gray-800 transition-opacity hover:opacity-75"
-            >
-              <FaXTwitter size={18} />
-            </a>
-            <a
-              href="https://www.instagram.com/yox.menstore/"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Instagram"
-              className="hover:text-gray-800 transition-opacity hover:opacity-75"
-            >
-              <FaInstagram size={20} />
-            </a>
           </div>
 
         </div>
@@ -486,28 +416,29 @@ export function Footer() {
       <div className="border-t border-[#EAE6DF] bg-[#F1EFEA]">
         <div className="w-[95%] max-w-7xl mx-auto py-6 pb-24 lg:pb-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
 
-          {/* Copyright & Developed by Reqoir Technologies */}
+          {/* Copyright and Reqoir Technologies credit */}
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left flex-wrap">
             <span suppressHydrationWarning>© {new Date().getFullYear()} YOX Men&apos;s Fashion. All rights reserved.</span>
             <span className="hidden sm:inline text-gray-300">|</span>
-            <Link href="/terms-and-conditions" className="hover:text-black hover:underline transition-colors">
+            <a href={helpHref('terms')} onClick={openHelpBranch('terms')} className="hover:text-black hover:underline transition-colors">
               Terms & Conditions
-            </Link>
+            </a>
             <span className="hidden sm:inline text-gray-300">|</span>
-            <Link href="/privacy-policy" className="hover:text-black hover:underline transition-colors">
+            <a href={helpHref('privacy')} onClick={openHelpBranch('privacy')} className="hover:text-black hover:underline transition-colors">
               Privacy Policy
-            </Link>
+            </a>
             <span className="hidden sm:inline text-gray-300">|</span>
-            <span className="flex items-center gap-1">
-              <span>Developed by</span>
+            <span className="inline-flex items-center gap-1">
+              <span>Made with</span>
+              <Heart size={13} className="fill-red-500 text-red-500 shrink-0" aria-hidden="true" />
+              <span>by</span>
               <a
                 href="https://reqoir.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-gray-600 hover:text-black hover:underline inline-flex items-center gap-0.5 transition-colors"
+                className="font-semibold text-gray-600 hover:text-black hover:underline transition-colors"
               >
-                <span>Reqoir Technologies</span>
-
+                Reqoir Technologies
               </a>
             </span>
           </div>

@@ -51,7 +51,7 @@ function AdminLoginContent() {
 
   // Forgot password flow state: 'phone' -> 'otp' -> 'new-password'
   const [forgotStep, setForgotStep] = useState<'phone' | 'otp' | 'new-password'>('phone');
-  const [forgotPhone, setForgotPhone] = useState('8089399521');
+  const [forgotPhone, setForgotPhone] = useState('');
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '']);
   const [resendCountdown, setResendCountdown] = useState(0);
   const [verifiedResetToken, setVerifiedResetToken] = useState('');
@@ -235,7 +235,7 @@ function AdminLoginContent() {
 
       toast.success('Admin password updated successfully! Please sign in with your new password.');
       setMode('login');
-      setEmail('admin@yox.com');
+      setEmail('');
       setPassword('');
       setForgotStep('phone');
     } catch (err: any) {
@@ -264,7 +264,7 @@ function AdminLoginContent() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-muted/20 text-foreground selection:bg-primary/10">
+    <div className="min-h-screen flex flex-col justify-between bg-[#F4F1EA] text-foreground selection:bg-black/10">
       {/* Top Bar with Return to Store and Theme Toggle */}
       <header className="w-full max-w-6xl mx-auto p-4 sm:p-6 flex items-center justify-between">
 
@@ -278,7 +278,7 @@ function AdminLoginContent() {
       <main className="w-full flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-[400px]">
           {/* Elevation Card */}
-          <div className="rounded-2xl border border-border/80 bg-card p-7 sm:p-9 shadow-sm">
+          <div className="border border-black/10 bg-white p-6 sm:p-8 shadow-sm">
             {/* Brand Header */}
             <div className="flex flex-col items-center text-center mb-6">
               <Link
@@ -349,13 +349,13 @@ function AdminLoginContent() {
                     <Input
                       id="email"
                       type="email"
-                      placeholder="admin@yox.com"
+                      placeholder="Work email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
                       autoComplete="email"
                       disabled={isLoading}
-                      className="h-10 pl-9.5 text-sm bg-background/50 rounded-lg border-border/80 focus-visible:bg-background"
+                      className="h-10 pl-9.5 text-sm bg-background/50 rounded-none border-border/80 focus-visible:bg-background"
                     />
                   </div>
                 </div>
@@ -389,7 +389,7 @@ function AdminLoginContent() {
                       required
                       autoComplete="current-password"
                       disabled={isLoading}
-                      className="h-10 pl-9.5 pr-10 text-sm bg-background/50 rounded-lg border-border/80 focus-visible:bg-background"
+                      className="h-10 pl-9.5 pr-10 text-sm bg-background/50 rounded-none border-border/80 focus-visible:bg-background"
                     />
                     <button
                       type="button"
@@ -407,7 +407,7 @@ function AdminLoginContent() {
                 <Button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full h-10 mt-1 rounded-lg bg-[#1A2E4C] hover:bg-[#132238] text-white font-medium text-xs sm:text-sm shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+                  className="w-full h-11 mt-1 rounded-none bg-black hover:bg-neutral-800 text-white font-semibold text-xs sm:text-sm shadow-none cursor-pointer transition-all flex items-center justify-center gap-2"
                 >
                   {isLoading ? (
                     <>
@@ -443,12 +443,12 @@ function AdminLoginContent() {
                           id="admin-phone"
                           type="tel"
                           maxLength={10}
-                          placeholder="8089399521"
+                          placeholder="10-digit mobile number"
                           value={forgotPhone}
                           onChange={(e) => setForgotPhone(e.target.value.replace(/\D/g, ''))}
                           required
                           disabled={isLoading || isOtpLoading}
-                          className="h-10 pl-14 text-sm bg-background/50 rounded-lg border-border/80 focus-visible:bg-background font-medium tracking-wide"
+                          className="h-10 pl-14 text-sm bg-background/50 rounded-none border-border/80 focus-visible:bg-background font-medium tracking-wide"
                         />
                       </div>
                       <p className="text-[11px] text-muted-foreground">
@@ -459,7 +459,7 @@ function AdminLoginContent() {
                     <Button
                       type="submit"
                       disabled={isLoading || isOtpLoading || forgotPhone.length < 10}
-                      className="w-full h-10 rounded-lg bg-[#1A2E4C] hover:bg-[#132238] text-white font-medium text-xs sm:text-sm shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+                      className="w-full h-11 rounded-none bg-black hover:bg-neutral-800 text-white font-semibold text-xs sm:text-sm shadow-none cursor-pointer transition-all flex items-center justify-center gap-2"
                     >
                       {isLoading || isOtpLoading ? (
                         <>
@@ -485,7 +485,7 @@ function AdminLoginContent() {
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-center gap-2.5 my-3">
+                    <div className="grid grid-cols-4 gap-2 my-3 max-w-[280px] mx-auto">
                       {otpDigits.map((digit, idx) => (
                         <input
                           key={idx}
@@ -498,7 +498,7 @@ function AdminLoginContent() {
                           value={digit}
                           onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
                           onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                          className="w-12 h-12 text-center text-xl font-bold rounded-xl border border-border bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all shadow-xs"
+                          className="w-full aspect-square text-center text-xl font-bold rounded-none border border-border bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
                         />
                       ))}
                     </div>
@@ -526,7 +526,7 @@ function AdminLoginContent() {
                     <Button
                       type="submit"
                       disabled={isLoading || isOtpLoading || otpDigits.join('').length !== 4}
-                      className="w-full h-10 rounded-lg bg-[#1A2E4C] hover:bg-[#132238] text-white font-medium text-xs sm:text-sm shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+                      className="w-full h-11 rounded-none bg-black hover:bg-neutral-800 text-white font-semibold text-xs sm:text-sm shadow-none cursor-pointer transition-all flex items-center justify-center gap-2"
                     >
                       {isLoading || isOtpLoading ? (
                         <>
@@ -559,7 +559,7 @@ function AdminLoginContent() {
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           required
-                          className="h-10 pl-9.5 pr-10 text-sm bg-background/50 rounded-lg border-border/80"
+                          className="h-10 pl-9.5 pr-10 text-sm bg-background/50 rounded-none border-border/80"
                         />
                         <button
                           type="button"
@@ -584,7 +584,7 @@ function AdminLoginContent() {
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           required
-                          className="h-10 pl-9.5 text-sm bg-background/50 rounded-lg border-border/80"
+                          className="h-10 pl-9.5 text-sm bg-background/50 rounded-none border-border/80"
                         />
                       </div>
                     </div>
@@ -592,7 +592,7 @@ function AdminLoginContent() {
                     <Button
                       type="submit"
                       disabled={isLoading || newPassword.length < 6 || newPassword !== confirmPassword}
-                      className="w-full h-10 rounded-lg bg-[#1A2E4C] hover:bg-[#132238] text-white font-medium text-xs sm:text-sm shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+                      className="w-full h-11 rounded-none bg-black hover:bg-neutral-800 text-white font-semibold text-xs sm:text-sm shadow-none cursor-pointer transition-all flex items-center justify-center gap-2"
                     >
                       {isLoading ? (
                         <>

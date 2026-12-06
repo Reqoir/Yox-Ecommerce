@@ -140,6 +140,7 @@ export function useProductFilters() {
             href: `/product/${p.id}`,
             createdAt: p.createdAt,
             salesCount: p.salesCount || 0,
+            isFeatured: Boolean(p.isFeatured) || String(p.tag || '').toUpperCase() === 'FEATURED',
           });
           return;
         }
@@ -221,6 +222,7 @@ export function useProductFilters() {
             href: href,
             createdAt: p.createdAt,
             salesCount: p.salesCount || 0,
+            isFeatured: Boolean(p.isFeatured) || String(p.tag || '').toUpperCase() === 'FEATURED',
           });
         });
       });
@@ -243,7 +245,15 @@ export function useProductFilters() {
   const maxPrice = hasMaxPrice ? Number(rawMaxPrice) : PRICE_FILTER_CEILING;
   const rawMinDiscount = searchParams.get('mindiscount') || searchParams.get('minDiscount');
   const minDiscount = rawMinDiscount && !isNaN(Number(rawMinDiscount)) ? Math.max(0, Number(rawMinDiscount)) : 0;
-  const sortBy = (searchParams.get('sort') as SortOption) || 'Relevance';
+  const rawSort = searchParams.get('sort') || 'Relevance';
+  const sortAliases: Record<string, SortOption> = {
+    newest: 'Newest Arrivals',
+    popular: 'Best Selling',
+    bestsellers: 'Best Selling',
+    'best-selling': 'Best Selling',
+  };
+  const sortBy = (sortAliases[rawSort.toLowerCase()] || rawSort) as SortOption;
+  const featuredOnly = searchParams.get('featured') === '1' || searchParams.get('featured') === 'true';
   const inStockOnly = (searchParams.get('instock') || searchParams.get('inStock')) === 'true';
   const onSaleOnly = (searchParams.get('onsale') || searchParams.get('onSale')) === 'true';
 
@@ -605,6 +615,10 @@ export function useProductFilters() {
       result = result.filter((p) => !!p.tag && wanted.has(norm(p.tag)));
     }
 
+    if (featuredOnly) {
+      result = result.filter((p) => p.isFeatured);
+    }
+
     // In Stock Only
     if (inStockOnly) {
       result = result.filter((p) => p.inStock);
@@ -696,6 +710,7 @@ export function useProductFilters() {
     selectedTags,
     inStockOnly,
     onSaleOnly,
+    featuredOnly,
     sortBy,
     apiCategories,
     apiBrands,
@@ -711,6 +726,7 @@ export function useProductFilters() {
     if (minPrice > 0 || hasMaxPrice) count++;
     if (inStockOnly) count++;
     if (onSaleOnly) count++;
+    if (featuredOnly) count++;
     if (minDiscount > 0) count++;
     count += selectedSizes.length;
     count += selectedFits.length;

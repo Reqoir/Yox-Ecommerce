@@ -40,6 +40,7 @@ import { ProductReviews } from '@/components/features/product/product-reviews';
 import { ProductSuggestions } from '@/components/features/product/product-suggestions';
 import { ProductImagePreviewModal } from '@/components/features/product/product-image-preview-modal';
 import { ProductShareModal } from '@/components/features/product/product-share-modal';
+import { CareSymbolRow, careSymbolsFromText } from '@/components/features/product/care-symbols';
 import { FaShare } from 'react-icons/fa6';
 
 interface ProductSpec {
@@ -698,15 +699,20 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                   <img 
                     src={img} 
                     alt={`${product.name} View ${idx + 1}`}
-                    className="w-full h-full object-cover object-top mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
+                    className="w-full h-full object-cover object-top mix-blend-multiply transition-transform duration-300 lg:group-hover:scale-105"
                   />
                   
                   {/* Subtle click to preview overlay hint */}
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                  <div className="absolute inset-0 bg-black/0 lg:group-hover:bg-black/10 transition-colors hidden lg:flex items-center justify-center opacity-0 group-hover:opacity-100">
                     <span className="bg-black/75 text-white text-[10px] sm:text-xs px-2.5 py-1 rounded-none flex items-center gap-1 backdrop-blur-xs">
                       <Maximize2 size={12} /> Preview
                     </span>
                   </div>
+                  {idx === 0 && (
+                    <span className="lg:hidden absolute bottom-3 left-3 bg-black/75 text-white text-[10px] font-semibold uppercase tracking-wider px-2 py-1 inline-flex items-center gap-1">
+                      <Maximize2 size={11} /> Tap to zoom
+                    </span>
+                  )}
 
                   {/* On Mobile: Overlay badge on 4th image if more images exist */}
                   {isFourthImageOnMobile && (
@@ -973,31 +979,26 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
 
             {/* Feature Highlights (Grounded, category-appropriate retail specifications) */}
             {productSpecs && (
-              <div className="grid grid-cols-3 gap-2 py-6 border-t border-b border-gray-100 my-6">
-                <div className="flex flex-col items-center text-center gap-2">
-                  <div className="w-9 h-9 rounded-none bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-700">
-                    <productSpecs.care.icon size={16} strokeWidth={1.5} />
-                  </div>
-                  <span className="text-[11px] font-semibold text-gray-800 leading-tight">
-                    {productSpecs.care.title}<br/>{productSpecs.care.subtitle}
-                  </span>
+              <div className="border-t border-b border-gray-100 my-6 py-5 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    { icon: productSpecs.care.icon, title: productSpecs.care.title, subtitle: productSpecs.care.subtitle, label: 'Care' },
+                    { icon: productSpecs.fit.icon, title: productSpecs.fit.title, subtitle: productSpecs.fit.subtitle, label: 'Fit' },
+                    { icon: productSpecs.material.icon, title: productSpecs.material.title, subtitle: productSpecs.material.subtitle, label: 'Fabric' },
+                  ].map((item) => (
+                    <div key={item.label} className="flex sm:flex-col items-center sm:text-center gap-3 sm:gap-2 border border-gray-200 bg-[#F8F7F4] px-3 py-3">
+                      <div className="w-9 h-9 bg-white border border-gray-200 flex items-center justify-center text-gray-800 shrink-0">
+                        <item.icon size={16} strokeWidth={1.5} />
+                      </div>
+                      <span className="text-[12px] sm:text-[11px] font-semibold text-gray-800 leading-tight">
+                        <span className="block text-[10px] uppercase tracking-wider text-gray-500 font-bold mb-0.5">{item.label}</span>
+                        {item.title}
+                        <span className="block font-medium text-gray-600">{item.subtitle}</span>
+                      </span>
+                    </div>
+                  ))}
                 </div>
-                <div className="flex flex-col items-center text-center gap-2">
-                  <div className="w-9 h-9 rounded-none bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-700">
-                    <productSpecs.fit.icon size={16} strokeWidth={1.5} />
-                  </div>
-                  <span className="text-[11px] font-semibold text-gray-800 leading-tight">
-                    {productSpecs.fit.title}<br/>{productSpecs.fit.subtitle}
-                  </span>
-                </div>
-                <div className="flex flex-col items-center text-center gap-2">
-                  <div className="w-9 h-9 rounded-none bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-700">
-                    <productSpecs.material.icon size={16} strokeWidth={1.5} />
-                  </div>
-                  <span className="text-[11px] font-semibold text-gray-800 leading-tight">
-                    {productSpecs.material.title}<br/>{productSpecs.material.subtitle}
-                  </span>
-                </div>
+                <CareSymbolRow symbols={careSymbolsFromText(`${productSpecs.care.title} ${productSpecs.care.subtitle} ${productSpecs.accordionCareText}`)} />
               </div>
             )}
 
@@ -1033,8 +1034,11 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
             )}
 
             {/* Description */}
-            <div className="text-[11px] sm:text-[12px] text-gray-600 leading-relaxed pb-6">
-              {product.description || "A classic piece designed for everyday comfort and effortless style. Experience the perfect blend of modern aesthetics and timeless design with YOX."}
+            <div className="pb-6">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">Description</p>
+              <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
+                {product.description || 'A classic piece designed for everyday comfort and effortless style.'}
+              </p>
             </div>
 
           </div>

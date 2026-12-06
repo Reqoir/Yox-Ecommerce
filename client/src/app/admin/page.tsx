@@ -263,7 +263,7 @@ export default function AdminDashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-1">
-            <div className="text-2xl font-extrabold text-foreground tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight break-words">
               ₹{(stats?.totalRevenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <p className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -285,7 +285,7 @@ export default function AdminDashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-1">
-            <div className="text-2xl font-extrabold text-foreground tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight break-words">
               {(stats?.totalOrders || 0).toLocaleString('en-IN')}
             </div>
             <p className="text-[11px] text-muted-foreground flex items-center justify-between">
@@ -311,7 +311,7 @@ export default function AdminDashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-1">
-            <div className="text-2xl font-extrabold text-foreground tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight break-words">
               {(stats?.totalCustomers || 0).toLocaleString('en-IN')}
             </div>
             <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
@@ -337,7 +337,7 @@ export default function AdminDashboardPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-1">
-            <div className="text-2xl font-extrabold text-foreground tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight break-words">
               {(stats?.totalProducts || 0).toLocaleString('en-IN')}
             </div>
             <p className="text-[11px] text-muted-foreground">Live items available in store</p>
@@ -474,7 +474,7 @@ export default function AdminDashboardPage() {
 
       {/* Recent Orders Live Table */}
       <Card className="border-border shadow-2xs overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between border-b pb-4">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-4">
           <div>
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <ShoppingBag className="h-4 w-4 text-[#1A2E4C]" />
@@ -492,7 +492,44 @@ export default function AdminDashboardPage() {
           </Link>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {stats?.recentOrders && stats.recentOrders.length > 0 && (
+            <div className="md:hidden divide-y divide-border/60">
+              {stats.recentOrders.map((order) => (
+                <Link key={order.id} href="/admin/order" className="block p-4 space-y-2 hover:bg-muted/40">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm">#{order.orderNumber}</p>
+                      <p className="text-xs text-muted-foreground truncate">{order.customerName}</p>
+                    </div>
+                    <p className="font-mono font-bold text-sm shrink-0">
+                      ₹{order.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(order.orderStatus)}`}>
+                      {order.orderStatus}
+                    </span>
+                    <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                      order.paymentStatus === 'PAID'
+                        ? 'bg-emerald-500/10 text-emerald-600'
+                        : order.paymentStatus === 'REFUNDED'
+                        ? 'bg-purple-500/10 text-purple-600'
+                        : 'bg-amber-500/10 text-amber-600'
+                    }`}>
+                      {order.paymentStatus}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground ml-auto">
+                      {order.itemCount} items · {new Date(order.placedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+          {(!stats?.recentOrders || stats.recentOrders.length === 0) && (
+            <p className="md:hidden p-8 text-center text-sm text-muted-foreground italic">No recent orders found.</p>
+          )}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase tracking-wider font-bold">
                 <tr>

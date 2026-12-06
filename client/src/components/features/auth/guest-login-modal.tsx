@@ -121,7 +121,7 @@ export function GuestLoginModal() {
         {/* Brand Emblem */}
         <div className="mx-auto mb-4 flex items-center justify-center">
           <img
-            src="/favicon.ico"
+            src="/yox.fav.jpg"
             alt="YOX Fashion Store"
             className="h-12 sm:h-14 w-auto object-contain brightness-[1.03] contrast-[1.04]"
           />

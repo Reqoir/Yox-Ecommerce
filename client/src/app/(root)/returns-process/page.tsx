@@ -43,7 +43,7 @@ export default function ReturnsProcessPage() {
             <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-gray-800 bg-gray-100 px-3 py-1 mb-3 border border-gray-200">
               Customer First
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
               Returns & Exchanges Process
             </h1>
             <p className="mt-3 text-sm sm:text-base text-gray-600 leading-relaxed">
@@ -61,7 +61,7 @@ export default function ReturnsProcessPage() {
           <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
             Simple 4-Step Journey
           </span>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 mt-1">
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mt-1">
             How Your Return Works From Start To Finish
           </h2>
         </div>

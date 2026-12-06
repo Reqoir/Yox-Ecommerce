@@ -42,7 +42,7 @@ export default function ReturnsExchangePolicyPage() {
             <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-gray-800 bg-gray-100 px-3 py-1 mb-3 border border-gray-200">
               Legal & Policy
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
               Returns, Exchange & Refund Policy
             </h1>
             <p className="mt-3 text-sm sm:text-base text-gray-600 leading-relaxed">

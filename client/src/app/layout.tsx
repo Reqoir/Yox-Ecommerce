@@ -26,9 +26,9 @@ export const metadata: Metadata = {
   keywords: ['ecommerce', 'shopping', 'YOX'],
   authors: [{ name: 'YOX Team' }],
   icons: {
-    icon: '/favicon.ico?v=2',
-    shortcut: '/favicon.ico?v=2',
-    apple: '/favicon.ico?v=2',
+    icon: '/favicon.ico?v=3',
+    shortcut: '/favicon.ico?v=3',
+    apple: '/apple-icon.png?v=3',
   },
   robots: {
     index: true,

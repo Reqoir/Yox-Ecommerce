@@ -48,7 +48,7 @@ function OrderFailedContent() {
             Payment Incomplete
           </span>
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight mb-2">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight mb-2">
             Order Payment Failed
           </h1>
 

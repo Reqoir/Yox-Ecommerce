@@ -23,10 +23,19 @@ export function ProductImagePreviewModal({
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
-  const [touchStart, setTouchStart] = useState<number | null>(null);
-  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+  const [mobileScale, setMobileScale] = useState(1);
   const thumbnailScrollRef = useRef<HTMLDivElement>(null);
   const imageContainerRef = useRef<HTMLDivElement>(null);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const gestureRef = useRef<{
+    mode: 'swipe' | 'pan' | 'pinch';
+    startX: number;
+    startY: number;
+    startDist: number;
+    startScale: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
 
   // Sync initialIndex when modal opens & reset zoom states
   useEffect(() => {
@@ -35,6 +44,7 @@ export function ProductImagePreviewModal({
       setIsLocked(false);
       setIsHovered(false);
       setMousePos({ x: 50, y: 50 });
+      setMobileScale(1);
     }
   }, [isOpen, initialIndex]);
 
@@ -52,11 +62,13 @@ export function ProductImagePreviewModal({
 
   const handlePrev = useCallback(() => {
     setIsLocked(false);
+    setMobileScale(1);
     setCurrentIndex((prev) => (prev > 0 ? prev - 1 : images.length - 1));
   }, [images.length]);
 
   const handleNext = useCallback(() => {
     setIsLocked(false);
+    setMobileScale(1);
     setCurrentIndex((prev) => (prev < images.length - 1 ? prev + 1 : 0));
   }, [images.length]);
 
@@ -128,34 +140,93 @@ export function ProductImagePreviewModal({
     setMousePos({ x, y });
   }, []);
 
-  // Touch handlers for mobile swipe
-  const minSwipeDistance = 50;
+  const pointDistance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(a.x - b.x, a.y - b.y);
 
-  const onTouchStart = (e: React.TouchEvent) => {
-    setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...pointersRef.current.values()];
+    if (pts.length >= 2) {
+      gestureRef.current = {
+        mode: 'pinch',
+        startX: 0,
+        startY: 0,
+        startDist: Math.max(pointDistance(pts[0], pts[1]), 1),
+        startScale: mobileScale,
+        originX: mousePos.x,
+        originY: mousePos.y,
+      };
+      return;
+    }
+    gestureRef.current = {
+      mode: mobileScale > 1.05 ? 'pan' : 'swipe',
+      startX: e.clientX,
+      startY: e.clientY,
+      startDist: 0,
+      startScale: mobileScale,
+      originX: mousePos.x,
+      originY: mousePos.y,
+    };
   };
 
-  const onTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientX);
-  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(e.pointerId) || !gestureRef.current) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const gesture = gestureRef.current;
+    const rect = imageContainerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const pts = [...pointersRef.current.values()];
 
-  const onTouchEnd = () => {
-    if (!touchStart || !touchEnd) return;
-    const distance = touchStart - touchEnd;
-    const isLeftSwipe = distance > minSwipeDistance;
-    const isRightSwipe = distance < -minSwipeDistance;
+    if (gesture.mode === 'pinch' && pts.length >= 2) {
+      const next = gesture.startScale * (pointDistance(pts[0], pts[1]) / gesture.startDist);
+      setMobileScale(Math.min(4.5, Math.max(1, Math.round(next * 100) / 100)));
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      setMousePos({
+        x: Math.max(0, Math.min(100, ((midX - rect.left) / rect.width) * 100)),
+        y: Math.max(0, Math.min(100, ((midY - rect.top) / rect.height) * 100)),
+      });
+      return;
+    }
 
-    if (isLeftSwipe) {
-      handleNext();
-    } else if (isRightSwipe) {
-      handlePrev();
+    if (gesture.mode === 'pan') {
+      const dx = ((e.clientX - gesture.startX) / rect.width) * 100;
+      const dy = ((e.clientY - gesture.startY) / rect.height) * 100;
+      setMousePos({
+        x: Math.max(0, Math.min(100, gesture.originX - dx)),
+        y: Math.max(0, Math.min(100, gesture.originY - dy)),
+      });
     }
   };
 
-  // The active zoom scale: zooms when hovering OR when locked
-  const isZooming = isHovered || isLocked;
-  const currentScale = isZooming ? targetZoom : 1;
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    pointersRef.current.delete(e.pointerId);
+    if (gesture?.mode === 'swipe') {
+      const dx = e.clientX - gesture.startX;
+      const dy = e.clientY - gesture.startY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0) handleNext();
+        else handlePrev();
+      } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+        const rect = imageContainerRef.current?.getBoundingClientRect();
+        if (rect) {
+          setMousePos({
+            x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+            y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)),
+          });
+        }
+        setMobileScale((prev) => (prev > 1.05 ? 1 : 2.5));
+      }
+    }
+    if (pointersRef.current.size === 0) gestureRef.current = null;
+  };
+
+  const touchZoomed = mobileScale > 1.02;
+  const isZooming = !touchZoomed && (isHovered || isLocked);
+  const currentScale = touchZoomed ? mobileScale : isZooming ? targetZoom : 1;
 
   if (!isOpen || images.length === 0) return null;
 
@@ -241,9 +312,6 @@ export function ProductImagePreviewModal({
       {/* Main Image Area: Hover & Pan Zoom */}
       <div
         className="relative flex-1 flex items-center justify-center overflow-hidden px-2 sm:px-16"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
         onClick={(e) => {
           // If clicking backdrop directly, close modal
           if (e.target === e.currentTarget) {
@@ -276,9 +344,14 @@ export function ProductImagePreviewModal({
           }}
           onClick={(e) => {
             e.stopPropagation();
+            if (window.matchMedia('(pointer: coarse)').matches) return;
             setIsLocked((prev) => !prev);
           }}
-          className={`relative max-w-full max-h-[72vh] sm:max-h-[78vh] flex items-center justify-center overflow-hidden ${
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          className={`relative max-w-full max-h-[72vh] sm:max-h-[78vh] flex items-center justify-center overflow-hidden touch-none ${
             isLocked ? 'cursor-zoom-out' : 'cursor-crosshair sm:cursor-zoom-in'
           }`}
         >
@@ -302,6 +375,9 @@ export function ProductImagePreviewModal({
             <span>
               {isLocked ? 'Zoom locked • Click to unlock' : `Hover to zoom (${targetZoom.toFixed(1)}x) • Scroll wheel to adjust`}
             </span>
+          </div>
+          <div className="lg:hidden absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/70 text-white/90 px-3 py-1 text-[11px] whitespace-nowrap pointer-events-none">
+            {touchZoomed ? 'Drag to look around · Tap to reset' : 'Tap or pinch to zoom · Swipe for photos'}
           </div>
         </div>
 
@@ -334,6 +410,7 @@ export function ProductImagePreviewModal({
                   key={idx}
                   onClick={() => {
                     setIsLocked(false);
+                    setMobileScale(1);
                     setCurrentIndex(idx);
                   }}
                   className={`relative w-12 h-14 sm:w-14 sm:h-16 rounded-none overflow-hidden flex-shrink-0 transition-all cursor-pointer border-2 ${

@@ -251,7 +251,7 @@ function TrackOrderContent() {
           <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-3 py-1 mb-3 border border-emerald-200">
             Real-Time Courier Milestones
           </span>
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
             Track Your Order & Shipment
           </h1>
           <p className="mt-2 text-xs sm:text-sm text-gray-600 max-w-lg mx-auto">

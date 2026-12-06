@@ -1,6 +1,7 @@
 import ReactDOM from 'react-dom';
 import { HeroBanner } from '@/components/features/home/hero-banner';
 import { FeaturedSection } from '@/components/features/home/featured-section';
+import { BestSellersSection } from '@/components/features/home/best-sellers-section';
 import { StyleSeekers } from '@/components/features/home/style-seekers';
 import { ExclusiveOffers } from '@/components/features/home/exclusive-offers';
 import { NewAndPopular } from '@/components/features/home/new-and-popular';
@@ -60,6 +61,7 @@ export default async function Home() {
     <main className="w-full flex flex-col bg-white min-h-screen">
       <HeroBanner initialConfig={initialHeroConfig} />
       <FeaturedSection />
+      <BestSellersSection />
       <StyleSeekers />
       <ExclusiveOffers />
       <NewAndPopular />

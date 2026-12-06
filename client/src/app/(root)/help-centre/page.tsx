@@ -4,10 +4,10 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Star, ChevronDown, Phone, Mail, X } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
-
 export type FAQCategory =
   | 'top'
   | 'terms'
+  | 'privacy'
   | 'shipping'
   | 'cancellation'
   | 'returns'
@@ -26,6 +26,7 @@ export interface FAQItem {
 const CATEGORIES: { id: FAQCategory; label: string }[] = [
   { id: 'top', label: 'Top Queries' },
   { id: 'terms', label: 'Terms and Conditions' },
+  { id: 'privacy', label: 'Privacy' },
   { id: 'shipping', label: 'Shipping, Order Tracking & Delivery' },
   { id: 'cancellation', label: 'Cancellations and Modifications' },
   { id: 'returns', label: 'Returns and Exchange' },
@@ -119,23 +120,109 @@ const FAQS: FAQItem[] = [
   {
     id: 'terms-1',
     category: 'terms',
-    question: 'What is YOX’s fair usage policy?',
+    question: 'When do these terms apply?',
     answer:
-      'Our returns and exchange services are provided complimentary for genuine customer satisfaction. Accounts showing unusually excessive cancellations or returns violating fair usage guidelines may be reviewed by our team.',
+      'By using this website, creating an account with your mobile number, browsing the catalogue, or placing an order, you agree to these terms, the privacy branch on this page, and the returns policy.',
   },
   {
     id: 'terms-2',
     category: 'terms',
-    question: 'How is customer privacy and personal data protected?',
+    question: 'How does account registration work?',
     answer:
-      'We use secure encryption and certified payment gateways to safeguard your personal information. We never sell, lease, or trade your private data to third parties.',
+      'Sign-in is by a one-time code sent to a mobile number you control. You are responsible for keeping access to that phone and to the codes sent to it.',
   },
   {
     id: 'terms-3',
     category: 'terms',
+    question: 'How are prices and product details shown?',
+    answer:
+      'Prices are in Indian Rupees and include applicable GST. Colours and fabric can look slightly different on a screen than in hand. We show the fabric, fit, and care notes on each product.',
+  },
+  {
+    id: 'terms-4',
+    category: 'terms',
+    question: 'When is an order accepted?',
+    answer:
+      'An order confirmation means we received the order. We may cancel or limit an order if the price was wrong, stock is gone, or the order looks fraudulent. A cancelled prepaid order is refunded to the original payment method.',
+  },
+  {
+    id: 'terms-5',
+    category: 'terms',
+    question: 'Who is responsible for the parcel after delivery?',
+    answer:
+      'Shipping across serviceable pin codes in India is free. Delivery time depends on the courier. Risk of loss passes to you when the courier confirms delivery.',
+  },
+  {
+    id: 'terms-6',
+    category: 'terms',
+    question: 'What is the returns and fair-usage rule?',
+    answer:
+      'Returns and exchanges follow the window and conditions in the Returns and Exchange branch. Garments must be unworn, unwashed, and sent back with tags and packaging. Accounts with an unusual pattern of cancellations or returns can be reviewed.',
+  },
+  {
+    id: 'terms-7',
+    category: 'terms',
+    question: 'Who owns the content on this site?',
+    answer:
+      'Logos, product photos, and the text on this site belong to YOX. They may not be copied for commercial use without permission.',
+  },
+  {
+    id: 'terms-8',
+    category: 'terms',
+    question: 'Which law applies?',
+    answer:
+      'These terms follow the laws of India. Disputes are handled by the competent courts in India.',
+  },
+  {
+    id: 'terms-9',
+    category: 'terms',
     question: 'How can I identify genuine communications from YOX?',
     answer:
-      'All legitimate customer communications originate from our official domain (@yoxfashion.in) or registered SMS sender IDs. We never ask for passwords, OTPs, or remote screen access.',
+      'Messages from YOX come from our official domain or registered SMS sender IDs. We never ask for passwords, OTPs, or remote access to your screen.',
+  },
+
+  // ─── Privacy ───────────────────────────────────────────────────────────────
+  {
+    id: 'priv-1',
+    category: 'privacy',
+    question: 'What information do you collect?',
+    answer:
+      'We collect your name, mobile number, email, and delivery address; the one-time codes used to sign in; order details and payment status. We do not store card numbers or banking passwords. We also keep basic device and browser details needed to keep your bag and the site secure.',
+  },
+  {
+    id: 'priv-2',
+    category: 'privacy',
+    question: 'How do you use that information?',
+    answer:
+      'We use it to confirm and ship orders, send tracking updates, handle returns and refunds, block fraudulent orders, and answer support questions.',
+  },
+  {
+    id: 'priv-3',
+    category: 'privacy',
+    question: 'Do you sell personal information?',
+    answer:
+      'No. We do not sell, rent, or lease your information to advertisers. A courier receives your address and phone number only to deliver or pick up an order. The payment gateway handles the payment. The SMS provider sends the sign-in code and order messages.',
+  },
+  {
+    id: 'priv-4',
+    category: 'privacy',
+    question: 'How is my data protected?',
+    answer:
+      'Traffic between your browser and our servers is encrypted. Access to customer records is limited, and sign-in uses one-time codes rather than a stored password.',
+  },
+  {
+    id: 'priv-5',
+    category: 'privacy',
+    question: 'Can I see, change, or delete my information?',
+    answer:
+      'You can update your name, phone details, and addresses from your account. You can ask us to delete the account. You can stop promotional messages and still receive delivery updates.',
+  },
+  {
+    id: 'priv-6',
+    category: 'privacy',
+    question: 'Who do I contact about privacy?',
+    answer:
+      'Write to the support email shown in the footer, or call the store number. Ask for the privacy contact and include the mobile number on the account.',
   },
 
   // ─── Shipping, Order Tracking & Delivery ───────────────────────────────────
@@ -393,27 +480,36 @@ export default function HelpCentrePage() {
   // Handle URL hash changes (e.g. /help-centre#shipping, #cancellation, etc.)
   const handleHashChange = () => {
     if (typeof window === 'undefined') return;
-    const rawHash = window.location.hash.replace('#', '').toLowerCase();
+    const rawHash = (window.location.hash.replace(/^#/, '').split('#').pop() || '').toLowerCase();
 
     let targetCat: FAQCategory | null = null;
-    if (rawHash === 'shipping' || rawHash === 'delivery') targetCat = 'shipping';
+    if (!rawHash || rawHash === 'top' || rawHash === 'faq') targetCat = 'top';
+    else if (rawHash === 'shipping' || rawHash === 'delivery') targetCat = 'shipping';
     else if (rawHash === 'cancellation' || rawHash === 'cancel') targetCat = 'cancellation';
     else if (rawHash === 'returns' || rawHash === 'exchange' || rawHash === 'refund') targetCat = 'returns';
     else if (rawHash === 'orders' || rawHash === 'tracking' || rawHash === 'track') targetCat = 'orders';
     else if (rawHash === 'payments' || rawHash === 'payment' || rawHash === 'cod') targetCat = 'payments';
     else if (rawHash === 'sizing' || rawHash === 'size' || rawHash === 'care') targetCat = 'sizing';
-    else if (rawHash === 'terms') targetCat = 'terms';
+    else if (rawHash === 'terms' || rawHash === 'terms-and-conditions') targetCat = 'terms';
+    else if (rawHash === 'privacy' || rawHash === 'privacy-policy') targetCat = 'privacy';
     else if (rawHash === 'coupons' || rawHash === 'offers') targetCat = 'coupons';
 
     if (targetCat) {
       setSelectedCategory(targetCat);
+      window.scrollTo(0, 0);
     }
   };
 
   useEffect(() => {
     handleHashChange();
+    const timers = [0, 50, 200].map((ms) => window.setTimeout(handleHashChange, ms));
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
+    };
   }, []);
 
   const selectCategory = (catId: FAQCategory) => {

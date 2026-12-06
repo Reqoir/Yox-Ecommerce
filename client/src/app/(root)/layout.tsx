@@ -9,6 +9,7 @@ import { Navbar } from '@/components/layout/navbar';
 import { CategoryNav } from '@/components/layout/category-nav';
 import { StickyHeader } from '@/components/layout/sticky-header';
 import { Footer } from '@/components/layout/footer';
+import { ScrollToTop } from '@/components/layout/scroll-to-top';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { GuestLoginModal } from '@/components/features/auth/guest-login-modal';
 import { AuthModal } from '@/components/features/auth/auth-modal';
@@ -22,6 +23,7 @@ export const dynamic = 'force-dynamic';
 export default function CommonLayout({ children }: RootLayoutProps) {
   return (
     <div className="flex min-h-screen flex-col bg-white text-gray-900">
+      <ScrollToTop />
       <div className="print:hidden">
         <TopBar />
       </div>

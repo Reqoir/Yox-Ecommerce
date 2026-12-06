@@ -65,6 +65,7 @@ export interface Product {
   offerDiscountPct?: number;
   createdAt?: string | Date;
   salesCount?: number;
+  isFeatured?: boolean;
 }
 
 export type SortOption = 
