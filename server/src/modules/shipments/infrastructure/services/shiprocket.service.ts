@@ -453,7 +453,7 @@ export class ShiprocketService {
 
     const pickup = params.pickupPincode || process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '400051';
     const isCod = params.isCod ? '1' : '0';
-    const weightParam = (params.weight || 0.5).toString();
+    const weightParam = Math.max(0.2, params.weight || 0.5).toString();
 
     try {
       const url = `/courier/serviceability/?pickup_postcode=${encodeURIComponent(
@@ -557,6 +557,7 @@ export class ShiprocketService {
       reason?: string;
     }[];
     subtotal: number;
+    weight?: number; // in kg
   }): Promise<{ returnOrderId: number; returnShipmentId: number; status: string; awbCode?: string | null; courierName?: string | null }> {
     const nameParts = (params.customerAddress.name || 'Customer').trim().split(/\s+/);
     const firstName = nameParts[0] || 'Customer';
@@ -616,7 +617,7 @@ export class ShiprocketService {
       length: 15,
       breadth: 15,
       height: 10,
-      weight: 0.5,
+      weight: Math.max(0.2, params.weight || 0.5),
     };
 
     try {
@@ -676,6 +677,7 @@ export class ShiprocketService {
       reason?: string;
     }[];
     subtotal: number;
+    weight?: number; // in kg
   }): Promise<{
     returnOrderId: number;
     returnShipmentId: number;

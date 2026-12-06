@@ -36,6 +36,7 @@ import { UserModel } from '../../../users/infrastructure/models/user.model';
 import { ProductModel } from '../../../products/infrastructure/models/product.model';
 import { ProductVariantModel } from '../../../products/infrastructure/models/product-variant.model';
 import { ShiprocketService } from '../../../shipments/infrastructure/services/shiprocket.service';
+import { resolveOrderWeightKg } from '../../../shipments/application/utils/shipment-weight.util';
 import { ShipmentRepository } from '../../../shipments/infrastructure/repositories/shipment.repository';
 import { IShipmentRepository } from '../../../shipments/domain/repositories/shipment.repository.interface';
 import { Shipment } from '../../../shipments/domain/entities/shipment.entity';
@@ -330,10 +331,16 @@ export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseD
         new Set(res.data.flatMap((o) => o.items.map((i) => i.variantId)).filter(Boolean))
       );
       const variants = variantIds.length > 0
-        ? await ProductVariantModel.find({ _id: { $in: variantIds } }).select('images').lean()
+        ? await ProductVariantModel.find({ _id: { $in: variantIds } }).select('images weight').lean()
         : [];
-      const variantMap = new Map<string, string | null>(
-        variants.map((v: any) => [v._id.toString(), (v.images?.[0] as string) || null])
+      const variantMap = new Map<string, { image: string | null; weight: number | null }>(
+        variants.map((v: any) => [
+          v._id.toString(),
+          {
+            image: (v.images?.[0] as string) || null,
+            weight: typeof v.weight === 'number' ? v.weight : null,
+          },
+        ])
       );
 
       const enriched = res.data.map((o) => {
@@ -341,9 +348,14 @@ export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseD
         dto.customer = userMap.get(o.userId) || null;
         if (dto.items) {
           dto.items.forEach((item) => {
-            if (!item.imageUrl && item.variantId) {
-              const img = variantMap.get(item.variantId);
-              if (img) item.imageUrl = img;
+            if (item.variantId) {
+              const variantInfo = variantMap.get(item.variantId);
+              if (variantInfo) {
+                if (!item.imageUrl && variantInfo.image) item.imageUrl = variantInfo.image;
+                if ((item.weight === null || item.weight === undefined) && variantInfo.weight !== null) {
+                  item.weight = variantInfo.weight;
+                }
+              }
             }
           });
         }
@@ -606,12 +618,15 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
       let customerEmail = 'customer@yox.com';
       let customerPhone = order.shippingAddress.phone || '9876543210';
       try {
-        const u = await UserModel.findById(order.userId).select('email phone').lean();
-        if (u?.email) customerEmail = u.email;
-        if (u?.phone && !customerPhone) customerPhone = u.phone;
+        if (mongoose.connection.readyState === 1) {
+          const u = await UserModel.findById(order.userId).select('email phone').lean();
+          if (u?.email) customerEmail = u.email;
+          if (u?.phone && !customerPhone) customerPhone = u.phone;
+        }
       } catch {}
 
       const shiprocket = ShiprocketService.getInstance();
+      const totalWeightKg = await resolveOrderWeightKg(order.items);
 
       // 1. Create Order in Shiprocket
       const srOrder = await shiprocket.createAdhocOrder({
@@ -637,6 +652,7 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
         })),
         paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
         subtotal: order.totalAmount,
+        weight: totalWeightKg,
       });
 
       // 2. Assign Courier & Generate AWB Code

@@ -204,6 +204,7 @@ export class CheckoutPricingService {
           unitPrice,
           discount: 0,
           subtotal: lineSubtotal,
+          weight: variant.weight ?? null,
           imageUrl: (variant as any).images?.[0] || rawItem.image || rawItem.imageUrl || fallbackImage || null,
         },
       });

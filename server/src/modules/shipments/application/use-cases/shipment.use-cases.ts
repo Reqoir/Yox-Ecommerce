@@ -21,6 +21,7 @@ import { IOrderRepository } from '../../../orders/domain/repositories/order.repo
 import { Shipment } from '../../domain/entities/shipment.entity';
 import { CreateShipmentRequestDTO, UpdateShipmentStatusRequestDTO, ShipmentResponseDTO } from '../dtos/shipment.dto';
 import { ShiprocketService } from '../../infrastructure/services/shiprocket.service';
+import { resolveOrderWeightKg } from '../utils/shipment-weight.util';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import {
   MongooseWebhookEventDeduplicator,
@@ -170,8 +171,10 @@ export class GetShipmentByOrderUseCase
       try {
         const postalCode = order.shippingAddress?.postalCode;
         if (postalCode) {
+          const totalWeightKg = await resolveOrderWeightKg(order.items);
           const serviceability = await ShiprocketService.getInstance().getEstimatedDelivery({
             deliveryPincode: postalCode,
+            weight: totalWeightKg,
             isCod: order.paymentMethod?.toUpperCase() === 'COD',
           });
 

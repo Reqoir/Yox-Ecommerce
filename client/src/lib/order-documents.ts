@@ -721,7 +721,13 @@ export function printShippingLabel(order: BackendOrder, shipment?: BackendShipme
       </div>
       <div style="text-align: right;">
         <strong>DIMENSIONS & WT:</strong><br>
-        Approx: 0.50 KG<br>
+        Approx: ${Math.max(
+          0.2,
+          ((order.items || []).reduce((sum, item) => {
+            const grams = typeof item.weight === 'number' && item.weight > 0 ? item.weight : 500;
+            return sum + grams * (item.quantity || 1);
+          }, 0) || 500) / 1000,
+        ).toFixed(2)} KG<br>
         Date: ${new Date().toLocaleDateString('en-IN')}<br>
         Pieces: ${order.items?.reduce((s, i) => s + (i.quantity || 1), 0) || 1}
       </div>

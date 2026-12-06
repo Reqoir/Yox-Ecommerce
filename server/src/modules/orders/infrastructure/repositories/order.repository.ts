@@ -42,6 +42,7 @@ export class OrderRepository implements IOrderRepository {
         unitPrice: item.unitPrice,
         discount: item.discount,
         subtotal: item.subtotal,
+        weight: item.weight ?? null,
         imageUrl: item.imageUrl || item.image || null,
       })) : [],
       placedAt: data.placedAt || data.createdAt || new Date(),

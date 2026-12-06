@@ -26,6 +26,7 @@ import { NotificationService } from '../../../notifications/application/services
 import { UserModel } from '../../../users/infrastructure/models/user.model';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
 import { ShiprocketService } from '../../../shipments/infrastructure/services/shiprocket.service';
+import { resolveOrderWeightKg } from '../../../shipments/application/utils/shipment-weight.util';
 import { IPaymentRepository, IRefundRepository } from '../../../payments/domain/repositories/payment.repository.interface';
 import { Refund } from '../../../payments/domain/entities/payment.entity';
 import { RazorpayService } from '../../../payments/infrastructure/services/razorpay.service';
@@ -298,6 +299,13 @@ export class ApproveReturnUseCase implements IUseCase<string | { id: string; act
           };
 
           const shiprocket = ShiprocketService.getInstance();
+          const returnWeightKg = await resolveOrderWeightKg([
+            {
+              variantId: item?.variantId,
+              quantity: returnEntity.quantity || 1,
+              weight: item?.weight ?? null,
+            },
+          ]);
           const srResult = await shiprocket.createAndAssignReturnOrder({
             orderNumber: order.orderNumber,
             orderDate: order.placedAt || new Date(),
@@ -322,6 +330,7 @@ export class ApproveReturnUseCase implements IUseCase<string | { id: string; act
               },
             ],
             subtotal: (item?.unitPrice || 100) * (returnEntity.quantity || 1),
+            weight: returnWeightKg,
           });
 
           reverseShipmentId = srResult.returnShipmentId || null;
