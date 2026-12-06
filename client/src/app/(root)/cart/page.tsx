@@ -168,7 +168,7 @@ export default function CartPage() {
           <div className="min-w-0">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Total</span>
             <span className="text-base font-extrabold text-gray-900 leading-tight block">
-              ₹{grandTotal.toLocaleString()}
+              ₹{grandTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
             </span>
             <span className="text-[10px] text-emerald-600 font-semibold block truncate">
               {shippingFee === 0 ? 'FREE Delivery' : `+₹${shippingFee} Delivery`}

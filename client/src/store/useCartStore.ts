@@ -230,16 +230,18 @@ export const useCartStore = create<CartState>()(
       },
 
       getSubtotal: () => {
-        return get().items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        const total = get().items.reduce((sum, item) => sum + (Number(item.price) || 0) * item.quantity, 0);
+        return Math.round(total * 100) / 100;
       },
 
       getSavingsTotal: () => {
-        return get().items.reduce((sum, item) => {
+        const total = get().items.reduce((sum, item) => {
           if (item.comparePrice && item.comparePrice > item.price) {
             return sum + (item.comparePrice - item.price) * item.quantity;
           }
           return sum;
         }, 0);
+        return Math.round(total * 100) / 100;
       },
 
       getItemCount: () => {

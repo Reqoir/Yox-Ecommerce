@@ -1416,6 +1416,48 @@ describe('Phase 1: Payment & Financial Security Remediation Suite', () => {
     ).rejects.toThrow(/exceeds remaining refundable balance/i);
   });
 
+  it('21b. Cancelled prepaid order (REFUND_PROCESSING) is refunded in full through Razorpay', async () => {
+    const h = createInMemoryHarness();
+    seedVariant(h.variants, 'var-1', { price: 1499, stock: 5 });
+    seedPendingRazorpayOrder(h, { orderId: 'ord-cxl-ref', totalAmount: 1499 });
+    await h.paymentRepo.atomicMarkPaid({
+      orderId: 'ord-cxl-ref',
+      gatewayOrderId: 'order_rzp_1',
+      transactionId: 'pay_cxl_1',
+    });
+    await h.orderRepo.atomicMarkPaid('ord-cxl-ref', 'pay_cxl_1');
+
+    const cancelUseCase = new CancelOrderUseCase(
+      h.orderRepo,
+      h.variantRepo,
+      h.inventoryRepo,
+      h.stockLogRepo,
+      h.shipmentRepo
+    );
+    await cancelUseCase.execute({ id: 'ord-cxl-ref', userId: 'user-1', data: { reason: 'Changed mind' } });
+    expect(h.orders.get('ord-cxl-ref')?.paymentStatus).toBe('REFUND_PROCESSING');
+
+    const rzp: any = {
+      createRefund: jest.fn(async (_payId: string, amountPaise: number) => ({
+        id: 'rfnd_cxl_1',
+        paymentId: 'pay_cxl_1',
+        amount: amountPaise,
+        status: 'processed',
+      })),
+    };
+    const refundUseCase = new ProcessRefundUseCase(h.refundRepo, h.paymentRepo, h.returnRepo, h.orderRepo, rzp);
+
+    // No amount supplied -> refunds the full remaining balance
+    const refund = await refundUseCase.execute({ orderId: 'ord-cxl-ref', reason: 'Order cancelled' });
+    expect(rzp.createRefund.mock.calls[0].slice(0, 2)).toEqual(['pay_cxl_1', 149900]);
+    expect(refund.amount).toBe(1499);
+    expect(refund.status).toBe('COMPLETED');
+    expect(h.orders.get('ord-cxl-ref')?.paymentStatus).toBe('REFUNDED');
+
+    // Nothing left to refund
+    await expect(refundUseCase.execute({ orderId: 'ord-cxl-ref' })).rejects.toThrow(/REFUNDED|No refundable balance/i);
+  });
+
   it('22. Task 7: Razorpay webhook verifies raw-body HMAC, deduplicates, captures payments, and finalizes async pending refunds', async () => {
     const h = createInMemoryHarness();
     seedVariant(h.variants, 'var-1', { price: 1999, stock: 9 });

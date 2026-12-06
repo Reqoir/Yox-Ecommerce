@@ -37,6 +37,34 @@ export interface BackendCheckoutSummary {
   total: number;
 }
 
+export interface CheckoutQuoteItem {
+  variantId: string;
+  productId: string;
+  productName: string;
+  size?: string | null;
+  color?: string | null;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  subtotal: number;
+  total: number;
+}
+
+/** Authoritative price breakdown — identical to what order placement charges. */
+export interface CheckoutQuote {
+  items: CheckoutQuoteItem[];
+  totalItems: number;
+  subtotal: number;
+  discount: number;
+  shippingCharge: number;
+  tax: number;
+  totalAmount: number;
+  couponId: string | null;
+  isTaxInclusive: boolean;
+  codEnabled: boolean;
+  codMaxLimit: number;
+}
+
 export const cartApi = {
   getCart: async (): Promise<BackendCartResponse> => {
     const response = await apiClient.get<{ data: BackendCartResponse }>('/cart');
@@ -65,6 +93,15 @@ export const cartApi = {
 
   getCheckoutSummary: async (): Promise<BackendCheckoutSummary> => {
     const response = await apiClient.get<{ data: BackendCheckoutSummary }>('/checkout/summary');
+    return response.data?.data;
+  },
+
+  getCheckoutQuote: async (
+    directBuyItem?: { variantId: string; quantity: number } | null
+  ): Promise<CheckoutQuote> => {
+    const response = await apiClient.post<{ data: CheckoutQuote }>('/checkout/quote', {
+      directBuyItem: directBuyItem || undefined,
+    });
     return response.data?.data;
   },
 };

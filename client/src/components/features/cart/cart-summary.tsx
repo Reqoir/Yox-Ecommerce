@@ -47,7 +47,11 @@ export function CartSummary() {
     }
   };
 
-  const grandTotal = subtotal;
+  // subtotal is already the discounted (selling) price; MRP = selling price + savings
+  const mrpTotal = subtotal + savings;
+  const grandTotal = subtotal + shippingFee;
+  const formatRs = (n: number) =>
+    n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
   return (
     <div className="w-full bg-white border border-gray-200/90 rounded-md p-4 sm:p-6 sticky top-24 shadow-2xs">
@@ -69,14 +73,14 @@ export function CartSummary() {
       {/* Pricing Breakdown */}
       <div className="space-y-2.5 text-xs mb-5">
         <div className="flex justify-between text-gray-600">
-          <span>Subtotal</span>
-          <span className="font-bold text-gray-900">₹{subtotal.toLocaleString()}</span>
+          <span>Total MRP</span>
+          <span className="font-bold text-gray-900">₹{formatRs(mrpTotal)}</span>
         </div>
 
         {savings > 0 && (
           <div className="flex justify-between text-emerald-600 font-medium">
-            <span>Bag Savings</span>
-            <span className="font-bold">-₹{savings.toLocaleString()}</span>
+            <span>Discount on MRP</span>
+            <span className="font-bold">-₹{formatRs(savings)}</span>
           </div>
         )}
 
@@ -92,7 +96,7 @@ export function CartSummary() {
         <div className="pt-3 border-t border-gray-200 flex justify-between items-baseline">
           <span className="text-sm font-bold text-gray-900">Grand Total</span>
           <div className="text-right">
-            <span className="text-lg sm:text-xl font-bold text-gray-900">₹{grandTotal.toLocaleString()}</span>
+            <span className="text-lg sm:text-xl font-bold text-gray-900">₹{formatRs(grandTotal)}</span>
             <p className="text-[10px] text-gray-400">Inclusive of all taxes</p>
           </div>
         </div>

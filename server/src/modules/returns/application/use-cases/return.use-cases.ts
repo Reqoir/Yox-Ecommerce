@@ -30,6 +30,10 @@ import { IPaymentRepository, IRefundRepository } from '../../../payments/domain/
 import { Refund } from '../../../payments/domain/entities/payment.entity';
 import { RazorpayService } from '../../../payments/infrastructure/services/razorpay.service';
 import {
+  calculateReturnRefundAmount,
+  findOrderItem,
+} from '../../../orders/application/services/refund-calculator';
+import {
   CreateReturnRequestDTO,
   SubmitReturnShipmentRequestDTO,
   RejectReturnRequestDTO,
@@ -678,7 +682,7 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
       throw new Error('Associated order not found');
     }
 
-    if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)) {
+    if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PROCESSING'].includes(order.paymentStatus)) {
       throw new ConflictError(`Cannot refund an order with payment status "${order.paymentStatus}"`);
     }
 
@@ -698,15 +702,21 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
     // 3. Refund Amount Calculation & Balance Cap Enforcement
     let refundAmount = data?.refundAmount;
     if (typeof refundAmount !== 'number' || !Number.isFinite(refundAmount)) {
-      const item = order.items.find(
-        (i: any) => i.variantId === returnEntity.orderItemId || i.id === returnEntity.orderItemId || i.productId === returnEntity.orderItemId
-      );
+      const item = findOrderItem(order.items as any[], returnEntity.orderItemId);
       if (!item) {
         throw new ValidationError('Returned item does not match any item in the order');
       }
-      const unitPrice = item.unitPrice || 0;
-      const discountPerUnit = item.discount ? item.discount / item.quantity : 0;
-      refundAmount = Number(Math.max(0, (unitPrice - discountPerUnit) * returnEntity.quantity).toFixed(2));
+      const orderReturns = await this.returnRepo.findByOrderId(order.id);
+      const otherRefundedQty = orderReturns
+        .filter((r) => r.id !== returnEntity.id && r.status === 'REFUNDED')
+        .reduce((sum, r) => sum + r.quantity, 0);
+      refundAmount = calculateReturnRefundAmount({
+        order,
+        item,
+        quantity: returnEntity.quantity,
+        remainingRefundable,
+        otherRefundedQty,
+      });
     } else {
       refundAmount = Number(refundAmount.toFixed(2));
     }

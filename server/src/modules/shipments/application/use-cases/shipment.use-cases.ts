@@ -223,7 +223,8 @@ export class TrackShipmentUseCase implements IUseCase<string | TrackShipmentInpu
     const userId = typeof input === 'object' ? input.userId : undefined;
     const isAdmin = typeof input === 'object' ? Boolean(input.isAdmin) : false;
 
-    const cleanNumber = (trackingNumber || '').trim();
+    // Tolerate "#YOX-2026-123456", stray spaces and lower-case input
+    const cleanNumber = (trackingNumber || '').trim().replace(/^#+/, '').replace(/\s+/g, '').slice(0, 64);
     if (!cleanNumber) {
       throw ApiError.badRequest('Please enter your Order ID or AWB Tracking Number');
     }
@@ -232,8 +233,14 @@ export class TrackShipmentUseCase implements IUseCase<string | TrackShipmentInpu
     let order: any = null;
     let shipment: any = null;
 
-    // Check by Order Number
+    // Check by Order Number (case-insensitive) or internal order id
     order = await this.orderRepo.findByOrderNumber(cleanNumber);
+    if (!order && cleanNumber.toUpperCase() !== cleanNumber) {
+      order = await this.orderRepo.findByOrderNumber(cleanNumber.toUpperCase());
+    }
+    if (!order && /^[a-f0-9]{24}$/i.test(cleanNumber)) {
+      order = await this.orderRepo.findById(cleanNumber).catch(() => null);
+    }
     if (order) {
       // Validate customer ownership
       if (userId && !isAdmin && order.userId !== userId) {

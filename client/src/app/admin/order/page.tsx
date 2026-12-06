@@ -151,6 +151,7 @@ const PAYMENT_STATUS_CONFIG: Record<PaymentStatus, { label: string; badge: strin
   FAILED: { label: 'Failed', badge: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900' },
   REFUND_PROCESSING: { label: 'Refund Processing', badge: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900' },
   REFUNDED: { label: 'Refunded', badge: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-400 dark:border-purple-900' },
+  PARTIALLY_REFUNDED: { label: 'Partially Refunded', badge: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-400 dark:border-violet-900' },
 };
 
 const FULFILLMENT_STEPS: OrderStatus[] = [
@@ -997,29 +998,46 @@ function AdminOrdersContent() {
     }
   };
 
+  const isOnlinePaidOrder = (order: BackendOrder | null) =>
+    !!order && ['RAZORPAY', 'CARD', 'UPI', 'NET_BANKING', 'WALLET'].includes(String(order.paymentMethod || '').toUpperCase());
+
   const handleOpenOrderRefund = (order: BackendOrder) => {
     setRefundingOrder(order);
     setOrderRefundAmount(order.totalAmount || 0);
-    setOrderRefundTxnId(`REF-ORD-${Date.now().toString().slice(-7)}`);
+    // Online refunds get their reference from Razorpay; offline payouts need the real UTR
+    setOrderRefundTxnId('');
   };
 
   const handleConfirmOrderRefund = async () => {
     if (!refundingOrder) return;
+    if (!(orderRefundAmount > 0)) {
+      toast.error('Refund amount must be greater than zero');
+      return;
+    }
     try {
       setIsRefundingOrder(true);
-      const updated = await ordersApi.updatePaymentStatusAdmin(
-        refundingOrder.id,
-        'REFUNDED',
-        orderRefundTxnId
+      // Executes the real refund (Razorpay for online payments) and records it against the order
+      const refund = await returnsApi.processOrderRefund({
+        orderId: refundingOrder.id,
+        amount: Number(orderRefundAmount.toFixed(2)),
+        reason: refundingOrder.cancelledReason
+          ? `Order cancelled: ${refundingOrder.cancelledReason}`.slice(0, 500)
+          : 'Order cancellation refund',
+        transactionReference: orderRefundTxnId.trim() || undefined,
+      });
+      const updated = await ordersApi.getOrderById(refundingOrder.id);
+      toast.success(
+        refund?.status === 'COMPLETED'
+          ? `Refund of ₹${refund.amount ?? orderRefundAmount} completed successfully.`
+          : `Refund of ₹${refund?.amount ?? orderRefundAmount} initiated — awaiting gateway confirmation.`
       );
-      toast.success(`Cancellation refund of ₹${orderRefundAmount} marked as completed successfully!`);
       setOrders((prev) => prev.map((o) => (o.id === refundingOrder.id ? updated : o)));
       if (selectedOrder && (selectedOrder.id === refundingOrder.id || selectedOrder.orderNumber === refundingOrder.orderNumber)) {
         setSelectedOrder(updated);
       }
       setRefundingOrder(null);
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Failed to update order payment status to refunded.');
+      toast.error(error?.response?.data?.message || 'Failed to process the refund. Please try again.');
     } finally {
       setIsRefundingOrder(false);
     }
@@ -1465,7 +1483,7 @@ function AdminOrdersContent() {
                               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-1.5 rounded-xl">
                                 <XCircle size={14} /> Cancelled
                               </span>
-                              {(order.paymentStatus === 'REFUND_PROCESSING' || (order.cancellationBankDetails && order.paymentStatus !== 'REFUNDED')) && (
+                              {['REFUND_PROCESSING', 'PAID', 'PARTIALLY_REFUNDED'].includes(String(order.paymentStatus)) && (
                                 <Button
                                   size="sm"
                                   onClick={() => handleOpenOrderRefund(order)}
@@ -3110,7 +3128,7 @@ function AdminOrdersContent() {
                     <span>Tax Invoice</span>
                   </Button>
 
-                  {(selectedOrder.paymentStatus === 'REFUND_PROCESSING' || (selectedOrder.cancellationBankDetails && selectedOrder.paymentStatus !== 'REFUNDED')) && (
+                  {['REFUND_PROCESSING', 'PAID', 'PARTIALLY_REFUNDED'].includes(String(selectedOrder.paymentStatus)) && (
                     <Button
                       size="sm"
                       onClick={() => handleOpenOrderRefund(selectedOrder)}
@@ -3517,7 +3535,7 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
 
             <div>
               <Label htmlFor="ordTxnId" className="font-semibold text-xs">
-                Bank Transfer Transaction / Reference ID *
+                {isOnlinePaidOrder(refundingOrder) ? 'Reference (optional — Razorpay issues the refund ID)' : 'Bank Transfer Transaction / Reference ID *'}
               </Label>
               <Input
                 id="ordTxnId"
@@ -3539,10 +3557,10 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
             <Button
               size="sm"
               onClick={handleConfirmOrderRefund}
-              disabled={isRefundingOrder || !orderRefundTxnId.trim()}
+              disabled={isRefundingOrder || !(orderRefundAmount > 0) || (!isOnlinePaidOrder(refundingOrder) && !orderRefundTxnId.trim())}
               className="bg-purple-600 hover:bg-purple-700 text-white font-bold"
             >
-              {isRefundingOrder ? 'Updating...' : 'Confirm & Mark Payment Refunded'}
+              {isRefundingOrder ? 'Processing...' : isOnlinePaidOrder(refundingOrder) ? 'Refund via Razorpay' : 'Confirm Bank Transfer Refund'}
             </Button>
           </DialogFooter>
         </DialogContent>

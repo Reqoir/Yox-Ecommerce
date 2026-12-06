@@ -20,6 +20,10 @@ import { RazorpayService } from '../../infrastructure/services/razorpay.service'
 import { ProcessRefundRequestDTO, RefundResponseDTO } from '../dtos/payment.dto';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { logger } from '@shared/logger/logger';
+import {
+  calculateReturnRefundAmount,
+  findOrderItem,
+} from '../../../orders/application/services/refund-calculator';
 
 export type GatewayErrorCategory =
   | 'AMBIGUOUS_TIMEOUT_OR_DROP'
@@ -176,6 +180,8 @@ export interface FlexibleProcessRefundDTO {
   orderId?: string;
   amount?: number;
   reason?: string;
+  /** Bank transfer UTR / reference for offline (COD / manual) payouts */
+  transactionReference?: string;
 }
 
 export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | FlexibleProcessRefundDTO, RefundResponseDTO> {
@@ -321,7 +327,8 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
     const order = await this.orderRepo.findById(orderId);
     if (!order) throw new NotFoundError('Associated order not found');
 
-    if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)) {
+    // REFUND_PROCESSING = paid order that was cancelled and is awaiting its refund
+    if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PROCESSING'].includes(order.paymentStatus)) {
       throw new ConflictError(`Cannot refund an order with payment status "${order.paymentStatus}"`);
     }
 
@@ -394,17 +401,26 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
 
     let requestedAmount = (input as FlexibleProcessRefundDTO).amount;
     if (returnEntity && (requestedAmount === undefined || requestedAmount === null)) {
-      const item = order.items.find(
-        (i) =>
-          i.variantId === returnEntity.orderItemId ||
-          i.id === returnEntity.orderItemId ||
-          i.productId === returnEntity.orderItemId
-      );
+      const item = findOrderItem(order.items, returnEntity.orderItemId);
       if (!item) throw new NotFoundError('Item snapshot not found in historical order items');
 
-      const itemDiscountPerUnit = item.discount ? item.discount / item.quantity : 0;
-      const netUnitPrice = Math.max(0, item.unitPrice - itemDiscountPerUnit);
-      requestedAmount = Number((netUnitPrice * returnEntity.quantity).toFixed(2));
+      const orderReturns = typeof this.returnRepo.findByOrderId === 'function'
+        ? await this.returnRepo.findByOrderId(order.id)
+        : [];
+      const otherRefundedQty = orderReturns
+        .filter((r: any) => r.id !== returnEntity.id && r.status === 'REFUNDED')
+        .reduce((sum: number, r: any) => sum + (r.quantity || 0), 0);
+
+      requestedAmount = calculateReturnRefundAmount({
+        order,
+        item,
+        quantity: returnEntity.quantity,
+        remainingRefundable,
+        otherRefundedQty,
+      });
+    } else if (!returnEntity && (requestedAmount === undefined || requestedAmount === null)) {
+      // Order-level refund (e.g. a paid order that was cancelled): refund whatever is still owed
+      requestedAmount = remainingRefundable;
     }
 
     if (typeof requestedAmount !== 'number' || !Number.isFinite(requestedAmount) || requestedAmount <= 0) {
@@ -497,6 +513,7 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
         returnEntity,
         finalRefundAmount,
         reason: (input as FlexibleProcessRefundDTO).reason,
+        transactionReference: (input as FlexibleProcessRefundDTO).transactionReference,
         gatewayState,
       });
     } catch (err: any) {
@@ -537,6 +554,7 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
     returnEntity: any;
     finalRefundAmount: number;
     reason?: string;
+    transactionReference?: string;
     gatewayState: { created: boolean; gatewayRefundId: string | null };
   }): Promise<RefundResponseDTO> {
     let { refund } = ctx;
@@ -685,8 +703,9 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
       gatewayState.created = true;
       gatewayState.gatewayRefundId = gatewayRefundId;
     } else {
-      // COD manual/bank payout refund reference
-      gatewayRefundId = `cod_rfnd_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+      // COD manual/bank payout refund reference (admin-supplied UTR when available)
+      const manualRef = String(ctx.transactionReference || '').trim().slice(0, 100);
+      gatewayRefundId = manualRef || `cod_rfnd_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
       gatewayStatus = 'processed';
       gatewayState.created = true;
       gatewayState.gatewayRefundId = gatewayRefundId;

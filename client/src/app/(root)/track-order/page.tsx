@@ -27,6 +27,20 @@ import { ordersApi, BackendOrder } from '@/lib/api/orders';
 import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from 'sonner';
 
+/** "#yox-2026-123456 " -> "yox-2026-123456" */
+const normalizeTrackingQuery = (q: string) => q.trim().replace(/^#+/, '').replace(/\s+/g, '');
+
+const orderMatchesQuery = (o: BackendOrder, q: string) => {
+  const lower = q.toLowerCase();
+  return (
+    o.orderNumber?.toLowerCase() === lower ||
+    o.id?.toLowerCase() === lower ||
+    (!!o.trackingNumber && o.trackingNumber.toLowerCase() === lower)
+  );
+};
+
+const TERMINAL_STATUSES = ['CANCELLED', 'RETURNED', 'RETURNED_TO_SELLER', 'RTO'];
+
 function TrackOrderContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -74,6 +88,49 @@ function TrackOrderContent() {
     }
   };
 
+  /**
+   * Resolve a query to one of the customer's orders. Loaded orders are matched by
+   * order number, order id or AWB; anything else (older orders, courier AWB codes)
+   * is looked up on the server, which verifies ownership before contacting the courier.
+   */
+  const resolveAndTrack = async (rawQuery: string, knownOrders: BackendOrder[]) => {
+    const query = normalizeTrackingQuery(rawQuery);
+    if (!query) return;
+
+    const local = knownOrders.find((o) => orderMatchesQuery(o, query));
+    if (local) {
+      await trackMatchedOrder(local, query);
+      return;
+    }
+
+    setIsLoading(true);
+    setHasSearched(true);
+    setSearchError(null);
+    setShipmentResult(null);
+    setSelectedOrder(null);
+    try {
+      const data = await shipmentsApi.trackShipment(query);
+      if (!data) throw new Error('not-found');
+      let order: BackendOrder | null = knownOrders.find((o) => o.id === data.orderId) || null;
+      if (!order && data.orderId) {
+        order = await ordersApi.getOrderById(data.orderId).catch(() => null);
+      }
+      setSelectedOrder(order);
+      setShipmentResult(data);
+      setTrackingInput(order?.orderNumber || query);
+    } catch (err) {
+      const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setSearchError(
+        apiMessage ||
+          (knownOrders.length === 0
+            ? 'You currently have no orders in your account to track.'
+            : `No order matching "${query}" was found in your account.`)
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -97,21 +154,7 @@ function TrackOrderContent() {
 
         // If an initial query was passed in URL (?q=...), verify and track immediately
         if (initialQuery.trim()) {
-          const cleanQ = initialQuery.trim().toLowerCase();
-          const matched = fetched.find(
-            (o) =>
-              o.orderNumber.toLowerCase() === cleanQ ||
-              o.id.toLowerCase() === cleanQ
-          );
-
-          if (matched) {
-            trackMatchedOrder(matched, initialQuery.trim());
-          } else {
-            setHasSearched(true);
-            setSearchError(
-              `No active order matching "${initialQuery.trim()}" was found in your account.`
-            );
-          }
+          resolveAndTrack(initialQuery, fetched);
         }
       })
       .catch((err) => {
@@ -138,39 +181,14 @@ function TrackOrderContent() {
       return;
     }
 
-    const query = trackingInput.trim();
+    const query = normalizeTrackingQuery(trackingInput);
     if (!query) {
       toast.error('Please enter your Order ID or AWB Tracking Number');
       return;
     }
 
-    // CHECK: Does the user have any active orders matching this query?
-    // If not matching, DO NOT HIT THE THIRDPARTY COURIER API
-    const cleanQ = query.toLowerCase();
-    const matched = userOrders.find(
-      (o) =>
-        o.orderNumber.toLowerCase() === cleanQ ||
-        o.id.toLowerCase() === cleanQ
-    );
-
-    if (!matched) {
-      setHasSearched(true);
-      setShipmentResult(null);
-      setSelectedOrder(null);
-      if (activeOrders.length === 0) {
-        setSearchError(
-          'You currently have no active orders in your account. Third-party tracking is only available for your authorized orders.'
-        );
-      } else {
-        setSearchError(
-          `No order matching "${query}" was found in your account. Please select an order from your active orders list below.`
-        );
-      }
-      return;
-    }
-
-    // Verified: Order belongs to this user. Now proceed to track:
-    await trackMatchedOrder(matched, query);
+    // Ownership is verified (locally or by the server) before any courier lookup
+    await resolveAndTrack(query, userOrders);
   };
 
   const getStatusStepIndex = (status?: string): number => {
@@ -197,6 +215,14 @@ function TrackOrderContent() {
   const activeStep = getStatusStepIndex(
     shipmentResult?.status || selectedOrder?.orderStatus
   );
+  const terminalStatus = [shipmentResult?.status, selectedOrder?.orderStatus]
+    .map((s) => String(s || '').toUpperCase())
+    .find((s) => TERMINAL_STATUSES.includes(s));
+  const hasRealAwb =
+    !!shipmentResult?.trackingNumber &&
+    shipmentResult.trackingNumber !== selectedOrder?.orderNumber &&
+    !String(shipmentResult.id || '').startsWith('pending_') &&
+    !String(shipmentResult.id || '').startsWith('cancelled_');
 
   if (!mounted) {
     return (
@@ -434,11 +460,11 @@ function TrackOrderContent() {
                 </span>
                 <div className="flex items-center gap-3">
                   <h3 className="text-lg font-bold text-gray-900">
-                    {shipmentResult.trackingNumber
+                    {hasRealAwb
                       ? `AWB #${shipmentResult.trackingNumber}`
                       : `Order #${selectedOrder?.orderNumber || shipmentResult.orderId}`}
                   </h3>
-                  {shipmentResult.trackingNumber && (
+                  {hasRealAwb && (
                     <button
                       type="button"
                       onClick={() => {
@@ -466,8 +492,12 @@ function TrackOrderContent() {
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 block mb-0.5">
                   Delivery Status
                 </span>
-                <p className="text-base sm:text-lg font-extrabold text-emerald-700">
-                  {shipmentResult.status === 'DELIVERED'
+                <p className={`text-base sm:text-lg font-extrabold ${terminalStatus ? 'text-rose-700' : 'text-emerald-700'}`}>
+                  {terminalStatus === 'CANCELLED'
+                    ? 'Cancelled'
+                    : terminalStatus
+                    ? 'Returned'
+                    : shipmentResult.status === 'DELIVERED'
                     ? 'Delivered'
                     : shipmentResult.estimatedDeliveryDate
                     ? `Estimated: ${new Date(
@@ -482,8 +512,19 @@ function TrackOrderContent() {
               </div>
             </div>
 
+            {terminalStatus && (
+              <div className="my-6 p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+                <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                <span>
+                  {terminalStatus === 'CANCELLED'
+                    ? 'This order has been cancelled and will not be shipped. Any payment made will be refunded to your original payment method.'
+                    : 'This shipment has been returned. Check My Orders for return and refund status.'}
+                </span>
+              </div>
+            )}
+
             {/* Stepper Progress Bar */}
-            <div className="py-8 border-b border-gray-100">
+            <div className={`py-8 border-b border-gray-100 ${terminalStatus ? 'hidden' : ''}`}>
               <div className="relative flex items-center justify-between">
                 {/* Connecting Line */}
                 <div className="absolute top-1/2 left-0 right-0 -translate-y-1/2 h-1 bg-gray-200 z-0" />

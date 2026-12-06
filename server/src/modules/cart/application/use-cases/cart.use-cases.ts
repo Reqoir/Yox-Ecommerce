@@ -11,6 +11,10 @@ import { IProductVariantRepository } from '../../../products/domain/repositories
 import { IProductRepository } from '../../../products/domain/repositories/product.repository.interface';
 import { Cart } from '../../domain/entities/cart.entity';
 import { AddCartItemDTO, UpdateCartItemDTO, CartResponseDTO, CartItemResponseDTO } from '../dtos/cart.dto';
+import {
+  loadActiveOffersSafe,
+  resolveAutomaticOfferDiscount,
+} from '../../../orders/application/services/checkout-pricing.service';
 
 // --- Mappers ---
 async function mapToCartResponseDTO(
@@ -21,6 +25,8 @@ async function mapToCartResponseDTO(
 ): Promise<CartResponseDTO> {
   const enrichedItems: CartItemResponseDTO[] = [];
   const orphanVariantIds: string[] = [];
+  // Live offers so the cart shows the same price as product pages and checkout
+  const activeOffers = variantRepo && productRepo && cart.items.length > 0 ? await loadActiveOffersSafe() : [];
 
   for (const item of cart.items) {
     let productId: string | undefined;
@@ -31,6 +37,8 @@ async function mapToCartResponseDTO(
     let size: string | undefined;
     let stock: number | undefined;
     let comparePrice: number | null | undefined;
+    // Default to the stored price; replaced by the live catalog/offer price below
+    let unitPrice = item.price;
 
     if (variantRepo) {
       try {
@@ -50,6 +58,19 @@ async function mapToCartResponseDTO(
               slug = product.slug;
               if (!image && product.thumbnail) {
                 image = product.thumbnail;
+              }
+
+              if (Number.isFinite(variant.price) && variant.price >= 0) {
+                const livePrice = Number(Number(variant.price).toFixed(2));
+                const auto = resolveAutomaticOfferDiscount(
+                  livePrice,
+                  { productId: variant.productId, categoryId: product.categoryId, brandId: product.brandId },
+                  activeOffers
+                );
+                unitPrice = Number((livePrice - auto.unitDiscount).toFixed(2));
+                if (auto.unitDiscount > 0) {
+                  comparePrice = Math.max(comparePrice || 0, livePrice);
+                }
               }
             } else {
               // Product deleted or inactive — mark as orphan
@@ -83,10 +104,10 @@ async function mapToCartResponseDTO(
       color: color || 'Default',
       size: size || 'Standard',
       stock: stock !== undefined ? stock : 99,
-      price: item.price,
-      comparePrice,
+      price: unitPrice,
+      comparePrice: comparePrice && comparePrice > unitPrice ? comparePrice : null,
       quantity: item.quantity,
-      subtotal: item.subtotal,
+      subtotal: Number((unitPrice * item.quantity).toFixed(2)),
     });
   }
 
@@ -98,15 +119,19 @@ async function mapToCartResponseDTO(
     await cartRepo.save(cart);
   }
 
+  // Totals reflect live prices of the items actually returned
+  const liveTotal = Number(enrichedItems.reduce((sum, i) => sum + i.subtotal, 0).toFixed(2));
+  const liveDiscount = Math.min(liveTotal, Math.max(0, cart.discountAmount || 0));
+
   return {
     id: cart.id,
     userId: cart.userId,
     items: enrichedItems,
-    totalItems: cart.totalItems,
-    totalAmount: cart.totalAmount,
+    totalItems: enrichedItems.reduce((sum, i) => sum + i.quantity, 0),
+    totalAmount: liveTotal,
     couponId: cart.couponId,
-    discountAmount: cart.discountAmount,
-    finalAmount: cart.finalAmount,
+    discountAmount: liveDiscount,
+    finalAmount: Number(Math.max(0, liveTotal - liveDiscount).toFixed(2)),
     createdAt: cart.createdAt,
     updatedAt: cart.updatedAt,
   };

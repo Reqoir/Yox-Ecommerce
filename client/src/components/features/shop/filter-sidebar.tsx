@@ -506,7 +506,7 @@ export function FilterSidebar() {
               {(filterFacets?.sizes || availableSizes.map((s) => ({ value: s, count: 0 }))).map(
                 (sizeItem: any) => {
                   const sizeVal = sizeItem.value as ProductSize;
-                  const isSelected = selectedSizes.includes(sizeVal);
+                  const isSelected = selectedSizes.some((s) => s.toUpperCase() === String(sizeVal).toUpperCase());
                   return (
                     <button
                       key={sizeVal}
@@ -623,7 +623,7 @@ export function FilterSidebar() {
               {(filterFacets?.colors || availableColors.map((c) => ({ value: c, count: 0 }))).map(
                 (colorItem: any) => {
                   const colorName = colorItem.value;
-                  const isSelected = selectedColors.includes(colorName);
+                  const isSelected = selectedColors.some((c) => c.toLowerCase() === String(colorName).toLowerCase());
                   const swatch = getColorHex(colorName);
 
                   return (
