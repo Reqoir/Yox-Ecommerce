@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Check, X } from 'lucide-react';
-import { useProductFilters } from '@/hooks/useProductFilters';
+import { useProductFilters, getProductDiscountPct, PRICE_FILTER_CEILING } from '@/hooks/useProductFilters';
 import { useCategories } from '@/hooks/admin/useCategories';
 import { useBrands } from '@/hooks/admin/useBrands';
 import { ProductSize, ProductFit } from '@/types/product';
@@ -83,6 +83,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
     selectedColors,
     inStockOnly,
     onSaleOnly,
+    minDiscount,
     allProducts,
     filteredProducts,
     filterFacets,
@@ -97,6 +98,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
     toggleColor,
     toggleInStock,
     toggleOnSale,
+    setMinDiscount,
     clearAllFilters,
     activeFilterCount,
   } = useProductFilters();
@@ -148,16 +150,12 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
 
     (allProducts || []).forEach((p: any) => {
       // Stock & Sale
-      if (p.inStock !== false && (p.variants?.some((v: any) => v.inventory > 0) || p.inventory > 0)) {
+      if (p.inStock) {
         inStockCount++;
       }
-      const hasDiscount = (p.originalPrice && p.originalPrice > p.price) || p.offerDiscountPct > 0;
-      if (hasDiscount) onSaleCount++;
-
       // Discount percentages
-      const discountPct = p.originalPrice && p.originalPrice > p.price
-        ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100)
-        : (p.offerDiscountPct || 0);
+      const discountPct = getProductDiscountPct(p);
+      if (discountPct > 0 || p.offerSavings) onSaleCount++;
 
       [10, 20, 30, 40, 50, 60, 70].forEach((threshold) => {
         if (discountPct >= threshold) {
@@ -165,9 +163,10 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
         }
       });
 
-      // Price Presets
+      // Price Presets (the top preset has no upper bound)
       PRICE_PRESETS.forEach((preset) => {
-        if (p.price >= preset.range[0] && p.price <= preset.range[1]) {
+        const upper = preset.range[1] >= PRICE_FILTER_CEILING ? Number.POSITIVE_INFINITY : preset.range[1];
+        if (p.price >= preset.range[0] && p.price <= upper) {
           priceMap[preset.label] = (priceMap[preset.label] || 0) + 1;
         }
       });
@@ -194,18 +193,15 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
         fitMap[p.fit] = (fitMap[p.fit] || 0) + 1;
       }
 
-      // Sizes & Colors from variants
-      (p.variants || []).forEach((v: any) => {
-        if (v.color) {
-          const c = v.color.toLowerCase();
-          colorMap[c] = (colorMap[c] || 0) + 1;
-        }
-        (v.sizes || []).forEach((s: any) => {
-          const sz = (typeof s === 'string' ? s : s.size || s.name || '').toUpperCase();
-          if (sz) {
-            sizeMap[sz] = (sizeMap[sz] || 0) + 1;
-          }
-        });
+      // Colors & Sizes (each card is one colour of a product)
+      const cardColors: string[] = p.currentColor ? [p.currentColor] : (p.colors || []);
+      cardColors.forEach((color: string) => {
+        const c = String(color).toLowerCase();
+        if (c) colorMap[c] = (colorMap[c] || 0) + 1;
+      });
+      (p.sizes || []).forEach((s: string) => {
+        const sz = String(s).toUpperCase();
+        if (sz) sizeMap[sz] = (sizeMap[sz] || 0) + 1;
       });
     });
 
@@ -230,7 +226,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
     { id: 'Price', label: 'Price', count: minPrice > 0 || maxPrice < 10000 ? 1 : 0 },
     { id: 'Brand', label: 'Brand', count: brand ? 1 : 0 },
     { id: 'Color', label: 'Color', count: selectedColors.length },
-    { id: 'Discount Range', label: 'Discount Range', count: onSaleOnly ? 1 : 0 },
+    { id: 'Discount Range', label: 'Discount Range', count: minDiscount > 0 ? 1 : 0 },
     { id: 'Category', label: 'Category', count: category ? 1 : 0 },
     { id: 'Fit', label: 'Fit', count: selectedFits.length },
     { id: 'Availability', label: 'Availability', count: inStockOnly ? 1 : 0 },
@@ -240,7 +236,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
   const sizeList: { label: ProductSize; count: number }[] = (() => {
     const dynamicSizes = filterFacets?.sizes?.map((s: any) => ({
       label: s.value as ProductSize,
-      count: s.count || facetCounts.sizeMap[s.value.toUpperCase()] || 0,
+      count: facetCounts.sizeMap[String(s.value).toUpperCase()] || 0,
     })) || [];
 
     const existingValues = new Set(dynamicSizes.map((s: any) => s.label.toUpperCase()));
@@ -324,7 +320,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
 
   const handleApplyPrice = () => {
     const minVal = localMin ? Math.max(0, Number(localMin)) : 0;
-    const maxVal = localMax ? Math.max(minVal, Number(localMax)) : 10000;
+    const maxVal = localMax ? Math.max(minVal, Number(localMax)) : PRICE_FILTER_CEILING;
     setPriceRange([minVal, maxVal]);
   };
 
@@ -410,7 +406,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
             {activeTab === 'Size' && (
               <div>
                 {sizeList.map((item) => {
-                  const isChecked = selectedSizes.includes(item.label);
+                  const isChecked = selectedSizes.some((s) => s.toUpperCase() === item.label.toUpperCase());
                   return (
                     <button
                       key={item.label}
@@ -560,7 +556,7 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
             {activeTab === 'Color' && (
               <div>
                 {colorList.map((c) => {
-                  const isChecked = selectedColors.includes(c.name);
+                  const isChecked = selectedColors.some((sc) => sc.toLowerCase() === c.name.toLowerCase());
                   const colorHex = getColorHex(c.name);
 
                   return (
@@ -600,14 +596,14 @@ export function MobileFilterModal({ isOpen, onClose }: MobileFilterModalProps) {
             {activeTab === 'Discount Range' && (
               <div>
                 {DISCOUNT_RANGES.map((d) => {
-                  const isSelected = onSaleOnly;
+                  const isSelected = minDiscount === d.min;
                   const count = facetCounts.discountMap[d.min] || 0;
 
                   return (
                     <button
                       key={d.label}
                       type="button"
-                      onClick={() => toggleOnSale()}
+                      onClick={() => setMinDiscount(isSelected ? null : d.min)}
                       className="w-full flex items-center py-3.5 px-4 border-b border-gray-100 hover:bg-gray-50/80 active:bg-gray-100 transition-colors text-left cursor-pointer"
                     >
                       <div

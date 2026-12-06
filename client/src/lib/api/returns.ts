@@ -177,4 +177,19 @@ export const returnsApi = {
     const response = await apiClient.post<{ data: BackendRefund }>('/payments/refund', { returnId });
     return response.data?.data;
   },
+
+  /**
+   * Order-level refund (e.g. a paid order that was cancelled). Online payments are
+   * refunded through Razorpay; offline payouts record the bank transfer reference.
+   * Omit `amount` to refund the full remaining balance.
+   */
+  processOrderRefund: async (payload: {
+    orderId: string;
+    amount?: number;
+    reason?: string;
+    transactionReference?: string;
+  }): Promise<BackendRefund> => {
+    const response = await apiClient.post<{ data: BackendRefund }>('/payments/refund', payload);
+    return response.data?.data;
+  },
 };

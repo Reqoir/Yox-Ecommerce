@@ -320,6 +320,18 @@ function OrderSuccessContent() {
                 <span>Subtotal</span>
                 <span className="font-bold text-gray-900">₹{order?.subtotal || totalAmount}</span>
               </div>
+              {(order?.discount ?? 0) > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Discount</span>
+                  <span className="font-bold">-₹{order?.discount}</span>
+                </div>
+              )}
+              {(order?.tax ?? 0) > 0 && (
+                <div className="flex justify-between">
+                  <span>Tax</span>
+                  <span className="font-bold text-gray-900">₹{order?.tax}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Delivery Charges</span>
                 <span className="font-bold text-emerald-700">

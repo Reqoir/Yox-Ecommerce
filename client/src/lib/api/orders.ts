@@ -27,7 +27,7 @@ export interface ShippingAddressSnapshot {
 }
 
 export type OrderStatus = 'PLACED' | 'CONFIRMED' | 'PACKED' | 'SHIPPED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED' | 'RETURNED';
-export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' | 'REFUND_PROCESSING';
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' | 'REFUND_PROCESSING' | 'PARTIALLY_REFUNDED';
 
 export interface CancellationBankDetails {
   accountHolderName: string;

@@ -2,13 +2,14 @@
 
 import { useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuthModalStore } from '@/store/useAuthModalStore';
+import { useAuthModalStore, sanitizeRedirectPath } from '@/store/useAuthModalStore';
 import { useAuthStore } from '@/store/useAuthStore';
 
 function RegisterContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams?.get('redirect') || searchParams?.get('callbackUrl') || undefined;
+  const redirectUrl =
+    sanitizeRedirectPath(searchParams?.get('redirect') || searchParams?.get('callbackUrl')) || undefined;
   const { user, isAuthenticated } = useAuthStore();
 
   useEffect(() => {

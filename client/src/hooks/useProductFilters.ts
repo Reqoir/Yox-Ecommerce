@@ -13,6 +13,19 @@ import { matchesProductSearch } from '@/lib/search';
 import { Product, ProductFit, ProductSize, ProductTag, SortOption } from '@/types/product';
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 
+/** Upper bound used by the price UI. A missing `maxprice` param means "no upper limit". */
+export const PRICE_FILTER_CEILING = 10000;
+
+const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+
+/** Discount percentage shown on a product card (compare-at price or active offer). */
+export function getProductDiscountPct(p: Product): number {
+  if (p.originalPrice && p.originalPrice > p.price) {
+    return Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100);
+  }
+  return p.offerDiscountPct || 0;
+}
+
 export function useProductFilters() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -226,7 +239,10 @@ export function useProductFilters() {
   const minPrice = rawMinPrice && !isNaN(Number(rawMinPrice)) ? Number(rawMinPrice) : 0;
   
   const rawMaxPrice = searchParams.get('maxprice') || searchParams.get('maxPrice');
-  const maxPrice = rawMaxPrice && !isNaN(Number(rawMaxPrice)) ? Number(rawMaxPrice) : 10000;
+  const hasMaxPrice = !!rawMaxPrice && !isNaN(Number(rawMaxPrice)) && Number(rawMaxPrice) < PRICE_FILTER_CEILING;
+  const maxPrice = hasMaxPrice ? Number(rawMaxPrice) : PRICE_FILTER_CEILING;
+  const rawMinDiscount = searchParams.get('mindiscount') || searchParams.get('minDiscount');
+  const minDiscount = rawMinDiscount && !isNaN(Number(rawMinDiscount)) ? Math.max(0, Number(rawMinDiscount)) : 0;
   const sortBy = (searchParams.get('sort') as SortOption) || 'Relevance';
   const inStockOnly = (searchParams.get('instock') || searchParams.get('inStock')) === 'true';
   const onSaleOnly = (searchParams.get('onsale') || searchParams.get('onSale')) === 'true';
@@ -269,11 +285,14 @@ export function useProductFilters() {
   }, [allProducts]);
 
   const availableColors = useMemo(() => {
-    const colors = new Set<string>();
+    const colors = new Map<string, string>();
     allProducts.forEach((p) => {
-      p.colors?.forEach((c) => { if (c) colors.add(c); });
+      p.colors?.forEach((c) => {
+        const key = norm(c);
+        if (key && !colors.has(key)) colors.set(key, c.trim());
+      });
     });
-    return Array.from(colors);
+    return Array.from(colors.values());
   }, [allProducts]);
 
   const availableTags = useMemo(() => {
@@ -402,6 +421,13 @@ export function useProductFilters() {
       updateQueryParams({ tags: nextTags.length ? nextTags.join(',') : null });
     },
     [selectedTags, updateQueryParams]
+  );
+
+  const setMinDiscount = useCallback(
+    (pct: number | null) => {
+      updateQueryParams({ minDiscount: pct && pct > 0 ? pct : null });
+    },
+    [updateQueryParams]
   );
 
   const toggleInStock = useCallback(() => {
@@ -544,27 +570,39 @@ export function useProductFilters() {
       }
     }
 
-    // Price range match
-    result = result.filter((p) => p.price >= minPrice && p.price <= maxPrice);
+    // Price range match (no upper bound unless the user explicitly set one below the ceiling)
+    const effectiveMax = hasMaxPrice ? maxPrice : Number.POSITIVE_INFINITY;
+    if (minPrice > 0 || hasMaxPrice) {
+      result = result.filter((p) => p.price >= minPrice && p.price <= effectiveMax);
+    }
 
-    // Sizes match
+    // Sizes match (case-insensitive: server facets are upper-cased)
     if (selectedSizes.length > 0) {
-      result = result.filter((p) => p.sizes && p.sizes.some((s) => selectedSizes.includes(s)));
+      const wanted = new Set(selectedSizes.map(norm));
+      result = result.filter((p) => p.sizes?.some((s) => wanted.has(norm(s))));
     }
 
     // Fits match
     if (selectedFits.length > 0) {
-      result = result.filter((p) => p.fit && selectedFits.includes(p.fit));
+      const wanted = new Set(selectedFits.map(norm));
+      result = result.filter((p) => !!p.fit && wanted.has(norm(p.fit)));
     }
 
-    // Colors match
+    // Colors match: each card represents one colour, so match the card's own colour.
+    // Cards without a specific colour (single/default variant) fall back to the product's colours.
     if (selectedColors.length > 0) {
-      result = result.filter((p) => p.colors && p.colors.some((c) => selectedColors.includes(c)));
+      const wanted = new Set(selectedColors.map(norm));
+      result = result.filter((p) =>
+        p.currentColor
+          ? wanted.has(norm(p.currentColor))
+          : (p.colors || []).some((c) => wanted.has(norm(c)))
+      );
     }
 
     // Tags match
     if (selectedTags.length > 0) {
-      result = result.filter((p) => p.tag && selectedTags.includes(p.tag));
+      const wanted = new Set(selectedTags.map(norm));
+      result = result.filter((p) => !!p.tag && wanted.has(norm(p.tag)));
     }
 
     // In Stock Only
@@ -574,7 +612,12 @@ export function useProductFilters() {
 
     // On Sale / Offers Only
     if (onSaleOnly) {
-      result = result.filter((p) => p.offerSavings || (p.originalPrice && p.originalPrice > p.price) || (p.tag as string) === 'SALE' || p.tag === 'ON OFFER');
+      result = result.filter((p) => getProductDiscountPct(p) > 0 || !!p.offerSavings || (p.tag as string) === 'SALE' || p.tag === 'ON OFFER');
+    }
+
+    // Minimum discount percentage
+    if (minDiscount > 0) {
+      result = result.filter((p) => getProductDiscountPct(p) >= minDiscount);
     }
 
     // Sorting
@@ -645,6 +688,8 @@ export function useProductFilters() {
     brand,
     minPrice,
     maxPrice,
+    hasMaxPrice,
+    minDiscount,
     selectedSizes,
     selectedFits,
     selectedColors,
@@ -663,9 +708,10 @@ export function useProductFilters() {
     if (category) count++;
     if (subCategory) count++;
     if (brand) count++;
-    if (minPrice > 0 || maxPrice < 10000) count++;
+    if (minPrice > 0 || hasMaxPrice) count++;
     if (inStockOnly) count++;
     if (onSaleOnly) count++;
+    if (minDiscount > 0) count++;
     count += selectedSizes.length;
     count += selectedFits.length;
     count += selectedColors.length;
@@ -675,8 +721,10 @@ export function useProductFilters() {
     searchQuery,
     category,
     subCategory,
+    brand,
     minPrice,
-    maxPrice,
+    hasMaxPrice,
+    minDiscount,
     inStockOnly,
     onSaleOnly,
     selectedSizes,
@@ -698,6 +746,7 @@ export function useProductFilters() {
     selectedTags,
     inStockOnly,
     onSaleOnly,
+    minDiscount,
     sortBy,
     allProducts,
     filteredProducts,
@@ -722,6 +771,7 @@ export function useProductFilters() {
     toggleTag,
     toggleInStock,
     toggleOnSale,
+    setMinDiscount,
     setSortBy,
     clearAllFilters,
   };

@@ -348,7 +348,7 @@ export function Footer() {
                 e.preventDefault();
                 const form = e.currentTarget;
                 const input = form.elements.namedItem('trackingCode') as HTMLInputElement;
-                const val = input?.value?.trim();
+                const val = (input?.value || '').trim().replace(/^#+/, '').replace(/\s+/g, '');
                 const targetUrl = val ? `/track-order?q=${encodeURIComponent(val)}` : '/track-order';
                 if (!isAuthenticated) {
                   window.location.href = `/login?callbackUrl=${encodeURIComponent(targetUrl)}`;

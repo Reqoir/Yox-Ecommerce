@@ -505,13 +505,17 @@ export default function HelpCentrePage() {
             {/* Order Action Sub-banner (Matches screenshot) */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between py-3 border-b border-dashed border-gray-300 gap-3 mb-6">
               <span className="text-xs sm:text-sm text-gray-600">
-                You can track your orders in &apos;My Orders.&apos;
+                Track any order with its Order ID or AWB code, or view all of them in{' '}
+                <Link href="/profile/orders" className="underline hover:text-black">
+                  My Orders
+                </Link>
+                .
               </span>
               <Link
-                href="/profile/orders"
+                href="/track-order"
                 className="inline-flex items-center justify-center px-4 py-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 border border-blue-600 uppercase tracking-wider rounded-none transition-colors self-start sm:self-auto"
               >
-                TRACK ORDERS
+                TRACK YOUR ORDER
               </Link>
             </div>
 

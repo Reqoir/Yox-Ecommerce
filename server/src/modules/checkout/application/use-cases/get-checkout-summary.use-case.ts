@@ -13,6 +13,10 @@ import { IProductRepository } from '../../../products/domain/repositories/produc
 import { CheckoutSummaryResponseDTO } from '../dtos/checkout.dto';
 import { CartItemResponseDTO } from '../../../cart/application/dtos/cart.dto';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
+import {
+  loadActiveOffersSafe,
+  resolveAutomaticOfferDiscount,
+} from '../../../orders/application/services/checkout-pricing.service';
 
 export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSummaryResponseDTO> {
   constructor(
@@ -29,6 +33,8 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
     }
 
     const enrichedItems: CartItemResponseDTO[] = [];
+    const activeOffers = this.variantRepo && this.productRepo ? await loadActiveOffersSafe() : [];
+    let automaticDiscount = 0;
     for (const item of cart.items) {
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
         throw new Error('Cart item quantity must be a positive integer');
@@ -67,6 +73,12 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
                 if (!image && product.thumbnail) {
                   image = product.thumbnail;
                 }
+                const auto = resolveAutomaticOfferDiscount(
+                  authoritativePrice,
+                  { productId: variant.productId, categoryId: product.categoryId, brandId: product.brandId },
+                  activeOffers
+                );
+                automaticDiscount += auto.unitDiscount * item.quantity;
               }
             }
           }
@@ -95,7 +107,9 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
     const subtotal = Number(
       enrichedItems.reduce((sum, i) => sum + i.subtotal, 0).toFixed(2)
     );
-    const discountAmount = Math.min(subtotal, Math.max(0, cart.discountAmount || 0));
+    const discountAmount = Number(
+      Math.min(subtotal, Math.max(0, cart.discountAmount || 0) + automaticDiscount).toFixed(2)
+    );
 
     // Dynamic store configuration (100% Free Shipping nationwide on all orders)
     let isTaxInclusive = true;

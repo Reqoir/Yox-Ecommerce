@@ -16,7 +16,15 @@ export const useAuthModalStore = create<AuthModalState>((set) => ({
   mode: 'login',
   redirectUrl: null,
   openModal: (mode = 'login', redirectUrl: string | null = null) =>
-    set({ isOpen: true, mode, redirectUrl }),
+    set({ isOpen: true, mode, redirectUrl: sanitizeRedirectPath(redirectUrl) }),
   closeModal: () => set({ isOpen: false, redirectUrl: null }),
   setMode: (mode) => set({ mode }),
 }));
+
+/** Only allow same-site relative paths ("/track-order?q=1"), never "//evil.com" or "https://…". */
+export function sanitizeRedirectPath(url?: string | null): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) return null;
+  return trimmed;
+}

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, Lock, CreditCard, Banknote, ArrowRight, AlertCircle } from 'lucide-react';
 import { useCartStore } from '@/store/useCartStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -9,6 +10,7 @@ import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { DEFAULT_STORE_CONFIG } from '@/api/admin/settings';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ordersApi } from '@/lib/api/orders';
+import { cartApi } from '@/lib/api/cart';
 import { paymentsApi } from '@/lib/api/payments';
 import { loadRazorpayScript } from '@/lib/razorpay';
 import { PaymentProcessingOverlay } from '@/components/features/checkout/payment-processing-overlay';
@@ -19,7 +21,7 @@ export function CheckoutSummaryPanel() {
   const searchParams = useSearchParams();
   const isFromCart = searchParams?.get('fromCart') === '1' || searchParams?.get('cart') === '1';
 
-  const { getSubtotal, getSavingsTotal, getItemCount, clearCart } = useCartStore();
+  const { items: cartItems, getSubtotal, getSavingsTotal, getItemCount, clearCart } = useCartStore();
   const { config } = useStoreSettingsStore();
   const {
     addresses,
@@ -54,8 +56,63 @@ export function CheckoutSummaryPanel() {
     ? directBuyItem.quantity
     : getItemCount();
 
-  const shippingFee = 0;
-  const grandTotal = subtotal;
+  // Make sure the server cart (which orders are priced from) matches the bag once per visit
+  const [cartSyncDone, setCartSyncDone] = useState(false);
+  const cartSynced = isDirectCheckout || cartSyncDone;
+  useEffect(() => {
+    if (isDirectCheckout) return;
+    let cancelled = false;
+    useCartStore
+      .getState()
+      .syncWithServer()
+      .finally(() => {
+        if (!cancelled) setCartSyncDone(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDirectCheckout]);
+
+  const quoteKey = useMemo(
+    () =>
+      isDirectCheckout && directBuyItem
+        ? ['direct', directBuyItem.variantId || directBuyItem.id, directBuyItem.quantity]
+        : ['cart', ...cartItems.map((i) => `${i.variantId || i.id}:${i.quantity}`)],
+    [isDirectCheckout, directBuyItem, cartItems]
+  );
+
+  // Authoritative server quote: exactly what COD / Razorpay will charge
+  const {
+    data: quote,
+    isFetching: isQuoteLoading,
+    error: quoteError,
+  } = useQuery({
+    queryKey: ['checkout-quote', ...quoteKey],
+    queryFn: () =>
+      cartApi.getCheckoutQuote(
+        isDirectCheckout && directBuyItem
+          ? { variantId: directBuyItem.variantId || directBuyItem.id, quantity: directBuyItem.quantity }
+          : null
+      ),
+    enabled: cartSynced && Boolean(user) && itemCount > 0,
+    retry: false,
+    staleTime: 15 * 1000,
+  });
+
+  const quoteErrorMessage = quoteError
+    ? (quoteError as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+      'Unable to verify current prices. Please refresh.'
+    : null;
+
+  // Prefer server figures; fall back to the bag's own figures while loading
+  const mrpTotal = quote ? quote.subtotal : subtotal + savings;
+  const discountTotal = quote ? quote.discount : savings;
+  const taxAmount = quote ? quote.tax : 0;
+  const shippingFee = quote ? quote.shippingCharge : 0;
+  const grandTotal = quote ? quote.totalAmount : subtotal;
+  const displayItemCount = quote ? quote.totalItems : itemCount;
+  const formatRs = (n: number) =>
+    n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
 
@@ -339,14 +396,21 @@ export function CheckoutSummaryPanel() {
       {/* Pricing Breakdown */}
       <div className="space-y-3 text-xs mb-6">
         <div className="flex justify-between text-gray-600">
-          <span>Subtotal ({itemCount} items)</span>
-          <span className="font-bold text-gray-900">₹{subtotal}</span>
+          <span>Total MRP ({displayItemCount} {displayItemCount === 1 ? 'item' : 'items'})</span>
+          <span className="font-bold text-gray-900">₹{formatRs(mrpTotal)}</span>
         </div>
 
-        {savings > 0 && (
+        {discountTotal > 0 && (
           <div className="flex justify-between text-emerald-600 font-medium">
-            <span>Bag Savings</span>
-            <span className="font-bold">-₹{savings}</span>
+            <span>Discount</span>
+            <span className="font-bold">-₹{formatRs(discountTotal)}</span>
+          </div>
+        )}
+
+        {taxAmount > 0 && (
+          <div className="flex justify-between text-gray-600">
+            <span>Tax</span>
+            <span className="font-bold text-gray-900">₹{formatRs(taxAmount)}</span>
           </div>
         )}
 
@@ -362,11 +426,20 @@ export function CheckoutSummaryPanel() {
         <div className="pt-3 border-t border-gray-200 flex justify-between items-baseline">
           <span className="text-sm font-bold text-gray-900">Total Payable</span>
           <div className="text-right">
-            <span className="text-xl font-bold text-gray-900">₹{grandTotal}</span>
-            <p className="text-[10px] text-gray-400">Inclusive of all taxes</p>
+            <span className="text-xl font-bold text-gray-900">₹{formatRs(grandTotal)}</span>
+            <p className="text-[10px] text-gray-400">
+              {isQuoteLoading ? 'Verifying latest prices…' : taxAmount > 0 ? 'Tax included above' : 'Inclusive of all taxes'}
+            </p>
           </div>
         </div>
       </div>
+
+      {quoteErrorMessage && !isQuoteLoading && (
+        <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded text-xs text-red-700 flex items-start gap-2">
+          <AlertCircle size={15} className="text-red-600 mt-0.5 shrink-0" />
+          <span>{quoteErrorMessage}</span>
+        </div>
+      )}
 
       {/* Maintenance Notice */}
       {isMaintenance && (
@@ -379,7 +452,7 @@ export function CheckoutSummaryPanel() {
       {/* Dynamic CTA Button */}
       <button
         onClick={handlePlaceOrder}
-        disabled={isProcessing || !selectedAddress || itemCount === 0 || isMaintenance}
+        disabled={isProcessing || !selectedAddress || itemCount === 0 || isMaintenance || !cartSynced || isQuoteLoading}
         className="w-full flex items-center justify-center gap-2 bg-[#1A2E4C] hover:bg-[#132238] text-white text-xs font-bold tracking-wider py-4 rounded transition-colors shadow-sm mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isMaintenance ? (
@@ -389,7 +462,7 @@ export function CheckoutSummaryPanel() {
         ) : paymentMethod === 'RAZORPAY' ? (
           <>
             <CreditCard size={16} />
-            <span>PAY ₹{grandTotal} WITH RAZORPAY</span>
+            <span>PAY ₹{formatRs(grandTotal)} WITH RAZORPAY</span>
           </>
         ) : (
           <>

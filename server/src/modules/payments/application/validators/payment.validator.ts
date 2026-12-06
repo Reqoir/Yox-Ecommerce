@@ -27,10 +27,16 @@ export const failPaymentOrderSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
-export const processRefundSchema = z.object({
-  orderId: z.string().trim().min(1, 'orderId is required'),
-  returnId: z.string().trim().nullable().optional(),
-  amount: z.number().positive('Refund amount must be positive').optional(),
-  reason: z.string().trim().max(500).optional(),
-});
+export const processRefundSchema = z
+  .object({
+    orderId: z.string().trim().min(1).optional(),
+    returnId: z.string().trim().nullable().optional(),
+    amount: z.number().positive('Refund amount must be positive').optional(),
+    reason: z.string().trim().max(500).optional(),
+    transactionReference: z.string().trim().max(100).optional(),
+  })
+  .refine((v) => Boolean(v.orderId) || Boolean(v.returnId), {
+    message: 'orderId or returnId is required',
+    path: ['orderId'],
+  });
 

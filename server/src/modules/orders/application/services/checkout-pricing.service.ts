@@ -60,6 +60,74 @@ const DEFAULT_STORE_CONFIG: StoreCheckoutConfig = {
   taxRatePercent: 18,
 };
 
+/**
+ * Mirrors the storefront offer engine (client `calculateBestOffer` and
+ * `GetBestOfferForProductUseCase`): picks the single best currently-valid offer
+ * scoped to the product / category / brand (or storewide) and returns the
+ * per-unit discount, so the amount charged equals the price the customer saw.
+ */
+export function resolveAutomaticOfferDiscount(
+  basePrice: number,
+  product: { productId: string; categoryId?: string | null; brandId?: string | null },
+  offers: Offer[],
+  now: Date = new Date()
+): { unitDiscount: number; offer: Offer | null } {
+  if (!Number.isFinite(basePrice) || basePrice <= 0 || offers.length === 0) {
+    return { unitDiscount: 0, offer: null };
+  }
+
+  let bestSavings = 0;
+  let bestOffer: Offer | null = null;
+
+  for (const offer of offers) {
+    if (!offer.isCurrentlyValid(now)) continue;
+    const isStorewide =
+      offer.applicableProductIds.length === 0 &&
+      offer.applicableCategoryIds.length === 0 &&
+      offer.applicableBrandIds.length === 0;
+    const matches =
+      isStorewide ||
+      offer.applicableProductIds.includes(product.productId) ||
+      (!!product.categoryId && offer.applicableCategoryIds.includes(product.categoryId)) ||
+      (!!product.brandId && offer.applicableBrandIds.includes(product.brandId));
+    if (!matches) continue;
+
+    let savings =
+      offer.discountType === 'PERCENTAGE'
+        ? (basePrice * Math.max(0, Math.min(100, offer.discountValue))) / 100
+        : Math.max(0, offer.discountValue);
+    if (offer.discountType === 'PERCENTAGE' && offer.maxDiscountAmount && savings > offer.maxDiscountAmount) {
+      savings = offer.maxDiscountAmount;
+    }
+    savings = Math.min(savings, basePrice);
+
+    if (savings > bestSavings) {
+      bestSavings = savings;
+      bestOffer = offer;
+    }
+  }
+
+  if (!bestOffer || bestSavings <= 0) return { unitDiscount: 0, offer: null };
+
+  // Storefront rounds the displayed offer price to whole rupees.
+  const discountedUnit = Math.max(0, Math.round(basePrice - bestSavings));
+  return { unitDiscount: Number((basePrice - discountedUnit).toFixed(2)), offer: bestOffer };
+}
+
+/**
+ * Loads currently active offers for automatic storefront pricing.
+ * Returns [] when the database is not connected or the lookup fails.
+ */
+export async function loadActiveOffersSafe(offerRepo?: IOfferRepository): Promise<Offer[]> {
+  try {
+    const repo = offerRepo ?? (mongoose.connection.readyState === 1 ? new OfferRepository() : undefined);
+    if (!repo || typeof repo.findActive !== 'function') return [];
+    return (await repo.findActive(new Date())) || [];
+  } catch {
+    return [];
+  }
+}
+
 export interface CheckoutPricingDependencies {
   variantRepo?: IProductVariantRepository;
   productRepo?: IProductRepository;
@@ -70,17 +138,46 @@ export interface CheckoutPricingDependencies {
 
 export class CheckoutPricingService {
   private readonly variantRepo: IProductVariantRepository;
-  private readonly productRepo?: IProductRepository;
-  private readonly offerRepo?: IOfferRepository;
+  private readonly injectedProductRepo?: IProductRepository;
+  private readonly injectedOfferRepo?: IOfferRepository;
+  private lazyProductRepo?: IProductRepository;
+  private lazyOfferRepo?: IOfferRepository;
   private readonly customGetStoreConfig?: () => Promise<Partial<StoreCheckoutConfig>>;
   private readonly customCountUserCouponUsage?: (userId: string, couponId: string) => Promise<number>;
 
   constructor(deps: CheckoutPricingDependencies = {}) {
     this.variantRepo = deps.variantRepo ?? new ProductVariantRepository();
-    this.productRepo = deps.productRepo ?? (mongoose.connection.readyState === 1 ? new ProductRepository() : undefined);
-    this.offerRepo = deps.offerRepo ?? (mongoose.connection.readyState === 1 ? new OfferRepository() : undefined);
+    this.injectedProductRepo = deps.productRepo;
+    this.injectedOfferRepo = deps.offerRepo;
     this.customGetStoreConfig = deps.getStoreConfig;
     this.customCountUserCouponUsage = deps.countUserCouponUsage;
+  }
+
+  /**
+   * Repositories are resolved lazily: services are constructed at module load,
+   * usually before MongoDB has connected, so an eager readyState check would
+   * permanently disable product checks, coupons and automatic offers.
+   */
+  private get productRepo(): IProductRepository | undefined {
+    if (this.injectedProductRepo) return this.injectedProductRepo;
+    if (!this.lazyProductRepo && mongoose.connection.readyState === 1) {
+      this.lazyProductRepo = new ProductRepository();
+    }
+    return this.lazyProductRepo;
+  }
+
+  private get offerRepo(): IOfferRepository | undefined {
+    if (this.injectedOfferRepo) return this.injectedOfferRepo;
+    if (!this.lazyOfferRepo && mongoose.connection.readyState === 1) {
+      this.lazyOfferRepo = new OfferRepository();
+    }
+    return this.lazyOfferRepo;
+  }
+
+  private async loadAutomaticOffers(): Promise<Offer[]> {
+    const repo = this.offerRepo;
+    if (!repo) return [];
+    return loadActiveOffersSafe(repo);
   }
 
   public async loadStoreConfig(): Promise<StoreCheckoutConfig> {
@@ -128,9 +225,11 @@ export class CheckoutPricingService {
       productId: string;
       categoryId?: string | null;
       brandId?: string | null;
+      autoOfferId?: string | null;
     }
 
     const resolvedLines: ResolvedLine[] = [];
+    const automaticOffers = await this.loadAutomaticOffers();
 
     for (const rawItem of input.items) {
       if (!rawItem.variantId || typeof rawItem.variantId !== 'string') {
@@ -189,10 +288,19 @@ export class CheckoutPricingService {
       const lineSubtotal = Number((unitPrice * qty).toFixed(2));
       const displayName = variant.color ? `${variant.title || productName} - ${variant.color}` : productName;
 
+      // Automatic storefront offer (the price shown on product, cart and checkout pages)
+      const auto = resolveAutomaticOfferDiscount(
+        unitPrice,
+        { productId: variant.productId, categoryId, brandId },
+        automaticOffers
+      );
+      const autoLineDiscount = Number(Math.min(lineSubtotal, auto.unitDiscount * qty).toFixed(2));
+
       resolvedLines.push({
         productId: variant.productId,
         categoryId,
         brandId,
+        autoOfferId: auto.offer?.id ?? null,
         snapshot: {
           productId: variant.productId,
           variantId: variant.id,
@@ -202,7 +310,7 @@ export class CheckoutPricingService {
           color: variant.color,
           quantity: qty,
           unitPrice,
-          discount: 0,
+          discount: autoLineDiscount,
           subtotal: lineSubtotal,
           weight: variant.weight ?? null,
           imageUrl: (variant as any).images?.[0] || rawItem.image || rawItem.imageUrl || fallbackImage || null,
@@ -214,7 +322,13 @@ export class CheckoutPricingService {
       resolvedLines.reduce((sum, line) => sum + line.snapshot.subtotal, 0).toFixed(2)
     );
 
-    let discount = 0;
+    const automaticDiscount = Number(
+      resolvedLines.reduce((sum, line) => sum + line.snapshot.discount, 0).toFixed(2)
+    );
+    const netOf = (line: ResolvedLine) =>
+      Number(Math.max(0, line.snapshot.subtotal - line.snapshot.discount).toFixed(2));
+
+    let couponDiscount = 0;
     let validatedCouponId: string | null = null;
 
     if (input.couponId && typeof input.couponId === 'string' && input.couponId.trim().length > 0) {
@@ -241,7 +355,7 @@ export class CheckoutPricingService {
         offer.applicableCategoryIds.length > 0 ||
         offer.applicableBrandIds.length > 0;
 
-      const eligibleLines = hasScope
+      const scopedLines = hasScope
         ? resolvedLines.filter(
             (l) =>
               offer.applicableProductIds.includes(l.productId) ||
@@ -249,9 +363,12 @@ export class CheckoutPricingService {
               (l.brandId ? offer.applicableBrandIds.includes(l.brandId) : false)
           )
         : resolvedLines;
+      // Never stack the same offer twice on a line it already discounts automatically
+      const eligibleLines = scopedLines.filter((l) => !offer.id || l.autoOfferId !== offer.id);
 
+      // Coupons apply to the amount still payable after automatic offers
       const eligibleSubtotal = Number(
-        eligibleLines.reduce((sum, line) => sum + line.snapshot.subtotal, 0).toFixed(2)
+        eligibleLines.reduce((sum, line) => sum + netOf(line), 0).toFixed(2)
       );
 
       if (eligibleSubtotal <= 0) {
@@ -275,23 +392,24 @@ export class CheckoutPricingService {
         rawDiscount = Math.min(rawDiscount, offer.maxDiscountAmount);
       }
 
-      discount = Number(Math.max(0, Math.min(eligibleSubtotal, rawDiscount)).toFixed(2));
+      couponDiscount = Number(Math.max(0, Math.min(eligibleSubtotal, rawDiscount)).toFixed(2));
       validatedCouponId = offer.id || couponKey;
 
-      // Proportionally allocate discount across eligible items
-      if (discount > 0 && eligibleLines.length > 0) {
+      // Proportionally allocate the coupon on top of any automatic line discount
+      if (couponDiscount > 0 && eligibleLines.length > 0) {
         let allocated = 0;
         eligibleLines.forEach((line, index) => {
-          if (index === eligibleLines.length - 1) {
-            line.snapshot.discount = Number(Math.max(0, discount - allocated).toFixed(2));
-          } else {
-            const share = Number(((line.snapshot.subtotal / eligibleSubtotal) * discount).toFixed(2));
-            line.snapshot.discount = share;
-            allocated = Number((allocated + share).toFixed(2));
-          }
+          const share =
+            index === eligibleLines.length - 1
+              ? Number(Math.max(0, couponDiscount - allocated).toFixed(2))
+              : Number(((netOf(line) / eligibleSubtotal) * couponDiscount).toFixed(2));
+          allocated = Number((allocated + share).toFixed(2));
+          line.snapshot.discount = Number(Math.min(line.snapshot.subtotal, line.snapshot.discount + share).toFixed(2));
         });
       }
     }
+
+    const discount = Number(Math.min(subtotal, automaticDiscount + couponDiscount).toFixed(2));
 
     const shippingCharge = 0;
     const taxableAmount = Math.max(0, subtotal - discount);

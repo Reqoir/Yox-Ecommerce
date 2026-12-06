@@ -48,7 +48,7 @@ export const shipmentsApi = {
   },
 
   trackShipment: async (trackingNumber: string): Promise<BackendShipment> => {
-    const response = await apiClient.get<{ data: BackendShipment }>(`/shipments/track/${trackingNumber}`);
+    const response = await apiClient.get<{ data: BackendShipment }>(`/shipments/track/${encodeURIComponent(trackingNumber)}`);
     return response.data?.data;
   },
 
