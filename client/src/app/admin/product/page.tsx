@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Plus,
   MoreHorizontal,
@@ -124,6 +125,7 @@ const generateSlug = (text: string) => {
 };
 
 export default function AdminProductPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const { products, isLoading, createProduct, updateProduct, deleteProduct, isCreating, isUpdating } = useProducts();
   const { brands } = useBrands();
   const { categories } = useCategories();
@@ -176,6 +178,9 @@ export default function AdminProductPage() {
     tag: '',
     shortDescription: '',
     description: '',
+    sizeAndFit: '',
+    materialAndCare: '',
+    specifications: [] as { label: string; value: string }[],
     thumbnail: '',
     isFeatured: false,
     isActive: true,
@@ -375,6 +380,12 @@ export default function AdminProductPage() {
         tag: fullProduct.tag || '',
         shortDescription: fullProduct.shortDescription || '',
         description: fullProduct.description || '',
+        sizeAndFit: fullProduct.sizeAndFit || '',
+        materialAndCare: fullProduct.materialAndCare || '',
+        specifications: (fullProduct.specifications || []).map((row) => ({
+          label: row.label || '',
+          value: row.value || '',
+        })),
         thumbnail: fullProduct.thumbnail || '',
         isFeatured: fullProduct.isFeatured,
         isActive: fullProduct.isActive,
@@ -585,6 +596,11 @@ export default function AdminProductPage() {
       thumbnail: formData.thumbnail?.trim() || null,
       shortDescription: formData.shortDescription?.trim() || null,
       description: formData.description?.trim() || null,
+      sizeAndFit: formData.sizeAndFit?.trim() || null,
+      materialAndCare: formData.materialAndCare?.trim() || null,
+      specifications: formData.specifications
+        .map((row) => ({ label: row.label.trim(), value: row.value.trim() }))
+        .filter((row) => row.label && row.value),
       seoTitle: formData.seoTitle?.trim() || null,
       seoDescription: formData.seoDescription?.trim() || null,
       isFeatured: formData.isFeatured,
@@ -837,6 +853,7 @@ export default function AdminProductPage() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -992,9 +1009,15 @@ export default function AdminProductPage() {
                           className="text-destructive focus:text-destructive"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (window.confirm('Are you sure you want to delete this product?')) {
-                              deleteProduct(product.id);
-                            }
+                            void (async () => {
+                              const confirmed = await askConfirm({
+                                title: 'Delete this product?',
+                                description: 'This removes the product from the store.',
+                                confirmLabel: 'Delete product',
+                                destructive: true,
+                              });
+                              if (confirmed) deleteProduct(product.id);
+                            })();
                           }}
                         >
                           <Trash className="mr-2 h-4 w-4" />
@@ -1078,6 +1101,38 @@ export default function AdminProductPage() {
                     <h3 className="font-semibold text-sm mb-2">Description</h3>
                     <div className="text-xs bg-muted/20 p-4 rounded-lg border whitespace-pre-wrap leading-relaxed text-muted-foreground">
                       {viewProduct.description}
+                    </div>
+                  </div>
+                )}
+
+                {viewProduct.sizeAndFit && (
+                  <div>
+                    <h3 className="font-semibold text-sm mb-2">Size & Fit</h3>
+                    <div className="text-xs bg-muted/20 p-4 rounded-lg border whitespace-pre-wrap leading-relaxed text-muted-foreground">
+                      {viewProduct.sizeAndFit}
+                    </div>
+                  </div>
+                )}
+
+                {viewProduct.materialAndCare && (
+                  <div>
+                    <h3 className="font-semibold text-sm mb-2">Material & Care</h3>
+                    <div className="text-xs bg-muted/20 p-4 rounded-lg border whitespace-pre-wrap leading-relaxed text-muted-foreground">
+                      {viewProduct.materialAndCare}
+                    </div>
+                  </div>
+                )}
+
+                {viewProduct.specifications && viewProduct.specifications.length > 0 && (
+                  <div>
+                    <h3 className="font-semibold text-sm mb-2">Specifications</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {viewProduct.specifications.map((row, index) => (
+                        <div key={`${row.label}-${index}`} className="text-xs bg-muted/20 p-3 rounded-lg border">
+                          <p className="text-muted-foreground">{row.label}</p>
+                          <p className="font-semibold mt-0.5">{row.value}</p>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1492,9 +1547,94 @@ export default function AdminProductPage() {
                       id="description"
                       value={formData.description}
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      placeholder="Detailed product information, material, wash care, size chart details..."
+                      placeholder="The opening paragraph under Product Details..."
                       rows={4}
                     />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="sizeAndFit">Size & Fit <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
+                    <Textarea
+                      id="sizeAndFit"
+                      value={formData.sizeAndFit}
+                      onChange={(e) => setFormData({ ...formData, sizeAndFit: e.target.value })}
+                      placeholder="The model (height 6') is wearing size M"
+                      rows={2}
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="materialAndCare">Material & Care <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
+                    <Textarea
+                      id="materialAndCare"
+                      value={formData.materialAndCare}
+                      onChange={(e) => setFormData({ ...formData, materialAndCare: e.target.value })}
+                      placeholder="100% Cotton. Machine wash cold."
+                      rows={2}
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <Label>Specifications</Label>
+                        <p className="text-xs text-muted-foreground">Shown in two columns. Fit is added from Apparel Fit Type when this list has no Fit row.</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setFormData({
+                          ...formData,
+                          specifications: [...formData.specifications, { label: '', value: '' }],
+                        })}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add row
+                      </Button>
+                    </div>
+                    {formData.specifications.length > 0 && (
+                      <div className="space-y-2">
+                        {formData.specifications.map((row, index) => (
+                          <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                            <Input
+                              value={row.label}
+                              placeholder="Label, e.g. Fabrics"
+                              onChange={(e) => {
+                                const specifications = formData.specifications.map((item, itemIndex) =>
+                                  itemIndex === index ? { ...item, label: e.target.value } : item
+                                );
+                                setFormData({ ...formData, specifications });
+                              }}
+                            />
+                            <Input
+                              value={row.value}
+                              placeholder="Value, e.g. Cotton"
+                              onChange={(e) => {
+                                const specifications = formData.specifications.map((item, itemIndex) =>
+                                  itemIndex === index ? { ...item, value: e.target.value } : item
+                                );
+                                setFormData({ ...formData, specifications });
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Remove specification"
+                              onClick={() => {
+                                setFormData({
+                                  ...formData,
+                                  specifications: formData.specifications.filter((_, itemIndex) => itemIndex !== index),
+                                });
+                              }}
+                            >
+                              <Trash className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </TabsContent>
 

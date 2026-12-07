@@ -1,5 +1,10 @@
 import apiClient from '@/lib/axios';
 
+export interface AnnouncementItem {
+  text: string;
+  link: string;
+}
+
 export interface StoreConfig {
   // General Store Info & Branding
   storeName: string;
@@ -34,6 +39,7 @@ export interface StoreConfig {
   announcementText: string;
   announcementLink: string;
   announcementBgColor: string;
+  announcements: AnnouncementItem[];
 
   // Maintenance Mode
   maintenanceMode: boolean;
@@ -69,10 +75,37 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   announcementText: "Diwali Season Exclusive: Get Extra 15% Off!",
   announcementLink: "/offers/6a9fcd306630fa77698e06df",
   announcementBgColor: "#000000",
+  announcements: [],
 
   maintenanceMode: false,
   maintenanceNotice: "Store maintenance in progress. We will be back online shortly."
 };
+
+export function announcementItems(config: Pick<StoreConfig, 'announcements' | 'announcementText' | 'announcementLink'>): AnnouncementItem[] {
+  const listed = (config.announcements || [])
+    .map((item) => ({
+      text: (item?.text || '').trim(),
+      link: (item?.link || '').trim(),
+    }))
+    .filter((item) => item.text);
+  if (listed.length) return listed.slice(0, 8);
+  const text = (config.announcementText || '').trim();
+  if (!text) return [];
+  return [{ text, link: (config.announcementLink || '').trim() }];
+}
+
+export function withAnnouncements(config: StoreConfig, items: AnnouncementItem[]): StoreConfig {
+  const announcements = items
+    .map((item) => ({ text: item.text.trim(), link: (item.link || '').trim() }))
+    .filter((item) => item.text)
+    .slice(0, 8);
+  return {
+    ...config,
+    announcements,
+    announcementText: announcements[0]?.text || '',
+    announcementLink: announcements[0]?.link || '',
+  };
+}
 
 export const settingsApi = {
   getSetting: async <T>(key: string): Promise<T | null> => {

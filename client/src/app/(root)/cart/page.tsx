@@ -9,6 +9,13 @@ import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { CartItemsList } from '@/components/features/cart/cart-items-list';
 import { CartSummary } from '@/components/features/cart/cart-summary';
 import { EmptyCart } from '@/components/features/cart/empty-cart';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Trash2, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -20,6 +27,7 @@ export default function CartPage() {
   const { config } = useStoreSettingsStore();
 
   const [mounted, setMounted] = useState(false);
+  const [isClearOpen, setIsClearOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -30,6 +38,12 @@ export default function CartPage() {
   const shippingFee = 0;
   const grandTotal = subtotal;
   const itemCount = getItemCount();
+
+  const handleClearBasket = () => {
+    clearCart();
+    setIsClearOpen(false);
+    toast.success('Shopping basket cleared');
+  };
 
   const handleProceedToCheckout = () => {
     if (isMaintenance) {
@@ -127,12 +141,8 @@ export default function CartPage() {
           </div>
 
           <button
-            onClick={() => {
-              if (window.confirm('Are you sure you want to clear your shopping basket?')) {
-                clearCart();
-                toast.success('Shopping basket cleared');
-              }
-            }}
+            type="button"
+            onClick={() => setIsClearOpen(true)}
             className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-red-600 transition-colors py-1 px-2 rounded-sm cursor-pointer"
           >
             <Trash2 size={13} />
@@ -155,6 +165,35 @@ export default function CartPage() {
           
         </div>
       </div>
+
+      <Dialog open={isClearOpen} onOpenChange={setIsClearOpen}>
+        <DialogContent className="rounded-none border border-gray-200 bg-white p-6 shadow-lg ring-0 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold tracking-tight text-gray-900">
+              Clear your basket?
+            </DialogTitle>
+            <DialogDescription className="text-[13px] sm:text-sm leading-relaxed text-gray-600">
+              This removes every item from your shopping basket.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsClearOpen(false)}
+              className="h-11 flex-1 cursor-pointer rounded-none border border-gray-300 text-xs font-bold uppercase tracking-wider text-gray-800 transition-colors hover:border-black"
+            >
+              Keep items
+            </button>
+            <button
+              type="button"
+              onClick={handleClearBasket}
+              className="h-11 flex-1 cursor-pointer rounded-none bg-black text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-gray-800"
+            >
+              Clear basket
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Mobile Sticky Bottom Checkout Bar (Above BottomNav) */}
       <div

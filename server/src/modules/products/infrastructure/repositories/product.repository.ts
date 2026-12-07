@@ -28,6 +28,16 @@ export class ProductRepository implements IProductRepository {
       brandId: data.brandId,
       shortDescription: data.shortDescription,
       description: data.description,
+      sizeAndFit: data.sizeAndFit,
+      materialAndCare: data.materialAndCare,
+      specifications: Array.isArray(data.specifications)
+        ? data.specifications
+            .map((row: { label?: string; value?: string }) => ({
+              label: (row?.label || '').trim(),
+              value: (row?.value || '').trim(),
+            }))
+            .filter((row: { label: string; value: string }) => row.label && row.value)
+        : [],
       thumbnail: data.thumbnail,
       fit: data.fit,
       tag: data.tag,

@@ -12,6 +12,9 @@ interface ProductSeed {
   brandSlug?: string;
   shortDescription: string;
   description: string;
+  sizeAndFit?: string;
+  materialAndCare?: string;
+  specifications?: { label: string; value: string }[];
   fit?: string;
   tag?: 'NEW' | 'BESTSELLER' | 'SALE' | 'POPULAR';
   isFeatured?: boolean;
@@ -1024,6 +1027,9 @@ async function seed() {
       brandId: brandId,
       shortDescription: p.shortDescription,
       description: p.description,
+      sizeAndFit: p.sizeAndFit || null,
+      materialAndCare: p.materialAndCare || null,
+      specifications: p.specifications || [],
       thumbnail: primaryImg,
       fit: p.fit || null,
       tag: p.tag || 'NEW',

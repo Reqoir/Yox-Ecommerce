@@ -3,6 +3,7 @@
  * Opens an isolated print window with tailored styles for "Save as PDF".
  */
 
+import { toast } from 'sonner';
 import { escapeHtml } from './html-escape';
 
 interface PDFExportOptions {
@@ -22,7 +23,7 @@ export function exportReportToPDF(options: PDFExportOptions) {
 
   const printWindow = window.open('', '_blank', 'width=900,height=700');
   if (!printWindow) {
-    alert('Please allow popups to export the PDF report.');
+    toast.error('Please allow popups to export the PDF report.');
     return;
   }
 

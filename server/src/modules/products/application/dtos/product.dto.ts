@@ -3,6 +3,11 @@
  * @layer Application › DTOs
  */
 
+export interface ProductSpecificationDTO {
+  label: string;
+  value: string;
+}
+
 export interface CreateProductRequestDTO {
   name: string;
   slug: string;
@@ -11,6 +16,9 @@ export interface CreateProductRequestDTO {
   brandId?: string | null;
   shortDescription?: string | null;
   description?: string | null;
+  sizeAndFit?: string | null;
+  materialAndCare?: string | null;
+  specifications?: ProductSpecificationDTO[];
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;
@@ -48,6 +56,9 @@ export interface ProductResponseDTO {
   brandId?: string | null;
   shortDescription?: string | null;
   description?: string | null;
+  sizeAndFit?: string | null;
+  materialAndCare?: string | null;
+  specifications?: ProductSpecificationDTO[];
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;

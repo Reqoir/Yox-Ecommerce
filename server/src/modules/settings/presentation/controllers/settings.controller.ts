@@ -65,6 +65,7 @@ export const DEFAULT_STORE_CONFIG = {
   announcementText: "⚡ Festive Season Exclusive: Get Extra 10% Off with Code YOX10 | 100% Free Shipping On All Orders Nationwide",
   announcementLink: "/shop",
   announcementBgColor: "bg-black",
+  announcements: [],
 
   // Maintenance Mode
   maintenanceMode: false,

@@ -30,10 +30,12 @@ import {
   DEFAULT_HERO_CONFIG,
 } from '@/api/admin/content';
 import { toast } from 'sonner';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 
 import { useCategories } from '@/hooks/admin/useCategories';
 
 export default function AdminContentPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const { categories } = useCategories();
   const [config, setConfig] = useState<HeroBannersConfig>(DEFAULT_HERO_CONFIG);
   const [selectedSlideId, setSelectedSlideId] = useState<string>('default-hero-1');
@@ -142,12 +144,17 @@ export default function AdminContentPage() {
     }
   };
 
-  const handleResetToDefault = () => {
-    if (confirm('Are you sure you want to reset banners to initial defaults?')) {
-      setConfig(DEFAULT_HERO_CONFIG);
-      setSelectedSlideId(DEFAULT_HERO_CONFIG.slides[0].id);
-      toast.info('Reset to default template');
-    }
+  const handleResetToDefault = async () => {
+    const confirmed = await askConfirm({
+      title: 'Reset banners?',
+      description: 'This replaces the current homepage banners with the initial defaults. Publish again to save them.',
+      confirmLabel: 'Reset banners',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setConfig(DEFAULT_HERO_CONFIG);
+    setSelectedSlideId(DEFAULT_HERO_CONFIG.slides[0].id);
+    toast.info('Reset to default template');
   };
 
   const handleSave = async () => {
@@ -231,6 +238,7 @@ export default function AdminContentPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-16">
+      {confirmDialog}
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5">
         <div>

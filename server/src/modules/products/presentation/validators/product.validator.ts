@@ -24,6 +24,11 @@ export const productVariantSchema = z.object({
   size: z.string().optional().nullable(),
 });
 
+const productSpecificationSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  value: z.string().trim().min(1).max(200),
+});
+
 export const createProductSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(255),
   slug: z.string().min(2, 'Slug must be at least 2 characters').max(255),
@@ -32,6 +37,9 @@ export const createProductSchema = z.object({
   brandId: z.string().optional().nullable(),
   shortDescription: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
+  sizeAndFit: z.string().max(1000).optional().nullable(),
+  materialAndCare: z.string().max(1000).optional().nullable(),
+  specifications: z.array(productSpecificationSchema).max(24).optional(),
   thumbnail: z.string().optional().nullable(),
   fit: z.string().optional().nullable(),
   tag: z.string().optional().nullable(),

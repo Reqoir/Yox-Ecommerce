@@ -16,6 +16,9 @@ export interface IProductDocument extends Document {
   brandId?: string | null;
   shortDescription?: string | null;
   description?: string | null;
+  sizeAndFit?: string | null;
+  materialAndCare?: string | null;
+  specifications?: { label: string; value: string }[];
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;
@@ -41,6 +44,20 @@ const productSchema = new Schema<IProductDocument>(
     brandId: { type: String, default: null },
     shortDescription: { type: String, default: null },
     description: { type: String, default: null },
+    sizeAndFit: { type: String, default: null },
+    materialAndCare: { type: String, default: null },
+    specifications: {
+      type: [
+        new Schema(
+          {
+            label: { type: String, required: true, trim: true },
+            value: { type: String, required: true, trim: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     thumbnail: { type: String, default: null },
     fit: { type: String, default: null },
     tag: { type: String, default: null },

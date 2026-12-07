@@ -4,11 +4,13 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, MapPin, CheckCircle2, Home, Building2, Check } from 'lucide-react';
 import { AddressForm } from '@/components/profile/AddressForm';
 import { toast } from 'sonner';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useAuthStore } from '@/store/useAuthStore';
 import { addressApi, Address, CreateAddressDto, UpdateAddressDto } from '@/api/addresses';
 import { getApiErrorMessage } from '@/lib/utils';
 
 export default function AddressesPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog('store');
   const { isAuthenticated } = useAuthStore();
   const [mounted, setMounted] = useState(false);
   const [addresses, setAddresses] = useState<Address[]>([]);
@@ -56,7 +58,15 @@ export default function AddressesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!id || !window.confirm('Are you sure you want to delete this saved address?')) return;
+    if (!id) return;
+    const confirmed = await askConfirm({
+      title: 'Delete this address?',
+      description: 'This removes the saved address from your account.',
+      confirmLabel: 'Delete address',
+      cancelLabel: 'Keep address',
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await addressApi.deleteAddress(id);
       setAddresses(addresses.filter(a => (a.id || a._id) !== id));
@@ -219,6 +229,7 @@ export default function AddressesPage() {
         </div>
       )}
 
+      {confirmDialog}
       <AddressForm
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
