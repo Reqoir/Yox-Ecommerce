@@ -129,26 +129,49 @@ export function Navbar() {
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmed = inputValue.trim();
+    if (!trimmed) {
+      if (pathname === '/shop' && searchQuery) {
+        setSearchQuery('');
+      }
+      setIsFocused(false);
+      return;
+    }
     setIsFocused(false);
     setIsMobileSearchOpen(false);
-    if (inputValue.trim()) {
-      setSearchQuery(inputValue);
-    } else {
-      setSearchQuery('');
+    setSearchQuery(trimmed);
+  };
+
+  const handleSelectSuggestion = (href: string | undefined, fallbackId?: string | number) => {
+    setIsFocused(false);
+    setIsMobileSearchOpen(false);
+    const target =
+      href && href.startsWith('/product/')
+        ? href
+        : fallbackId && String(fallbackId).trim()
+        ? `/product/${encodeURIComponent(String(fallbackId).trim())}`
+        : null;
+    if (target) {
+      router.push(target);
     }
   };
 
-  const handleSelectSuggestion = (productName: string) => {
-    setInputValue(productName);
-    setSearchQuery(productName);
+  const handleSelectPopularTerm = (term: string) => {
+    setInputValue(term);
+    setSearchQuery(term);
     setIsFocused(false);
     setIsMobileSearchOpen(false);
   };
 
-  const handleClearSearch = () => {
+  const handleClearSearch = (keepMobileOpen = false) => {
     setInputValue('');
-    setSearchQuery('');
     setIsFocused(false);
+    if (!keepMobileOpen) {
+      setIsMobileSearchOpen(false);
+    }
+    if (pathname === '/shop' && searchQuery) {
+      setSearchQuery('');
+    }
   };
 
   return (
@@ -299,8 +322,18 @@ export function Navbar() {
                 suppressHydrationWarning
                 type="text"
                 value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
+                onChange={(e) => {
+                  setInputValue(e.target.value);
+                  if (!isFocused) setIsFocused(true);
+                }}
                 onFocus={() => setIsFocused(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsFocused(false);
+                    e.currentTarget.blur();
+                  }
+                }}
                 placeholder={isFocused ? "" : `Search '${variableText}'`}
                 className="bg-transparent border-none outline-none w-full text-xs font-medium text-gray-800 placeholder-gray-500"
               />
@@ -308,7 +341,7 @@ export function Navbar() {
                 <button
                   suppressHydrationWarning
                   type="button"
-                  onClick={handleClearSearch}
+                  onClick={() => handleClearSearch(false)}
                   className="text-gray-400 hover:text-black p-1"
                 >
                   <X size={16} />
@@ -331,7 +364,8 @@ export function Navbar() {
                     {suggestions.map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => handleSelectSuggestion(item.name)}
+                        type="button"
+                        onClick={() => handleSelectSuggestion(item.href, item.id)}
                         className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50 text-left transition-colors"
                       >
                         <img
@@ -350,6 +384,7 @@ export function Navbar() {
                     ))}
 
                     <button
+                      type="button"
                       onClick={() => handleSearchSubmit()}
                       className="w-full px-4 py-2.5 bg-gray-50 border-t border-gray-100 text-xs font-bold text-black flex items-center justify-between hover:bg-gray-100 transition-colors"
                     >
@@ -539,11 +574,17 @@ export function Navbar() {
                 autoFocus
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsMobileSearchOpen(false);
+                  }
+                }}
                 placeholder="Search..."
                 className="bg-transparent border-none outline-none w-full text-base md:text-sm text-gray-900"
               />
               {inputValue && (
-                <button suppressHydrationWarning type="button" onClick={() => setInputValue('')} className="p-1 text-gray-400">
+                <button suppressHydrationWarning type="button" onClick={() => handleClearSearch(true)} className="p-1 text-gray-400">
                   <X size={18} />
                 </button>
               )}
@@ -564,7 +605,8 @@ export function Navbar() {
                 {suggestions.map((item) => (
                   <button
                     key={item.id}
-                    onClick={() => handleSelectSuggestion(item.name)}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(item.href, item.id)}
                     className="w-full py-2.5 flex items-center gap-3 border-b border-gray-50 text-left"
                   >
                     <img src={item.image} alt={item.name} className="w-10 h-12 object-cover rounded bg-gray-100" />
@@ -576,6 +618,14 @@ export function Navbar() {
                     </div>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => handleSearchSubmit()}
+                  className="w-full mt-2 px-3 py-2.5 bg-gray-50 border border-gray-200 text-xs font-bold text-black flex items-center justify-between hover:bg-gray-100 transition-colors"
+                >
+                  <span>View all results for &quot;{inputValue}&quot;</span>
+                  <ArrowRight size={14} />
+                </button>
               </div>
             ) : inputValue.trim() ? (
               <p className="text-xs text-gray-500 text-center pt-8">No products matching &quot;{inputValue}&quot;</p>
@@ -586,7 +636,8 @@ export function Navbar() {
                   {['Polo T-shirt', 'Oversized Tee', 'Cargo Pants', 'Linen Shirt'].map((term) => (
                     <button
                       key={term}
-                      onClick={() => handleSelectSuggestion(term)}
+                      type="button"
+                      onClick={() => handleSelectPopularTerm(term)}
                       className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-xs text-gray-800 rounded-full transition-colors"
                     >
                       {term}

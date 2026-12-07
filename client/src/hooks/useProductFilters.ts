@@ -353,9 +353,13 @@ export function useProductFilters() {
   // Setters
   const setSearchQuery = useCallback(
     (query: string) => {
-      updateQueryParams({ search: query.trim() ? query : null });
+      const trimmed = query.trim();
+      if (!trimmed && pathname !== '/shop') {
+        return;
+      }
+      updateQueryParams({ search: trimmed ? trimmed : null });
     },
-    [updateQueryParams]
+    [pathname, updateQueryParams]
   );
 
   const setCategory = useCallback(
