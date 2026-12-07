@@ -23,6 +23,7 @@ export interface BackendProduct {
   description?: string;
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
+  deliveryAndReturns?: string | null;
   specifications?: { label: string; value: string }[];
   thumbnail: string;
   tag?: string;

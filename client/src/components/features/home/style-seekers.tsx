@@ -10,8 +10,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 export function StyleSeekers() {
   const [categories, setCategories] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isHovered, setIsHovered] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const offsetRef = useRef(0);
+  const pausedRef = useRef(false);
 
   useEffect(() => {
     const fetchCategories = async () => {
@@ -42,22 +43,31 @@ export function StyleSeekers() {
   // Triple items list to provide infinite continuous scrolling in both directions
   const scrollItems = categories.length > 0 ? [...categories, ...categories, ...categories] : [];
 
-  // Continuous smooth auto-slide via requestAnimationFrame (pauses when hovered)
+  // Phones round scrollLeft to whole pixels, so a 0.8px step never moves.
+  // Keep the position in a number and write the full value each frame.
   useEffect(() => {
     if (categories.length === 0) return;
 
-    let animationFrameId: number;
+    const container = scrollContainerRef.current;
+    if (container) {
+      const oneThird = container.scrollWidth / 3;
+      if (container.scrollLeft < 1 && oneThird > 0) {
+        container.scrollLeft = oneThird;
+      }
+      offsetRef.current = container.scrollLeft;
+    }
+
+    let animationFrameId = 0;
 
     const autoScroll = () => {
-      if (scrollContainerRef.current && !isHovered) {
-        const container = scrollContainerRef.current;
-        container.scrollLeft += 0.8; // Smooth continuous slide speed
-
-        const oneThird = container.scrollWidth / 3;
-        // Wrap around seamlessly when reaching 2/3 of total scroll width
-        if (container.scrollLeft >= oneThird * 2) {
-          container.scrollLeft -= oneThird;
+      const track = scrollContainerRef.current;
+      if (track && !pausedRef.current) {
+        offsetRef.current += 0.7;
+        const oneThird = track.scrollWidth / 3;
+        if (oneThird > 0 && offsetRef.current >= oneThird * 2) {
+          offsetRef.current -= oneThird;
         }
+        track.scrollLeft = offsetRef.current;
       }
       animationFrameId = requestAnimationFrame(autoScroll);
     };
@@ -65,13 +75,22 @@ export function StyleSeekers() {
     animationFrameId = requestAnimationFrame(autoScroll);
 
     return () => cancelAnimationFrame(animationFrameId);
-  }, [categories, isHovered]);
+  }, [categories]);
+
+  const syncOffset = () => {
+    if (scrollContainerRef.current) {
+      offsetRef.current = scrollContainerRef.current.scrollLeft;
+    }
+  };
 
   const handleScroll = (direction: 'left' | 'right') => {
-    if (scrollContainerRef.current) {
-      const scrollAmount = direction === 'left' ? -260 : 260;
-      scrollContainerRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
-    }
+    const track = scrollContainerRef.current;
+    if (!track) return;
+    const oneThird = track.scrollWidth / 3;
+    offsetRef.current += direction === 'left' ? -260 : 260;
+    if (oneThird > 0 && offsetRef.current >= oneThird * 2) offsetRef.current -= oneThird;
+    if (oneThird > 0 && offsetRef.current < 0) offsetRef.current += oneThird;
+    track.scrollLeft = offsetRef.current;
   };
 
   if (isLoading) {
@@ -126,9 +145,27 @@ export function StyleSeekers() {
       {/* Auto-sliding and manual scrollable category card track */}
       <div 
         ref={scrollContainerRef}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        className="flex overflow-x-auto items-end gap-3 sm:gap-4 px-4 md:px-8 pb-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') pausedRef.current = true;
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') {
+            syncOffset();
+            pausedRef.current = false;
+          }
+        }}
+        onPointerDown={() => {
+          pausedRef.current = true;
+        }}
+        onPointerUp={() => {
+          syncOffset();
+          pausedRef.current = false;
+        }}
+        onPointerCancel={() => {
+          syncOffset();
+          pausedRef.current = false;
+        }}
+        className="flex touch-pan-x overflow-x-auto items-end gap-3 sm:gap-4 px-4 md:px-8 pb-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {scrollItems.map((category, index) => (
           <Link

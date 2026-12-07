@@ -23,6 +23,7 @@ export interface ProductProps extends EntityProps {
   description?: string | null;
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
+  deliveryAndReturns?: string | null;
   specifications?: ProductSpecification[];
   thumbnail?: string | null;
   fit?: string | null;
@@ -53,6 +54,7 @@ export class Product extends BaseEntity<ProductProps> {
   get description(): string | null | undefined { return this._props.description; }
   get sizeAndFit(): string | null | undefined { return this._props.sizeAndFit; }
   get materialAndCare(): string | null | undefined { return this._props.materialAndCare; }
+  get deliveryAndReturns(): string | null | undefined { return this._props.deliveryAndReturns; }
   get specifications(): ProductSpecification[] | undefined { return this._props.specifications; }
   get thumbnail(): string | null | undefined { return this._props.thumbnail; }
   get fit(): string | null | undefined { return this._props.fit; }

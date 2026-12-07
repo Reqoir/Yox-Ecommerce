@@ -180,6 +180,7 @@ export default function AdminProductPage() {
     description: '',
     sizeAndFit: '',
     materialAndCare: '',
+    deliveryAndReturns: '',
     specifications: [] as { label: string; value: string }[],
     thumbnail: '',
     isFeatured: false,
@@ -382,6 +383,7 @@ export default function AdminProductPage() {
         description: fullProduct.description || '',
         sizeAndFit: fullProduct.sizeAndFit || '',
         materialAndCare: fullProduct.materialAndCare || '',
+        deliveryAndReturns: fullProduct.deliveryAndReturns || '',
         specifications: (fullProduct.specifications || []).map((row) => ({
           label: row.label || '',
           value: row.value || '',
@@ -598,6 +600,7 @@ export default function AdminProductPage() {
       description: formData.description?.trim() || null,
       sizeAndFit: formData.sizeAndFit?.trim() || null,
       materialAndCare: formData.materialAndCare?.trim() || null,
+      deliveryAndReturns: formData.deliveryAndReturns?.trim() || null,
       specifications: formData.specifications
         .map((row) => ({ label: row.label.trim(), value: row.value.trim() }))
         .filter((row) => row.label && row.value),
@@ -1116,9 +1119,18 @@ export default function AdminProductPage() {
 
                 {viewProduct.materialAndCare && (
                   <div>
-                    <h3 className="font-semibold text-sm mb-2">Material & Care</h3>
+                    <h3 className="font-semibold text-sm mb-2">Materials</h3>
                     <div className="text-xs bg-muted/20 p-4 rounded-lg border whitespace-pre-wrap leading-relaxed text-muted-foreground">
                       {viewProduct.materialAndCare}
+                    </div>
+                  </div>
+                )}
+
+                {viewProduct.deliveryAndReturns && (
+                  <div>
+                    <h3 className="font-semibold text-sm mb-2">Delivery & Returns</h3>
+                    <div className="text-xs bg-muted/20 p-4 rounded-lg border whitespace-pre-wrap leading-relaxed text-muted-foreground">
+                      {viewProduct.deliveryAndReturns}
                     </div>
                   </div>
                 )}
@@ -1541,19 +1553,19 @@ export default function AdminProductPage() {
 
                   <div className="grid gap-2">
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="description">Full Description <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
+                      <Label htmlFor="description">Description & Fit <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
                     </div>
                     <Textarea
                       id="description"
                       value={formData.description}
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      placeholder="The opening paragraph under Product Details..."
+                      placeholder="The description shown under Description & Fit..."
                       rows={4}
                     />
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="sizeAndFit">Size & Fit <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
+                    <Label htmlFor="sizeAndFit">Fit notes <span className="text-xs text-muted-foreground font-normal">(Optional, added under Description & Fit)</span></Label>
                     <Textarea
                       id="sizeAndFit"
                       value={formData.sizeAndFit}
@@ -1564,13 +1576,24 @@ export default function AdminProductPage() {
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="materialAndCare">Material & Care <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
+                    <Label htmlFor="materialAndCare">Materials <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
                     <Textarea
                       id="materialAndCare"
                       value={formData.materialAndCare}
                       onChange={(e) => setFormData({ ...formData, materialAndCare: e.target.value })}
                       placeholder="100% Cotton. Machine wash cold."
-                      rows={2}
+                      rows={3}
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="deliveryAndReturns">Delivery & Returns <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>
+                    <Textarea
+                      id="deliveryAndReturns"
+                      value={formData.deliveryAndReturns}
+                      onChange={(e) => setFormData({ ...formData, deliveryAndReturns: e.target.value })}
+                      placeholder="Dispatch in 2–4 days. 7-day doorstep returns on unworn items."
+                      rows={3}
                     />
                   </div>
 

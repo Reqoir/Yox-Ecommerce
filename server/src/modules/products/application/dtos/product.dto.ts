@@ -18,6 +18,7 @@ export interface CreateProductRequestDTO {
   description?: string | null;
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
+  deliveryAndReturns?: string | null;
   specifications?: ProductSpecificationDTO[];
   thumbnail?: string | null;
   fit?: string | null;
@@ -58,6 +59,7 @@ export interface ProductResponseDTO {
   description?: string | null;
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
+  deliveryAndReturns?: string | null;
   specifications?: ProductSpecificationDTO[];
   thumbnail?: string | null;
   fit?: string | null;

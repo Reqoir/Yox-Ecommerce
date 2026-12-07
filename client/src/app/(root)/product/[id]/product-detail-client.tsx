@@ -17,7 +17,6 @@ import {
   Copy,
   Check,
   Share2,
-  List,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { productsApi, BackendProduct } from '@/lib/api/products';
@@ -97,6 +96,7 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
   const isFav = product ? isFavourite(product.id, selectedColor) : false;
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [openDetail, setOpenDetail] = useState<string | null>(null);
 
   const handleOpenShare = () => {
     setIsShareModalOpen(true);
@@ -253,7 +253,14 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
   const description = (product.description || '').trim();
   const sizeAndFit = (product.sizeAndFit || '').trim();
   const materialAndCare = (product.materialAndCare || '').trim();
+  const deliveryAndReturns = (product.deliveryAndReturns || '').trim();
   const detailRows = productDetailRows(product);
+  const descriptionAndFit = [description, sizeAndFit].filter(Boolean).join('\n\n');
+  const detailSections = [
+    { id: 'description', title: 'Description & Fit', body: descriptionAndFit, rows: detailRows },
+    { id: 'materials', title: 'Materials', body: materialAndCare, rows: [] as { label: string; value: string }[] },
+    { id: 'delivery', title: 'Delivery & Returns', body: deliveryAndReturns, rows: [] as { label: string; value: string }[] },
+  ];
 
   // Derive unique colors safely
   const variants = product.variants && Array.isArray(product.variants) ? product.variants : [];
@@ -610,10 +617,6 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                 </div>
               </div>
             ) : null}
-            
-            <div className="text-[11px] text-gray-600 mb-5 border-b border-gray-200 pb-4">
-              <Link href="/help-centre#shipping" className="underline hover:text-black decoration-gray-400">100% Free Shipping</Link> on all orders across India. Fast automated dispatch.
-            </div>
 
             {/* Color Selector */}
             {uniqueColors.length > 0 && (
@@ -645,7 +648,7 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                         title={color}
                         aria-label={`Select color ${color}`}
                         aria-pressed={isSelected}
-                        className="group flex w-[72px] shrink-0 cursor-pointer flex-col text-left"
+                        className="group flex w-14 shrink-0 cursor-pointer flex-col text-left"
                       >
                         <span className="block aspect-[3/4] overflow-hidden bg-[#f7f7f7]">
                           <img
@@ -789,52 +792,44 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
             {/* Offers card */}
             {renderOffers()}
 
-            <div className="border-t border-gray-200 pt-5 pb-8">
-              <div className="mb-3 flex items-center gap-1.5">
-                <h2 className="text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Product Details</h2>
-                <List size={13} strokeWidth={2} className="text-gray-900" aria-hidden="true" />
-              </div>
-
-              {description && (
-                <p className="mb-5 text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
-                  {description}
-                </p>
-              )}
-
-              {sizeAndFit && (
-                <div className="mb-5">
-                  <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Size & Fit</h3>
-                  <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">{sizeAndFit}</p>
-                </div>
-              )}
-
-              {materialAndCare && (
-                <div className="mb-5">
-                  <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Material & Care</h3>
-                  <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">{materialAndCare}</p>
-                </div>
-              )}
-
-              {detailRows.length > 0 && (
-                <div className="mb-5">
-                  <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Specifications</h3>
-                  <div className="grid grid-cols-2 border-t border-gray-200">
-                    {detailRows.map((row, index) => (
-                      <div key={`${row.label}-${index}`} className="border-b border-gray-200 py-2.5 pr-4">
-                        <p className="text-[11px] font-medium uppercase tracking-wider text-gray-500">{row.label}</p>
-                        <p className="mt-0.5 text-[13px] sm:text-sm font-medium text-gray-900">{row.value}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Shipping & Returns</h3>
-                <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed">
-                  100% Free Shipping on all orders across India. {config.returnWindowDays}-day hassle-free doorstep returns and exchanges.
-                </p>
-              </div>
+            <div className="border-t border-gray-200">
+                {detailSections.map((section) => {
+                  const isOpen = openDetail === section.id;
+                  return (
+                    <div key={section.id} className="border-b border-gray-200">
+                      <button
+                        type="button"
+                        className="flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenDetail(isOpen ? null : section.id)}
+                      >
+                        <span className="text-[12px] font-extrabold uppercase tracking-wider text-gray-900">
+                          {section.title}
+                        </span>
+                        {isOpen ? <Minus size={16} strokeWidth={1.75} /> : <Plus size={16} strokeWidth={1.75} />}
+                      </button>
+                      {isOpen && (
+                        <div className="pb-4">
+                          {section.body && (
+                            <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
+                              {section.body}
+                            </p>
+                          )}
+                          {section.rows.length > 0 && (
+                            <div className={`grid grid-cols-2 border-t border-gray-200 ${section.body ? 'mt-4' : ''}`}>
+                              {section.rows.map((row, index) => (
+                                <div key={`${row.label}-${index}`} className="border-b border-gray-200 py-2.5 pr-4">
+                                  <p className="text-[11px] font-medium uppercase tracking-wider text-gray-500">{row.label}</p>
+                                  <p className="mt-0.5 text-[13px] sm:text-sm font-medium text-gray-900">{row.value}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </div>
 
           </div>

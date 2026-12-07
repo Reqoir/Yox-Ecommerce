@@ -39,6 +39,7 @@ export const createProductSchema = z.object({
   description: z.string().optional().nullable(),
   sizeAndFit: z.string().max(1000).optional().nullable(),
   materialAndCare: z.string().max(1000).optional().nullable(),
+  deliveryAndReturns: z.string().max(2000).optional().nullable(),
   specifications: z.array(productSpecificationSchema).max(24).optional(),
   thumbnail: z.string().optional().nullable(),
   fit: z.string().optional().nullable(),

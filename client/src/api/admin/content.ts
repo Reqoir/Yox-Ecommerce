@@ -40,8 +40,6 @@ export const DEFAULT_HERO_CONFIG: HeroBannersConfig = {
         'Discover refined craftsmanship with modern silhouettes tailored for luxury comfort.',
       buttonText: 'Shop The Drop',
       buttonLink: '/shop?category=shirts',
-      secondaryButtonText: 'Learn More',
-      secondaryButtonLink: '/shop',
       imageUrl:
         'https://res.cloudinary.com/s9pshncg/image/upload/v1788781611/yox_ecommerce_products/utad2txtrutyh7zbjhie.png',
       mobileImageUrl:
@@ -63,8 +61,6 @@ export const DEFAULT_HERO_CONFIG: HeroBannersConfig = {
         'Discover refined craftsmanship with modern silhouettes tailored for luxury comfort.',
       buttonText: 'Shop The Drop',
       buttonLink: '/shop?category=linen',
-      secondaryButtonText: 'Learn More',
-      secondaryButtonLink: '/shop',
       imageUrl:
         'https://res.cloudinary.com/s9pshncg/image/upload/v1788782532/yox_ecommerce_products/shbuz2uzgkrlhbn63iyr.png',
       mobileImageUrl:

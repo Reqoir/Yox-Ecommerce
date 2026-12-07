@@ -30,6 +30,7 @@ export class ProductRepository implements IProductRepository {
       description: data.description,
       sizeAndFit: data.sizeAndFit,
       materialAndCare: data.materialAndCare,
+      deliveryAndReturns: data.deliveryAndReturns,
       specifications: Array.isArray(data.specifications)
         ? data.specifications
             .map((row: { label?: string; value?: string }) => ({

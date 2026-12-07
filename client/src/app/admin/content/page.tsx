@@ -84,8 +84,6 @@ export default function AdminContentPage() {
       subtitle: 'Discover refined craftsmanship with modern silhouettes tailored for luxury comfort.',
       buttonText: 'Shop The Drop',
       buttonLink: '/shop',
-      secondaryButtonText: 'Learn More',
-      secondaryButtonLink: '/shop',
       imageUrl: DEFAULT_HERO_CONFIG.slides[0]?.imageUrl || '',
       textAlign: 'left',
       theme: 'dark',
@@ -548,29 +546,6 @@ export default function AdminContentPage() {
                       </div>
                     </div>
 
-                    {/* Button 2 (Secondary, Optional) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-semibold">
-                          Secondary Button Text <span className="text-muted-foreground font-normal">(Optional)</span>
-                        </Label>
-                        <Input
-                          value={currentSlide.secondaryButtonText || ''}
-                          onChange={(e) => updateCurrentSlide('secondaryButtonText', e.target.value)}
-                          placeholder="e.g. Explore Offers"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-semibold">
-                          Secondary Button Link URL <span className="text-muted-foreground font-normal">(Optional)</span>
-                        </Label>
-                        <Input
-                          value={currentSlide.secondaryButtonLink || ''}
-                          onChange={(e) => updateCurrentSlide('secondaryButtonLink', e.target.value)}
-                          placeholder="e.g. /offers"
-                        />
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -846,11 +821,6 @@ export default function AdminContentPage() {
                             <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-white text-gray-950 text-xs font-bold shadow-md hover:bg-gray-100 transition-transform">
                               <span>{currentSlide.buttonText}</span>
                               <ArrowRight className="h-3.5 w-3.5" />
-                            </div>
-                          )}
-                          {currentSlide?.secondaryButtonText && (
-                            <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-black/40 backdrop-blur-md border border-white/30 text-white text-xs font-semibold hover:bg-black/60 transition-colors">
-                              <span>{currentSlide.secondaryButtonText}</span>
                             </div>
                           )}
                         </div>

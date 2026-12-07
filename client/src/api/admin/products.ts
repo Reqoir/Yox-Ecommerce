@@ -29,6 +29,7 @@ export interface Product {
   description?: string | null;
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
+  deliveryAndReturns?: string | null;
   specifications?: { label: string; value: string }[];
   thumbnail?: string | null;
   fit?: string | null;
@@ -53,6 +54,7 @@ export interface CreateProductDTO {
   description?: string | null;
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
+  deliveryAndReturns?: string | null;
   specifications?: { label: string; value: string }[];
   thumbnail?: string | null;
   fit?: string | null;
