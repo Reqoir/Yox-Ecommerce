@@ -72,7 +72,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   returnPolicyNotice: "Hassle-free 7-day returns on unworn items with original tags.",
 
   announcementEnabled: true,
-  announcementText: "⚡ Festive Season Exclusive: Get Extra 10% Off with Code YOX10 | 100% Free Shipping On All Orders Nationwide",
+  announcementText: "⚡ Festive Season Exclusive: Get Extra 10% Off with Code YOX10",
   announcementLink: "/shop",
   announcementBgColor: "#000000",
   announcements: [],

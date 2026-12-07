@@ -1553,15 +1553,24 @@ export default function AdminSettingsPage() {
                     </div>
                   )}
                   <div className="flex items-center justify-between text-[11px] gap-2">
-                    <div className="flex items-center gap-1 text-emerald-400 font-semibold truncate">
+                    <div className="flex items-center gap-1 text-emerald-400 font-semibold truncate shrink-0">
                       <Truck size={12} className="shrink-0" />
-                      <span>Free Over ₹{formData.freeShippingThreshold}</span>
+                      <span>
+                        {formData.freeShippingThreshold > 0 && formData.standardShippingFee > 0
+                          ? `Free Over ${formData.currencySymbol || '₹'}${formData.freeShippingThreshold}`
+                          : 'Free Shipping Nationwide'}
+                      </span>
                     </div>
                     <span className="text-amber-300 font-bold truncate text-[11px]">
                       {formData.announcementEnabled
                         ? (savedMessages[previewSlide]?.text || savedMessages[0]?.text || formData.tagline)
                         : formData.tagline}
                     </span>
+                    {formData.supportPhone && (
+                      <span className="text-white/80 font-medium truncate text-[10px] shrink-0">
+                        Need help? {formData.supportPhone}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
