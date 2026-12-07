@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { wishlistsApi, WishlistProductItem } from '@/lib/api/wishlists';
 import { useAuthStore } from './useAuthStore';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 export interface FavouriteItem {
   id: string; // Unique composite key e.g. `${productId}__${color}` or productId
@@ -60,7 +61,7 @@ export const useFavouritesStore = create<FavouritesState>()(
                 name: i.productName || 'Product',
                 slug: i.productSlug,
                 category: i.productCategory || 'Apparel',
-                image: i.productImage || '/images/product-1.jpeg',
+                image: resolveSafeImageUrl(i.productImage, { category: i.productCategory || i.productName }),
                 price: Number(i.productPrice) || 0,
                 comparePrice: i.productComparePrice ? Number(i.productComparePrice) : null,
                 tag: i.productTag || null,

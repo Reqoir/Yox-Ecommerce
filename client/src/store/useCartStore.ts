@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 
 import { useAuthStore } from './useAuthStore';
 import { cartApi } from '../lib/api/cart';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 export interface CartItem {
   id: string; // Unique variant ID or combination
@@ -212,7 +213,7 @@ export const useCartStore = create<CartState>()(
               variantId: si.variantId,
               productId: si.productId || si.variantId,
               name: si.name || 'Product',
-              image: si.image || '/images/product-1.jpeg',
+              image: resolveSafeImageUrl(si.image, { category: si.name }),
               color: si.color || 'Default',
               size: si.size || 'Standard',
               price: si.price,

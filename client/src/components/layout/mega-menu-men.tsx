@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { useProducts } from '@/hooks/admin/useProducts';
 import { useCategories } from '@/hooks/admin/useCategories';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface MegaMenuProps {
@@ -120,9 +120,7 @@ export function MegaMenuMen({ categoryId, categorySlug, categoryName }: MegaMenu
               const defaultVariant = variants.find((v: any) => v.isDefault) || variants[0];
               const price = defaultVariant?.price || product.price || 999;
               const comparePrice = defaultVariant?.comparePrice || null;
-              const image = product.thumbnail 
-                ? optimizeCloudinaryUrl(product.thumbnail) 
-                : (defaultVariant?.images?.[0] ? optimizeCloudinaryUrl(defaultVariant.images[0]) : '/images/product-1.jpeg');
+              const image = resolveSafeImageUrl(product.thumbnail || defaultVariant?.images?.[0], { category: categoryName || product.name });
 
               return (
                 <Link
@@ -133,6 +131,10 @@ export function MegaMenuMen({ categoryId, categorySlug, categoryName }: MegaMenu
                   <div className="relative aspect-[3/4] bg-[#f7f7f7] rounded-sm overflow-hidden mb-2">
                     <img
                       src={image}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = resolveSafeImageUrl(null, { category: categoryName || product.name });
+                      }}
                       alt={product.name}
                       className="w-full h-full object-cover object-top mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
                     />

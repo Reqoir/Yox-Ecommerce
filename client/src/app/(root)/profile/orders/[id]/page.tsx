@@ -11,6 +11,7 @@ import { ManualShipmentCard } from '@/components/features/orders/ManualShipmentC
 import { ProductReviewModal } from '@/components/features/orders/ProductReviewModal';
 import { reviewsApi } from '@/lib/api/reviews';
 import { PrintableInvoice } from '@/components/features/orders/PrintableInvoice';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useCartStore } from '@/store/useCartStore';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
@@ -265,7 +266,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         variantId: item.variantId || item.productId,
         productId: item.productId,
         name: item.productName,
-        image: item.imageUrl || '/images/product-1.jpeg',
+        image: resolveSafeImageUrl(item.imageUrl, { category: item.productName }),
         color: item.color || 'Standard',
         size: item.size || 'Standard',
         price: item.unitPrice,
@@ -922,9 +923,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <img
-                        src={item.imageUrl || (item as any).image || (item as any).productImage || '/images/product-1.jpeg'}
+                        src={resolveSafeImageUrl(item.imageUrl || (item as any).image || (item as any).productImage, { category: item.productName })}
                         alt={item.productName}
-                        onError={(e) => { (e.target as HTMLImageElement).src = '/images/product-1.jpeg'; }}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = resolveSafeImageUrl(null, { category: item.productName });
+                        }}
                         className="w-12 h-14 object-cover rounded-[2px] bg-white border border-gray-200 shrink-0"
                       />
                       <div>
@@ -1075,9 +1079,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             <div key={idx} className="py-4 flex items-center justify-between gap-4 text-xs first:pt-0 last:pb-0">
               <div className="flex items-center gap-4">
                 <img
-                  src={item.imageUrl || (item as any).image || (item as any).productImage || '/images/product-1.jpeg'}
+                  src={resolveSafeImageUrl(item.imageUrl || (item as any).image || (item as any).productImage, { category: item.productName })}
                   alt={item.productName}
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/images/product-1.jpeg'; }}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = resolveSafeImageUrl(null, { category: item.productName });
+                  }}
                   className="w-14 h-16 object-cover rounded-[2px] bg-gray-100 border border-gray-200 shrink-0"
                 />
                 <div>
@@ -1242,9 +1249,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             <div className="space-y-4 text-xs">
               <div className="p-3 bg-gray-50 rounded-[2px] border border-gray-200 flex items-center gap-3">
                 <img
-                  src={returnModalTarget.item.imageUrl || (returnModalTarget.item as any).image || '/images/product-1.jpeg'}
+                  src={resolveSafeImageUrl(returnModalTarget.item.imageUrl || (returnModalTarget.item as any).image, { category: returnModalTarget.item.productName })}
                   alt={returnModalTarget.item.productName}
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/images/product-1.jpeg'; }}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = resolveSafeImageUrl(null, { category: returnModalTarget.item.productName });
+                  }}
                   className="w-10 h-12 object-cover rounded bg-white border shrink-0"
                 />
                 <div>

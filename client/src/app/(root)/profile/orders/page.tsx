@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { InfiniteScrollStatus } from '@/components/ui/infinite-scroll-status';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 export default function MyOrdersPage() {
   const { isAuthenticated } = useAuthStore();
@@ -230,16 +231,14 @@ export default function MyOrdersPage() {
                     {/* Product Photo */}
                     <div className="relative w-20 h-24 bg-gray-100 rounded-[2px] overflow-hidden border border-gray-200 shrink-0 flex items-center justify-center">
                       <img
-                        src={
-                          firstItem?.imageUrl ||
-                          (firstItem as any)?.image ||
-                          (firstItem as any)?.productImage ||
-                          '/images/product-1.jpeg'
-                        }
+                        src={resolveSafeImageUrl(
+                          firstItem?.imageUrl || (firstItem as any)?.image || (firstItem as any)?.productImage,
+                          { category: firstItem?.productName }
+                        )}
                         alt={firstItem?.productName || 'YOX Product'}
                         onError={(e) => {
-                          // Fallback to stock fashion placeholder image if URL fails to load
-                          (e.target as HTMLImageElement).src = '/images/product-1.jpeg';
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = resolveSafeImageUrl(null, { category: firstItem?.productName });
                         }}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />

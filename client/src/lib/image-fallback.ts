@@ -6,7 +6,7 @@ export const DEFAULT_BANNER_FALLBACK = '/images/placeholders/banner-fallback.jpg
 
 const CATEGORY_FALLBACK_RULES: Array<{ pattern: RegExp; src: string }> = [
   { pattern: /t-?shirt|tee|polo/i, src: '/images/categories/tshirt.webp' },
-  { pattern: /jean|denim/i, src: '/images/products/jeans/jeans-1.jpg' },
+  { pattern: /jean|denim/i, src: DEFAULT_PRODUCT_FALLBACK },
   { pattern: /pant|trouser|chino|cargo|jogger|short|bottom/i, src: '/images/categories/pants.webp' },
   { pattern: /hoodie|sweatshirt|pullover/i, src: '/images/categories/hoodies.webp' },
   { pattern: /jacket|blazer|coat|outerwear/i, src: '/images/categories/jacket.webp' },

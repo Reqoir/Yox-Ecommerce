@@ -3,6 +3,7 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { SafeImage } from '@/components/ui/safe-image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import {
@@ -275,9 +276,10 @@ function OrderSuccessContent() {
                 <div key={index} className="py-3.5 flex items-center gap-4">
                   <div className="w-14 h-16 bg-[#F8F7F4] rounded-none border border-[#EAE6DF] overflow-hidden relative shrink-0">
                     {item.imageUrl ? (
-                      <Image
+                      <SafeImage
                         src={item.imageUrl}
                         alt={item.productName}
+                        category={item.productName}
                         fill
                         sizes="56px"
                         className="object-cover"

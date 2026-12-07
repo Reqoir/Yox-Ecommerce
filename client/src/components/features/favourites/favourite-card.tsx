@@ -6,6 +6,7 @@ import { Trash2 } from 'lucide-react';
 import { BsHandbag } from 'react-icons/bs';
 import { useFavouritesStore, FavouriteItem } from '@/store/useFavouritesStore';
 import { useCartStore } from '@/store/useCartStore';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 import { toast } from 'sonner';
 
 interface FavouriteCardProps {
@@ -57,13 +58,14 @@ export function FavouriteCard({ item }: FavouriteCardProps) {
       <div className="aspect-[3/4] overflow-hidden bg-[#f5f5f5] relative">
         <Link href={productUrl} className="block w-full h-full">
           <img
-            src={item.image || '/images/product-1.jpeg'}
+            src={resolveSafeImageUrl(item.image, { category: item.category || item.name })}
             alt={item.name}
             className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${
               item.inStock === false ? 'grayscale contrast-110 brightness-[0.78]' : ''
             }`}
             onError={(e) => {
-              e.currentTarget.src = '/images/product-1.jpeg';
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = resolveSafeImageUrl(null, { category: item.category || item.name });
             }}
           />
         </Link>

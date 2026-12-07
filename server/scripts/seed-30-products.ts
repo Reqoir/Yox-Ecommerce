@@ -51,7 +51,7 @@ const productsToSeed: ProductSeed[] = [
         comparePrice: 2999,
         images: [
           '/images/products/pants/pants-1.webp',
-          '/images/products/pants/pants-2.jpg'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       },
@@ -61,7 +61,7 @@ const productsToSeed: ProductSeed[] = [
         comparePrice: 2999,
         images: [
           '/images/products/pants/pants-1.webp',
-          '/images/products/pants/pants-2.jpg'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -86,7 +86,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1999,
         comparePrice: 2499,
         images: [
-          '/images/products/pants/pants-2.jpg',
+          '/images/products/pants/pants-1.webp',
           '/images/products/pants/pants-1.webp'
         ],
         sizes: ['28', '30', '32', '34', '36']
@@ -96,7 +96,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1999,
         comparePrice: 2499,
         images: [
-          '/images/products/jeans/jeans-1.jpg'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -121,8 +121,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2799,
         comparePrice: 3299,
         images: [
-          '/images/products/pants/pants-2.jpg',
-          '/images/products/pants/pants-2.jpg'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       },
@@ -156,8 +156,8 @@ const productsToSeed: ProductSeed[] = [
         price: 3499,
         comparePrice: 4299,
         images: [
-          '/images/products/jeans/jeans-1.jpg',
-          '/images/products/jeans/jeans-2.jpg'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36', '38']
       }
@@ -182,7 +182,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3199,
         comparePrice: 3899,
         images: [
-          '/images/products/jeans/jeans-1.jpg',
+          '/images/placeholders/product-fallback.jpeg',
           '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
@@ -217,8 +217,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2699,
         comparePrice: 3199,
         images: [
-          '/images/products/jeans/jeans-2.jpg',
-          '/images/products/jeans/jeans-1.jpg'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['28', '30', '32', '34', '36']
       }
@@ -243,8 +243,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2899,
         comparePrice: 3499,
         images: [
-          '/images/products/jeans/jeans-1.jpg',
-          '/images/products/pants/pants-2.jpg'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -269,7 +269,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1899,
         comparePrice: 2499,
         images: [
-          '/images/products/pants/pants-2.jpg'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['S', 'M', 'L', 'XL']
       },
@@ -303,8 +303,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2999,
         comparePrice: 3599,
         images: [
-          '/images/products/pants/pants-2.jpg',
-          '/images/products/pants/pants-2.jpg'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -354,7 +354,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3699,
         comparePrice: 4499,
         images: [
-          '/images/products/jeans/jeans-1.jpg'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36', '38']
       }
@@ -404,7 +404,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2399,
         comparePrice: 2899,
         images: [
-          '/images/products/pants/pants-2.jpg'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -429,7 +429,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3299,
         comparePrice: 3999,
         images: [
-          '/images/products/jeans/jeans-2.jpg'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -454,7 +454,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3799,
         comparePrice: 4599,
         images: [
-          '/images/products/jeans/jeans-1.jpg'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -540,7 +540,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2499,
         comparePrice: 2999,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       },
@@ -549,7 +549,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2499,
         comparePrice: 2999,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       }
@@ -606,7 +606,7 @@ const productsToSeed: ProductSeed[] = [
         price: 4999,
         comparePrice: 5999,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['40mm']
       },
@@ -615,7 +615,7 @@ const productsToSeed: ProductSeed[] = [
         price: 4999,
         comparePrice: 5999,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['40mm']
       }
@@ -753,7 +753,7 @@ const productsToSeed: ProductSeed[] = [
         price: 799,
         comparePrice: 999,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Adjustable']
       },
@@ -762,7 +762,7 @@ const productsToSeed: ProductSeed[] = [
         price: 799,
         comparePrice: 999,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Adjustable']
       }
@@ -810,7 +810,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1199,
         comparePrice: 1599,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['19cm', '21cm']
       }
@@ -858,7 +858,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1699,
         comparePrice: 2199,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['6cm Wide']
       },
@@ -867,7 +867,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1699,
         comparePrice: 2199,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['6cm Wide']
       }
@@ -891,7 +891,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2699,
         comparePrice: 3299,
         images: [
-          '/images/products/accessories/accessory-2.jpg'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['58mm Standard']
       }

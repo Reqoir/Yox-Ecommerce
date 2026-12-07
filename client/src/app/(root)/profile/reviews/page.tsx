@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { InfiniteScrollStatus } from '@/components/ui/infinite-scroll-status';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 export default function MyReviewsPage() {
   const { isAuthenticated } = useAuthStore();
@@ -143,8 +144,12 @@ export default function MyReviewsPage() {
                 <Link href={`/shop/${review.product?.slug || review.product?.id || review.productId}`} className="shrink-0">
                   <div className="relative w-20 h-24 bg-gray-100 rounded-xl overflow-hidden border border-gray-200">
                     <img
-                      src={review.product?.images?.[0]?.url || '/images/product-1.jpeg'}
+                      src={resolveSafeImageUrl(review.product?.images?.[0]?.url, { category: review.product?.name })}
                       alt={review.product?.name || 'Product'}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = resolveSafeImageUrl(null, { category: review.product?.name });
+                      }}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   </div>
