@@ -11,7 +11,12 @@ import { env } from '../../../core/infrastructure/config/env';
 import { HttpStatus } from '../../../shared/constants/http-status.constants';
 import { ApiResponse } from '../../../shared/utils/api-response.util';
 import { logger } from '../../../shared/logger/logger';
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../../../shared/utils/cookie.helper';
+import {
+  ACCESS_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  ADMIN_ACCESS_TOKEN_COOKIE,
+  ADMIN_REFRESH_TOKEN_COOKIE,
+} from '../../../shared/utils/cookie.helper';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -105,6 +110,8 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction):
     req.cookies &&
       (req.cookies[ACCESS_TOKEN_COOKIE] ||
         req.cookies[REFRESH_TOKEN_COOKIE] ||
+        req.cookies[ADMIN_ACCESS_TOKEN_COOKIE] ||
+        req.cookies[ADMIN_REFRESH_TOKEN_COOKIE] ||
         req.cookies['accessToken'] ||
         req.cookies['refreshToken'])
   );

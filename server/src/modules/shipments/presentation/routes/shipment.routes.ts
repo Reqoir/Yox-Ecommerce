@@ -56,8 +56,8 @@ router.post('/webhook/courier', shipmentController.handleShiprocketWebhook);
 router.post('/webhook/shiprocket', shipmentController.handleShiprocketWebhook);
 
 // Admin-only management permission
-const adminPermission = requirePermission('manage_orders');
-const shipmentBookingPermission = requirePermission(['manage_settings', 'view_reports']);
+const adminPermission = requirePermission(['manage_orders', 'manage_shipments']);
+const shipmentBookingPermission = requirePermission(['manage_orders', 'manage_shipments']);
 
 // Authenticated customer/staff routes (ownership verified in controller/use cases)
 router.use(requireAuth);
