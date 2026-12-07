@@ -11,7 +11,7 @@ import { productApi } from '@/api/admin/products';
 import { calculateBestOffer } from '@/lib/offers';
 import { matchesProductSearch } from '@/lib/search';
 import { Product, ProductFit, ProductSize, ProductTag, SortOption } from '@/types/product';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { resolveSafeImageUrl, resolveSafeImageList, getCategoryFallbackImage } from '@/lib/image-fallback';
 
 /** Upper bound used by the price UI. A missing `maxprice` param means "no upper limit". */
 export const PRICE_FILTER_CEILING = 10000;
@@ -113,8 +113,10 @@ export function useProductFilters() {
             ...(p.thumbnail ? [p.thumbnail] : []),
             ...allVariantImages,
           ]));
-          const primaryImg = allImgs[0] || p.thumbnail || '/images/product-1.jpeg';
           const secondImg = allImgs.length > 1 ? allImgs[1] : null;
+          const safePrimaryImg = resolveSafeImageUrl(allImgs[0] || p.thumbnail, { category: catName });
+          const safeSecondImg = secondImg ? resolveSafeImageUrl(secondImg, { category: catName }) : null;
+          const safeImages = resolveSafeImageList(allImgs, { category: catName });
 
           expanded.push({
             id: (p.id as any) || idx + 100,
@@ -126,9 +128,9 @@ export function useProductFilters() {
             subCategoryId: p.subCategoryId,
             category: catName as any,
             subCategory: subCatName,
-            image: optimizeCloudinaryUrl(primaryImg),
-            secondImage: secondImg ? optimizeCloudinaryUrl(secondImg) : null,
-            images: allImgs.length > 0 ? allImgs.map(img => optimizeCloudinaryUrl(img)) : [optimizeCloudinaryUrl(primaryImg)],
+            image: safePrimaryImg,
+            secondImage: safeSecondImg && safeSecondImg !== safePrimaryImg ? safeSecondImg : null,
+            images: safeImages,
             price: 999,
             bestPrice: 899,
             tag: (p.tag as ProductTag) || undefined,
@@ -167,7 +169,7 @@ export function useProductFilters() {
           // First image of this color variant group, falling back to p.thumbnail
           const variantImages = colorVariants.flatMap((v: any) => v.images || []).filter(Boolean);
           const allVariantImages = variants.flatMap((v: any) => v.images || []).filter(Boolean);
-          const firstImage = variantImages[0] || p.thumbnail || allVariantImages[0] || '/images/product-1.jpeg';
+          const firstImage = variantImages[0] || p.thumbnail || allVariantImages[0] || getCategoryFallbackImage(catName);
 
           // Second image: use second image of this color variant; fallback to other variants or thumbnail
           const secondImage = 
@@ -203,9 +205,9 @@ export function useProductFilters() {
             subCategoryId: p.subCategoryId,
             category: catName as any,
             subCategory: subCatName,
-            image: optimizeCloudinaryUrl(firstImage),
-            secondImage: secondImage ? optimizeCloudinaryUrl(secondImage) : null,
-            images: combinedImages.map(img => optimizeCloudinaryUrl(img)),
+            image: resolveSafeImageUrl(firstImage, { category: catName }),
+            secondImage: secondImage ? resolveSafeImageUrl(secondImage, { category: catName }) : null,
+            images: resolveSafeImageList(combinedImages, { category: catName }),
             price: finalCardPrice,
             originalPrice: finalStrikePrice,
             bestPrice: Math.round(finalCardPrice * 0.9),

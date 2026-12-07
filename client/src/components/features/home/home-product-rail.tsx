@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useRef } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { SkeletonProductCard } from '@/components/features/shop/skeleton-product-card';
+import { SafeImage } from '@/components/ui/safe-image';
 import { getColorHex } from '@/constants/products';
 
 export interface HomeRailProduct {
@@ -86,24 +86,26 @@ export function HomeProductRail({ title, viewAllHref, products, isLoading }: Hom
                 <div key={product.id} className="flex-shrink-0 w-[160px] sm:w-[220px] md:w-[280px] lg:w-[calc(25%-18px)] snap-start group">
                   <Link href={product.href} className="block">
                     <div className="relative aspect-[3/4] bg-[#F2F2F2] mb-3 overflow-hidden rounded-none">
-                      <Image
-                        src={product.image || 'https://placehold.co/400x600'}
+                      <SafeImage
+                        src={product.image}
                         alt={product.name}
+                        category={product.name}
                         fill
                         sizes="(max-width: 768px) 260px, (max-width: 1024px) 300px, 25vw"
-                        className={`object-cover object-center transition-all duration-300 ${
+                        className={`object-cover object-center transition-all duration-500 group-hover:scale-[1.03] ${
                           product.isOutOfStock ? 'grayscale contrast-110 brightness-[0.78]' : ''
                         } ${
                           product.secondImage && product.secondImage !== product.image ? 'lg:group-hover:opacity-0' : ''
                         }`}
                       />
                       {product.secondImage && product.secondImage !== product.image && (
-                        <Image
+                        <SafeImage
                           src={product.secondImage}
                           alt={`${product.name} alternate view`}
+                          category={product.name}
                           fill
                           sizes="(max-width: 768px) 260px, (max-width: 1024px) 300px, 25vw"
-                          className={`object-cover object-center opacity-0 lg:group-hover:opacity-100 transition-all duration-300 pointer-events-none ${
+                          className={`object-cover object-center opacity-0 lg:group-hover:opacity-100 transition-all duration-500 group-hover:scale-[1.03] pointer-events-none ${
                             product.isOutOfStock ? 'grayscale contrast-110 brightness-[0.78]' : ''
                           }`}
                         />

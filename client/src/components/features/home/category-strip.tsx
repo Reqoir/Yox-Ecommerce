@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { categoryApi, Category } from '@/api/admin/categories';
 import { Skeleton } from '@/components/ui/skeleton';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 export function CategoryStrip() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -19,7 +20,7 @@ export function CategoryStrip() {
           .map((cat) => ({
             name: cat.name,
             slug: cat.slug,
-            img: cat.image || 'https://placehold.co/200x200?text=No+Image',
+            img: resolveSafeImageUrl(cat.image, { category: cat.name }),
           }));
         
         setCategories(mapped);

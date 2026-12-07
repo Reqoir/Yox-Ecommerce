@@ -5,7 +5,7 @@ import { useProducts } from '@/hooks/admin/useProducts';
 import { useQuery } from '@tanstack/react-query';
 import { offersApi } from '@/api/admin/offers';
 import { calculateBestOffer } from '@/lib/offers';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 import { HomeProductRail } from '@/components/features/home/home-product-rail';
 
 export function FeaturedSection() {
@@ -73,8 +73,8 @@ export function FeaturedSection() {
             ...allVariantImages,
           ])
         );
-        const image = allImages[0] ? optimizeCloudinaryUrl(allImages[0]) : '/images/product-1.jpeg';
-        const secondImage = allImages[1] ? optimizeCloudinaryUrl(allImages[1]) : null;
+        const image = resolveSafeImageUrl(allImages[0], { category: p.name });
+        const secondImage = allImages[1] ? resolveSafeImageUrl(allImages[1], { category: p.name }) : null;
 
         const allColors = Array.from(new Set(variants.map((v: any) => v.color).filter(Boolean))) as string[];
         if (firstVariant?.color && allColors.includes(firstVariant.color)) {

@@ -6,6 +6,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import Image from 'next/image';
 import { categoryApi } from '@/api/admin/categories';
 import { Skeleton } from '@/components/ui/skeleton';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 export function StyleSeekers() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -24,7 +25,7 @@ export function StyleSeekers() {
             id: cat.id,
             slug: cat.slug,
             label: cat.name.toUpperCase(),
-            image: cat.image || 'https://placehold.co/400x600?text=No+Image',
+            image: resolveSafeImageUrl(cat.image, { category: cat.name }),
             height: index % 2 === 0 ? 'h-[225px] sm:h-[450px]' : 'h-[150px] sm:h-[300px]',
           }));
         

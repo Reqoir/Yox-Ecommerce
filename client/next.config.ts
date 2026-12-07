@@ -12,7 +12,7 @@ const ContentSecurityPolicy = [
   // 'unsafe-inline' is required by Tailwind CSS runtime styles, SweetAlert2, and Recharts.
   // https://fonts.googleapis.com is injected by the MSG91 OTP widget Shadow DOM.
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://placehold.co",
+  "img-src 'self' data: blob: https://res.cloudinary.com",
   // https://fonts.gstatic.com serves font files referenced by MSG91's Google Fonts stylesheet.
   "font-src 'self' data: https://fonts.gstatic.com",
   // https://passbknd.hostnsoft.com is used by the MSG91 OTP widget backend API.
@@ -31,19 +31,12 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   images: {
+    formats: ['image/avif', 'image/webp'],
     qualities: [75, 95],
     remotePatterns: [
       {
         protocol: 'https',
         hostname: 'res.cloudinary.com',
-      },
-      {
-        protocol: 'https',
-        hostname: 'images.unsplash.com',
-      },
-      {
-        protocol: 'https',
-        hostname: 'placehold.co',
       },
     ],
     dangerouslyAllowSVG: false,

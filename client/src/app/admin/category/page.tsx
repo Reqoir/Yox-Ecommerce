@@ -768,7 +768,8 @@ export default function AdminCategoryPage() {
                           alt="Category preview"
                           className="max-h-[180px] w-auto object-contain"
                           onError={(e) => {
-                            e.currentTarget.src = 'https://placehold.co/200x120?text=Invalid+Image';
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/images/placeholders/category-fallback.jpeg';
                           }}
                         />
                       </div>

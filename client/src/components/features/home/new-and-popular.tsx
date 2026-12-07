@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { offersApi } from '@/api/admin/offers';
 import { calculateBestOffer } from '@/lib/offers';
 import { getColorHex } from '@/constants/products';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 const DEFAULT_TABS = ['ALL', 'SHIRTS', 'PANTS', 'T-SHIRT', 'JACKET', 'ACCESSORIES'];
 
@@ -86,8 +86,8 @@ export function NewAndPopular() {
             ...allVariantImages,
           ])
         );
-        const image = allImages[0] ? optimizeCloudinaryUrl(allImages[0]) : '/images/product-1.jpeg';
-        const secondImage = allImages[1] ? optimizeCloudinaryUrl(allImages[1]) : null;
+        const image = resolveSafeImageUrl(allImages[0], { category: p.name });
+        const secondImage = allImages[1] ? resolveSafeImageUrl(allImages[1], { category: p.name }) : null;
 
         const allColors = Array.from(new Set(variants.map((v: any) => v.color).filter(Boolean))) as string[];
         if (firstVariant?.color && allColors.includes(firstVariant.color)) {
