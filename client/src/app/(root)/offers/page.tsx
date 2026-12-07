@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { InfiniteScrollStatus } from '@/components/ui/infinite-scroll-status';
+import { DEFAULT_BANNER_FALLBACK, resolveSafeImageUrl } from '@/lib/image-fallback';
 
 type OfferFilterType = 'ALL' | 'LIMITED_TIME' | 'CELEBRATION' | 'CATEGORY' | 'PRODUCT';
 
@@ -170,11 +171,12 @@ export default function OffersPage() {
             >
               {/* Background Imagery */}
               <img
-                src={currentSpotlight.banner?.imageUrl || '/images/linen-banner.png'}
+                src={resolveSafeImageUrl(currentSpotlight.banner?.imageUrl, { fallback: '/images/banners/linen-editorial.png' })}
                 alt={currentSpotlight.title}
                 className="w-full h-full object-cover object-center transition-transform duration-1000 ease-out group-hover:scale-105"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/images/linen-banner.png';
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = DEFAULT_BANNER_FALLBACK;
                 }}
               />
 
@@ -329,9 +331,9 @@ export default function OffersPage() {
                   ? `${offer.discountValue}% OFF`
                   : `FLAT ₹${offer.discountValue} OFF`;
 
-              const bannerImage =
-                offer.banner?.imageUrl ||
-                '/images/product-1.jpeg';
+              const bannerImage = resolveSafeImageUrl(offer.banner?.imageUrl, {
+                fallback: DEFAULT_BANNER_FALLBACK,
+              });
 
               return (
                 <div
@@ -345,7 +347,8 @@ export default function OffersPage() {
                       alt={offer.title}
                       className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/images/product-1.jpeg';
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_BANNER_FALLBACK;
                       }}
                     />
 

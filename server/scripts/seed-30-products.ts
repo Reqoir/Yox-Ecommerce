@@ -50,8 +50,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2499,
         comparePrice: 2999,
         images: [
-          'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1473966968600-fa801b869a1a?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       },
@@ -60,8 +60,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2499,
         comparePrice: 2999,
         images: [
-          'https://images.unsplash.com/photo-1506629082955-511b1aa562c8?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1517445312882-bc9910d016b7?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -86,8 +86,8 @@ const productsToSeed: ProductSeed[] = [
         price: 1999,
         comparePrice: 2499,
         images: [
-          'https://images.unsplash.com/photo-1473966968600-fa801b869a1a?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['28', '30', '32', '34', '36']
       },
@@ -96,7 +96,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1999,
         comparePrice: 2499,
         images: [
-          'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -121,8 +121,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2799,
         comparePrice: 3299,
         images: [
-          'https://images.unsplash.com/photo-1517445312882-bc9910d016b7?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1552902865-b72c031ac5ea?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       },
@@ -131,7 +131,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2799,
         comparePrice: 3299,
         images: [
-          'https://images.unsplash.com/photo-1506629082955-511b1aa562c8?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -156,8 +156,8 @@ const productsToSeed: ProductSeed[] = [
         price: 3499,
         comparePrice: 4299,
         images: [
-          'https://images.unsplash.com/photo-1542272604-787c3835535d?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1582552938357-32b906df40cb?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36', '38']
       }
@@ -182,8 +182,8 @@ const productsToSeed: ProductSeed[] = [
         price: 3199,
         comparePrice: 3899,
         images: [
-          'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1506629082955-511b1aa562c8?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       },
@@ -192,7 +192,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3199,
         comparePrice: 3899,
         images: [
-          'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34']
       }
@@ -217,8 +217,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2699,
         comparePrice: 3199,
         images: [
-          'https://images.unsplash.com/photo-1582552938357-32b906df40cb?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1542272604-787c3835535d?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['28', '30', '32', '34', '36']
       }
@@ -243,8 +243,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2899,
         comparePrice: 3499,
         images: [
-          'https://images.unsplash.com/photo-1584370848010-d7fe6bc767ec?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1473966968600-fa801b869a1a?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -269,7 +269,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1899,
         comparePrice: 2499,
         images: [
-          'https://images.unsplash.com/photo-1552902865-b72c031ac5ea?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['S', 'M', 'L', 'XL']
       },
@@ -278,7 +278,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1899,
         comparePrice: 2499,
         images: [
-          'https://images.unsplash.com/photo-1506629082955-511b1aa562c8?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['S', 'M', 'L', 'XL']
       }
@@ -303,8 +303,8 @@ const productsToSeed: ProductSeed[] = [
         price: 2999,
         comparePrice: 3599,
         images: [
-          'https://images.unsplash.com/photo-1560243563-062bfc001d68?q=80&w=1000&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1473966968600-fa801b869a1a?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp',
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -329,7 +329,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2199,
         comparePrice: 2699,
         images: [
-          'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -354,7 +354,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3699,
         comparePrice: 4499,
         images: [
-          'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36', '38']
       }
@@ -379,7 +379,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2599,
         comparePrice: 3099,
         images: [
-          'https://images.unsplash.com/photo-1583496661160-fb5886a0aaaa?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['28', '30', '32', '34', '36']
       }
@@ -404,7 +404,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2399,
         comparePrice: 2899,
         images: [
-          'https://images.unsplash.com/photo-1591195853828-11db59a44f6b?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -429,7 +429,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3299,
         comparePrice: 3999,
         images: [
-          'https://images.unsplash.com/photo-1604176354204-9268737828e4?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -454,7 +454,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3799,
         comparePrice: 4599,
         images: [
-          'https://images.unsplash.com/photo-1542272604-787c3835535d?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['30', '32', '34', '36']
       }
@@ -479,7 +479,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1799,
         comparePrice: 2299,
         images: [
-          'https://images.unsplash.com/photo-1509551388413-e18d0ac5d495?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/pants/pants-1.webp'
         ],
         sizes: ['S', 'M', 'L', 'XL']
       }
@@ -507,7 +507,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1499,
         comparePrice: 1899,
         images: [
-          'https://images.unsplash.com/photo-1624222247344-550fb60583dc?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['32', '34', '36', '38']
       },
@@ -516,7 +516,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1499,
         comparePrice: 1899,
         images: [
-          'https://images.unsplash.com/photo-1624222247344-550fb60583dc?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['32', '34', '36', '38']
       }
@@ -540,7 +540,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2499,
         comparePrice: 2999,
         images: [
-          'https://images.unsplash.com/photo-1511499767150-a48a237f0083?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       },
@@ -549,7 +549,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2499,
         comparePrice: 2999,
         images: [
-          'https://images.unsplash.com/photo-1572635196237-14b3f281503f?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       }
@@ -573,7 +573,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1299,
         comparePrice: 1699,
         images: [
-          'https://images.unsplash.com/photo-1627123424574-724758594e93?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       },
@@ -582,7 +582,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1299,
         comparePrice: 1699,
         images: [
-          'https://images.unsplash.com/photo-1627123424574-724758594e93?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       }
@@ -606,7 +606,7 @@ const productsToSeed: ProductSeed[] = [
         price: 4999,
         comparePrice: 5999,
         images: [
-          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['40mm']
       },
@@ -615,7 +615,7 @@ const productsToSeed: ProductSeed[] = [
         price: 4999,
         comparePrice: 5999,
         images: [
-          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['40mm']
       }
@@ -639,7 +639,7 @@ const productsToSeed: ProductSeed[] = [
         price: 4499,
         comparePrice: 5499,
         images: [
-          'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['45 Litres']
       }
@@ -663,7 +663,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1399,
         comparePrice: 1799,
         images: [
-          'https://images.unsplash.com/photo-1576871337632-b9aef4c17ab9?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['One Size']
       },
@@ -672,7 +672,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1399,
         comparePrice: 1799,
         images: [
-          'https://images.unsplash.com/photo-1576871337632-b9aef4c17ab9?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['One Size']
       }
@@ -696,7 +696,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1599,
         comparePrice: 1999,
         images: [
-          'https://images.unsplash.com/photo-1611591475847-a84126d4ca9d?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['M', 'L']
       }
@@ -720,7 +720,7 @@ const productsToSeed: ProductSeed[] = [
         price: 899,
         comparePrice: 1199,
         images: [
-          'https://images.unsplash.com/photo-1606503829068-196e838ff40c?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['Standard']
       },
@@ -729,7 +729,7 @@ const productsToSeed: ProductSeed[] = [
         price: 899,
         comparePrice: 1199,
         images: [
-          'https://images.unsplash.com/photo-1606503829068-196e838ff40c?q=80&w=1000&auto=format&fit=crop'
+          '/images/placeholders/product-fallback.jpeg'
         ],
         sizes: ['Standard']
       }
@@ -753,7 +753,7 @@ const productsToSeed: ProductSeed[] = [
         price: 799,
         comparePrice: 999,
         images: [
-          'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Adjustable']
       },
@@ -762,7 +762,7 @@ const productsToSeed: ProductSeed[] = [
         price: 799,
         comparePrice: 999,
         images: [
-          'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Adjustable']
       }
@@ -786,7 +786,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1999,
         comparePrice: 2499,
         images: [
-          'https://images.unsplash.com/photo-1608256246200-53e635b5b65f?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['180x35 cm']
       }
@@ -810,7 +810,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1199,
         comparePrice: 1599,
         images: [
-          'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['19cm', '21cm']
       }
@@ -834,7 +834,7 @@ const productsToSeed: ProductSeed[] = [
         price: 3799,
         comparePrice: 4599,
         images: [
-          'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['Standard']
       }
@@ -858,7 +858,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1699,
         comparePrice: 2199,
         images: [
-          'https://images.unsplash.com/photo-1589756823695-278bc923f962?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['6cm Wide']
       },
@@ -867,7 +867,7 @@ const productsToSeed: ProductSeed[] = [
         price: 1699,
         comparePrice: 2199,
         images: [
-          'https://images.unsplash.com/photo-1589756823695-278bc923f962?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['6cm Wide']
       }
@@ -891,7 +891,7 @@ const productsToSeed: ProductSeed[] = [
         price: 2699,
         comparePrice: 3299,
         images: [
-          'https://images.unsplash.com/photo-1572635196237-14b3f281503f?q=80&w=1000&auto=format&fit=crop'
+          '/images/products/accessories/accessory-1.webp'
         ],
         sizes: ['58mm Standard']
       }

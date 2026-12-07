@@ -9,7 +9,7 @@ import { useFavouritesStore } from '@/store/useFavouritesStore';
 import { useCategories } from '@/hooks/admin/useCategories';
 import { useBrands } from '@/hooks/admin/useBrands';
 import { Skeleton } from '@/components/ui/skeleton';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 interface ProductSuggestionsProps {
   currentProductId: string;
@@ -39,14 +39,16 @@ function SuggestionCard({ product, categoryDisplayName }: SuggestionCardProps) {
       : 0;
 
   // Resolve thumbnail and second image
-  const primaryImage = defaultVariant?.images?.[0] || product.thumbnail || '/images/product-1.jpeg';
+  const categoryHint = categoryDisplayName || product.name;
+  const primaryImage = resolveSafeImageUrl(defaultVariant?.images?.[0] || product.thumbnail, { category: categoryHint });
   const allImages = defaultVariant?.images || [];
-  const secondImage =
-    allImages.length > 1 && allImages[1] !== primaryImage
+  const rawSecondImage =
+    allImages.length > 1 && allImages[1] !== defaultVariant?.images?.[0]
       ? allImages[1]
-      : product.thumbnail && product.thumbnail !== primaryImage
+      : product.thumbnail && product.thumbnail !== defaultVariant?.images?.[0]
       ? product.thumbnail
       : null;
+  const secondImage = rawSecondImage ? resolveSafeImageUrl(rawSecondImage, { category: categoryHint }) : null;
 
   const isFav = isFavourite(product.id, defaultVariant?.color || null);
   const slug = product.slug || product.id;
@@ -78,20 +80,28 @@ function SuggestionCard({ product, categoryDisplayName }: SuggestionCardProps) {
       <div className="relative w-full aspect-[3/4] bg-[#f2f2f2] overflow-hidden mb-3">
         {/* Primary image */}
         <img
-          src={optimizeCloudinaryUrl(primaryImage)}
+          src={primaryImage}
           alt={product.name}
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = resolveSafeImageUrl(null, { category: categoryHint });
+          }}
           className={`w-full h-full object-cover object-top transition-all duration-300 ${
             isOutOfStock ? 'grayscale contrast-110 brightness-[0.78]' : ''
           } ${
-            secondImage ? 'group-hover:opacity-0' : ''
+            secondImage && secondImage !== primaryImage ? 'group-hover:opacity-0' : ''
           }`}
         />
 
         {/* Second image (hover reveal) */}
-        {secondImage && (
+        {secondImage && secondImage !== primaryImage && (
           <img
-            src={optimizeCloudinaryUrl(secondImage)}
+            src={secondImage}
             alt={`${product.name} alternate view`}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = resolveSafeImageUrl(null, { category: categoryHint });
+            }}
             className={`absolute inset-0 w-full h-full object-cover object-top opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none ${
               isOutOfStock ? 'grayscale contrast-110 brightness-[0.78]' : ''
             }`}

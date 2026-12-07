@@ -701,7 +701,8 @@ export default function AdminBrandPage() {
                           alt="Brand logo preview"
                           className="h-full w-full object-contain"
                           onError={(e) => {
-                            e.currentTarget.src = 'https://placehold.co/120x120?text=Invalid+Logo';
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/images/brands/yox-logo.png';
                           }}
                         />
                       </div>

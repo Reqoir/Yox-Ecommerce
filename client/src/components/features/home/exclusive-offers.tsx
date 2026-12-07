@@ -18,7 +18,7 @@ import {
   Gift,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { DEFAULT_BANNER_FALLBACK, resolveSafeImageUrl } from '@/lib/image-fallback';
 
 interface FormattedProduct {
   id: string;
@@ -123,8 +123,8 @@ export function ExclusiveOffers() {
     price: p.discountedPrice,
     oldPrice: p.originalPrice > p.discountedPrice ? p.originalPrice : null,
     title: p.name,
-    image: p.thumbnail ? optimizeCloudinaryUrl(p.thumbnail) : '/images/product-1.jpeg',
-    secondImage: p.secondImage || p.images?.[1] ? optimizeCloudinaryUrl(p.secondImage || p.images?.[1]!) : null,
+    image: resolveSafeImageUrl(p.thumbnail, { category: p.name }),
+    secondImage: p.secondImage || p.images?.[1] ? resolveSafeImageUrl(p.secondImage || p.images?.[1], { category: p.name }) : null,
     slug: p.slug || p.id,
     discountPercentage: p.discountPercentage,
     inStock: p.inStock !== false,
@@ -361,11 +361,11 @@ export function ExclusiveOffers() {
                     {currentOffer.banner.mobileImageUrl && (
                       <source
                         media="(max-width: 640px)"
-                        srcSet={optimizeCloudinaryUrl(currentOffer.banner.mobileImageUrl, 1200)}
+                        srcSet={resolveSafeImageUrl(currentOffer.banner.mobileImageUrl, { fallback: DEFAULT_BANNER_FALLBACK, width: 1200 })}
                       />
                     )}
                     <Image
-                      src={optimizeCloudinaryUrl(currentOffer.banner.imageUrl, 2000)}
+                      src={resolveSafeImageUrl(currentOffer.banner.imageUrl, { fallback: DEFAULT_BANNER_FALLBACK, width: 2000 })}
                       alt={currentOffer.banner.title || currentOffer.title}
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 1500px"

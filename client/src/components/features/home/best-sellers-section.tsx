@@ -5,7 +5,7 @@ import { useProducts } from '@/hooks/admin/useProducts';
 import { useQuery } from '@tanstack/react-query';
 import { offersApi } from '@/api/admin/offers';
 import { calculateBestOffer } from '@/lib/offers';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 import { HomeProductRail } from '@/components/features/home/home-product-rail';
 
 function isBestSeller(product: any) {
@@ -68,8 +68,8 @@ export function BestSellersSection() {
         comparePrice: strikePrice ? strikePrice.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : null,
         badge,
         badgeColor,
-        image: allImages[0] ? optimizeCloudinaryUrl(allImages[0]) : '/images/product-1.jpeg',
-        secondImage: allImages[1] ? optimizeCloudinaryUrl(allImages[1]) : null,
+        image: resolveSafeImageUrl(allImages[0], { category: p.name }),
+        secondImage: allImages[1] ? resolveSafeImageUrl(allImages[1], { category: p.name }) : null,
         href: `/product/${p.slug || p.id}`,
         colors: allColors,
         isOutOfStock: variants.length === 0 || variants.every((v: any) => (v.stock === undefined ? 0 : v.stock) <= 0),

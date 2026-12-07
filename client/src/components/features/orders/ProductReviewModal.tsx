@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Star, X, Loader2, Sparkles, CheckCircle2 } from 'lucide-react';
 import { reviewsApi, ReviewData } from '@/lib/api/reviews';
 import { toast } from 'sonner';
+import { resolveSafeImageUrl } from '@/lib/image-fallback';
 
 interface ProductReviewModalProps {
   isOpen: boolean;
@@ -116,10 +117,11 @@ export function ProductReviewModal({
         {/* Product Snapshot */}
         <div className="px-6 py-3.5 bg-gray-50/80 dark:bg-neutral-800/50 border-b border-gray-100 dark:border-neutral-800 flex items-center gap-3.5">
           <img
-            src={product.imageUrl || '/images/product-1.jpeg'}
+            src={resolveSafeImageUrl(product.imageUrl, { category: product.productName })}
             alt={product.productName}
             onError={(e) => {
-              (e.target as HTMLImageElement).src = '/images/product-1.jpeg';
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = resolveSafeImageUrl(null, { category: product.productName });
             }}
             className="w-12 h-14 object-cover rounded-lg bg-white border border-gray-200 dark:border-neutral-700 shrink-0"
           />

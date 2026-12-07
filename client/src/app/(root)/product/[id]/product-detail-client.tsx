@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Skeleton } from '@/components/ui/skeleton';
+import { resolveSafeImageList, resolveSafeImageUrl } from '@/lib/image-fallback';
 import { 
   Heart, 
   Tag, 
@@ -280,11 +281,14 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
     )
   );
 
-  const images = activeVariant?.images && activeVariant.images.length > 0
+  const rawImages = activeVariant?.images && activeVariant.images.length > 0
     ? activeVariant.images
-    : product.thumbnail 
-      ? [product.thumbnail] 
-      : ['/images/product-1.jpeg'];
+    : product.thumbnail
+      ? [product.thumbnail]
+      : [];
+  const images = resolveSafeImageList(rawImages, {
+    category: typeof product.categoryId === 'string' ? product.categoryId : product.name,
+  });
 
   const currentPrice = activeVariant?.price || 0;
   const originalPrice = activeVariant?.comparePrice || null;
@@ -336,7 +340,7 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
       color: currentColor,
       name: product.name,
       category: typeof product.categoryId === 'string' ? product.categoryId : 'Apparel',
-      image: images[0] || product.thumbnail || '/images/product-1.jpeg',
+      image: resolveSafeImageUrl(images[0] || product.thumbnail, { category: product.name }),
       price: currentPrice,
       comparePrice: originalPrice || undefined,
       inStock: !isOutOfStock,
@@ -627,9 +631,12 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                     const colorVariant = variants.find(
                       (v) => v.color === color && v.images && v.images.length > 0
                     ) || variants.find((v) => v.color === color);
-                    const colorImg = (colorVariant?.images && colorVariant.images.length > 0)
+                    const rawColorImg = (colorVariant?.images && colorVariant.images.length > 0)
                       ? colorVariant.images[0]
-                      : product.thumbnail || '/images/product-1.jpeg';
+                      : product.thumbnail;
+                    const colorImg = resolveSafeImageUrl(rawColorImg, {
+                      category: typeof product.categoryId === 'string' ? product.categoryId : product.name,
+                    });
 
                     return (
                       <button
@@ -651,6 +658,12 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                           <img
                             src={colorImg}
                             alt=""
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = resolveSafeImageUrl(null, {
+                                category: typeof product.categoryId === 'string' ? product.categoryId : product.name,
+                              });
+                            }}
                             className="h-full w-full object-cover object-top"
                           />
                         </span>

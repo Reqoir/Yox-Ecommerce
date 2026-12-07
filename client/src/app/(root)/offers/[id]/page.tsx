@@ -4,6 +4,7 @@ import React, { use, useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { DEFAULT_BANNER_FALLBACK, resolveSafeImageUrl } from '@/lib/image-fallback';
 import {
   Clock,
   Sparkles,
@@ -243,11 +244,18 @@ export default function OfferDetailPage({ params }: { params: Promise<{ id: stri
           {offer.banner?.imageUrl ? (
             <picture className="w-full h-full block">
               {offer.banner.mobileImageUrl && (
-                <source media="(max-width: 640px)" srcSet={optimizeCloudinaryUrl(offer.banner.mobileImageUrl, 1200)} />
+                <source
+                  media="(max-width: 640px)"
+                  srcSet={resolveSafeImageUrl(offer.banner.mobileImageUrl, { fallback: DEFAULT_BANNER_FALLBACK, width: 1200 })}
+                />
               )}
               <img
-                src={optimizeCloudinaryUrl(offer.banner.imageUrl, 2000)}
+                src={resolveSafeImageUrl(offer.banner.imageUrl, { fallback: DEFAULT_BANNER_FALLBACK, width: 2000 })}
                 alt={offer.banner.title || offer.title}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = DEFAULT_BANNER_FALLBACK;
+                }}
                 className="w-full h-full object-cover object-center"
               />
             </picture>
@@ -352,8 +360,12 @@ export default function OfferDetailPage({ params }: { params: Promise<{ id: stri
                       {product.thumbnail ? (
                         <>
                           <img
-                            src={optimizeCloudinaryUrl(product.thumbnail)}
+                            src={resolveSafeImageUrl(product.thumbnail, { category: product.name })}
                             alt={product.name}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = resolveSafeImageUrl(null, { category: product.name });
+                            }}
                             className={`w-full h-full object-cover object-top transition-all duration-300 ${
                               product.inStock === false ? 'grayscale' : ''
                             } ${
@@ -364,8 +376,12 @@ export default function OfferDetailPage({ params }: { params: Promise<{ id: stri
                           />
                           {(product.secondImage || (product.images && product.images.length > 1 && product.images[1] !== product.thumbnail)) && (
                             <img
-                              src={optimizeCloudinaryUrl(product.secondImage || product.images![1])}
+                              src={resolveSafeImageUrl(product.secondImage || product.images![1], { category: product.name })}
                               alt={`${product.name} alternate view`}
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = resolveSafeImageUrl(null, { category: product.name });
+                              }}
                               className={`absolute inset-0 w-full h-full object-cover object-top opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none ${
                                 product.inStock === false ? 'grayscale' : ''
                               }`}
