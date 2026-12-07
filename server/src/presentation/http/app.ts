@@ -52,6 +52,7 @@ export const createApp = (): Application => {
       allowedHeaders: [
         'Content-Type',
         'Authorization',
+        'X-Auth-Scope',
         'X-Request-ID',
         'X-Razorpay-Signature',
         'X-Razorpay-Event-Id',

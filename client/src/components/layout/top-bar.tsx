@@ -150,6 +150,9 @@ function AnnouncementSlide({ slide, active }: { slide: AnnouncementItem; active:
       </a>
     );
   }
+  if (!slide.link.startsWith('/') || slide.link.startsWith('//')) {
+    return <span className={className}>{slide.text}</span>;
+  }
   return (
     <Link href={slide.link} className={`${className} hover:underline`} tabIndex={active ? 0 : -1}>
       {slide.text}
