@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import Link from 'next/link';
-import { TbTruckDelivery, TbCurrentLocation } from 'react-icons/tb';
+import { TbTruckDelivery } from 'react-icons/tb';
 import { MdHeadphones } from 'react-icons/md';
 import { AlertTriangle } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { announcementItems, AnnouncementItem } from '@/api/admin/settings';
+
+const SLIDE_DISPLAY_MS = 3000;
+const SLIDE_TRANSITION_MS = 620;
 
 export const TOPBAR_COLOR_OPTIONS = [
   { label: 'Sleek Jet Black (Classic)', value: '#000000', hex: '#000000' },
@@ -47,27 +50,78 @@ export function resolveTopBarColor(color?: string): string {
 }
 
 export function TopBar() {
-  const { config, fetchSettings } = useStoreSettingsStore();
+  const { config, hasLoaded, fetchSettings } = useStoreSettingsStore();
 
   useEffect(() => {
     fetchSettings();
   }, [fetchSettings]);
 
   const resolvedBg = resolveTopBarColor(config.announcementBgColor);
-  const slides = config.announcementEnabled ? announcementItems(config) : [];
+  const slides = useMemo(
+    () => (config.announcementEnabled ? announcementItems(config) : []),
+    [config]
+  );
+  const slidesKey = useMemo(
+    () => slides.map((s) => `${s.text}::${s.link}`).join('|'),
+    [slides]
+  );
+
   const [slideIndex, setSlideIndex] = useState(0);
+  const [prevIndex, setPrevIndex] = useState(-1);
+  const [isPaused, setIsPaused] = useState(false);
+  const clearPrevTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSlideIndex(0);
-  }, [slides.length, config.announcementText]);
+    setPrevIndex(-1);
+    if (clearPrevTimerRef.current !== null) {
+      window.clearTimeout(clearPrevTimerRef.current);
+      clearPrevTimerRef.current = null;
+    }
+  }, [slidesKey]);
 
   useEffect(() => {
-    if (slides.length < 2) return;
-    const timer = window.setInterval(() => {
-      setSlideIndex((current) => (current + 1) % slides.length);
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [slides.length]);
+    if (slides.length < 2 || isPaused) return;
+    const interval = window.setInterval(() => {
+      setSlideIndex((current) => {
+        const next = (current + 1) % slides.length;
+        setPrevIndex(current);
+        if (clearPrevTimerRef.current !== null) {
+          window.clearTimeout(clearPrevTimerRef.current);
+        }
+        clearPrevTimerRef.current = window.setTimeout(() => {
+          setPrevIndex(-1);
+          clearPrevTimerRef.current = null;
+        }, SLIDE_TRANSITION_MS + 40);
+        return next;
+      });
+    }, SLIDE_DISPLAY_MS);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [slides.length, isPaused]);
+
+  useEffect(() => {
+    return () => {
+      if (clearPrevTimerRef.current !== null) {
+        window.clearTimeout(clearPrevTimerRef.current);
+      }
+    };
+  }, []);
+
+  const currencySymbol = config.currencySymbol || '₹';
+  const threshold = Number(config.freeShippingThreshold) || 0;
+  const standardFee = Number(config.standardShippingFee) || 0;
+  const shippingLabel = !hasLoaded
+    ? 'Fast Nationwide Delivery'
+    : threshold > 0 && standardFee > 0
+      ? `Free Shipping on Orders Above ${currencySymbol}${threshold.toLocaleString('en-IN')}`
+      : 'Free Shipping Nationwide';
+  const shippingTitle =
+    hasLoaded && threshold > 0 && standardFee > 0
+      ? `Free delivery on orders ${currencySymbol}${threshold.toLocaleString('en-IN')} or more. Standard delivery fee: ${currencySymbol}${standardFee.toLocaleString('en-IN')}.`
+      : undefined;
 
   return (
     <>
@@ -80,56 +134,73 @@ export function TopBar() {
       )}
 
       {/* Main Announcement & Store Features Bar */}
-      <div 
-        className="w-full text-white min-h-[28px] sm:h-8 py-1 sm:py-0 flex items-center justify-center transition-colors duration-300 border-b border-white/10"
+      <div
+        className="w-full text-white min-h-[34px] sm:h-9 py-1.5 sm:py-0 flex items-center justify-center transition-colors duration-300 border-b border-white/10"
         style={{ backgroundColor: resolvedBg }}
       >
-        <div className="w-[98%] max-w-[1500px] px-3 sm:px-4 md:px-0 mx-auto flex items-center justify-between text-[11px] sm:text-xs">
+        <div className="w-full max-w-[1500px] px-3 sm:px-5 mx-auto flex items-center justify-between gap-3 text-[11px] sm:text-xs">
 
-          {/* Left: Free Shipping Badge */}
-          <div className="hidden sm:flex items-center gap-2 text-white/90 shrink-0">
-            <TbTruckDelivery className="text-base text-emerald-400" />
-            <span>
-              100% Free Shipping on All Orders Nationwide
-            </span>
+          {/* Left (Desktop/Tablet): Authoritative Shipping Threshold */}
+          <div
+            className="hidden sm:flex items-center gap-1.5 text-white/90 shrink-0 font-medium tracking-[0.01em]"
+            title={shippingTitle}
+          >
+            <TbTruckDelivery className="text-[15px] text-emerald-400 shrink-0" />
+            <span>{shippingLabel}</span>
           </div>
 
-          {/* Center: Live Dynamic Announcement Banner */}
-          <div className="relative h-5 flex-1 overflow-hidden px-1 sm:px-3">
+          {/* Center (All Viewports — Main Focus): Cyclic Horizontal Announcement Slider */}
+          <div
+            className="relative min-h-[22px] sm:h-6 flex-1 min-w-0 overflow-hidden px-1 sm:px-4"
+            onMouseEnter={() => setIsPaused(true)}
+            onMouseLeave={() => setIsPaused(false)}
+            onFocusCapture={() => setIsPaused(true)}
+            onBlurCapture={() => setIsPaused(false)}
+            aria-live="polite"
+          >
             {slides.length > 0 ? (
-              slides.map((slide, index) => (
-                <div
-                  key={`${slide.text}-${index}`}
-                  className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-in-out motion-reduce:transition-none"
-                  style={{ transform: `translateX(${(index - slideIndex) * 100}%)` }}
-                  aria-hidden={index !== slideIndex}
-                >
-                  <AnnouncementSlide slide={slide} active={index === slideIndex} />
-                </div>
-              ))
+              slides.map((slide, index) => {
+                const isActive = index === slideIndex;
+                const isLeaving = index === prevIndex && !isActive;
+                const translateClass = isActive
+                  ? 'translate-x-0 opacity-100 z-10'
+                  : isLeaving
+                    ? '-translate-x-full opacity-100 z-0'
+                    : 'translate-x-full opacity-0 pointer-events-none';
+                const transitionClass =
+                  isActive || isLeaving
+                    ? 'transition-transform duration-[600ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+                    : 'transition-none';
+
+                return (
+                  <div
+                    key={`${slide.text}-${index}`}
+                    className={`absolute inset-0 flex items-center justify-center ${transitionClass} ${translateClass}`}
+                    aria-hidden={!isActive}
+                  >
+                    <AnnouncementSlide slide={slide} active={isActive} />
+                  </div>
+                );
+              })
             ) : (
-              <span className="flex h-full items-center justify-center text-center font-medium text-white/80 text-[10.5px] leading-snug sm:text-[11px] md:text-xs">
-                Welcome to {config.storeName} — {config.tagline}
+              <span className="flex h-full items-center justify-center text-center font-medium text-white/85 text-[11px] leading-snug tracking-[0.015em] sm:text-xs truncate">
+                {config.storeName} — {config.tagline}
               </span>
             )}
           </div>
 
-          {/* Right: Support Contact */}
-          <div className="hidden md:flex items-center gap-4 text-white/80 shrink-0">
+          {/* Right (Desktop): Clickable Support Contact (Static country label removed) */}
+          <div className="hidden md:flex items-center shrink-0 text-white/85 font-medium tracking-[0.01em]">
             {config.supportPhone && (
               <a
-                href={`tel:${config.supportPhone}`}
-                className="flex items-center gap-1 hover:text-white transition-colors"
+                href={`tel:${config.supportPhone.replace(/\s+/g, '')}`}
+                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
                 title="Customer Care"
               >
-                <MdHeadphones className="text-sm text-primary-foreground" />
-                <span>{config.supportPhone}</span>
+                <MdHeadphones className="text-sm text-amber-300 shrink-0" />
+                <span>Need help? {config.supportPhone}</span>
               </a>
             )}
-            <div className="flex items-center gap-1 hover:text-white cursor-pointer">
-              <TbCurrentLocation className="text-sm" />
-              <span>India</span>
-            </div>
           </div>
 
         </div>
@@ -139,7 +210,8 @@ export function TopBar() {
 }
 
 function AnnouncementSlide({ slide, active }: { slide: AnnouncementItem; active: boolean }) {
-  const className = 'inline-flex max-w-full items-center justify-center truncate text-center text-[10.5px] font-medium leading-snug text-amber-300 sm:text-[11px] md:text-xs';
+  const className =
+    'inline-flex max-w-full items-center justify-center text-center text-[11px] font-semibold tracking-[0.02em] leading-snug text-amber-300 sm:text-xs line-clamp-1 sm:truncate';
   if (!slide.link) {
     return <span className={className}>{slide.text}</span>;
   }
