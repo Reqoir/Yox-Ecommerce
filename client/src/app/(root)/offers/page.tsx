@@ -161,70 +161,29 @@ export default function OffersPage() {
       {/* Main Container */}
       <div className="w-[98%] max-w-[1500px] 2xl:max-w-[1700px] 3xl:max-w-[1920px] mx-auto px-4 md:px-8 pt-6 sm:pt-10">
         
-        {/* Spotlight Hero Banner - Fully Responsive across Mobile, Tablet, Laptop, and TV */}
+        {/* Spotlight Hero Banner - Pure Image, Original Aspect Ratio (2079 × 756), Responsive */}
         {currentSpotlight && (
           <div className="mb-10 sm:mb-14">
             <div
-              className="relative w-full rounded-sm overflow-hidden bg-gray-950 shadow-sm border border-gray-200 aspect-[4/5] sm:aspect-[16/8] lg:aspect-[21/9] xl:aspect-[24/9] min-h-[420px] sm:min-h-[380px] max-h-[560px] 2xl:max-h-[620px] group transition-all"
+              className="relative w-full rounded-sm overflow-hidden bg-neutral-100 shadow-sm border border-gray-200 aspect-[2079/756] group transition-all"
               onMouseEnter={() => setIsSpotlightHovered(true)}
               onMouseLeave={() => setIsSpotlightHovered(false)}
             >
-              {/* Background Imagery */}
-              <img
-                src={resolveSafeImageUrl(currentSpotlight.banner?.imageUrl, { fallback: '/images/banners/linen-editorial.png' })}
-                alt={currentSpotlight.title}
-                className="w-full h-full object-cover object-center transition-transform duration-1000 ease-out group-hover:scale-105"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = DEFAULT_BANNER_FALLBACK;
-                }}
-              />
-
-              {/* High-Contrast Gradient Backdrop for Flawless Text Readability */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/75 to-black/20 sm:bg-gradient-to-r sm:from-black/95 sm:via-black/75 sm:to-transparent flex flex-col justify-end sm:justify-center p-5 sm:p-8 md:p-10 lg:p-14 text-white z-10">
-                
-                {/* Badges Bar */}
-                <div className="flex flex-wrap items-center gap-2 mb-2 sm:mb-3">
-                  <span className="font-mono text-[10px] sm:text-xs font-medium tracking-[0.18em] uppercase text-white/90 bg-white/15 backdrop-blur-md px-2.5 py-1 border border-white/20">
-                    {currentSpotlight.badgeText || (currentSpotlight.offerType === 'CELEBRATION' ? 'FESTIVE SPECIAL' : `${currentSpotlight.offerType} PROMOTION`)}
-                  </span>
-
-                  <span className="font-mono text-[10px] sm:text-xs font-semibold tracking-wider text-amber-300 bg-black/60 backdrop-blur-md px-2.5 py-1 border border-amber-400/30">
-                    {currentSpotlight.discountType === 'PERCENTAGE'
-                      ? `${currentSpotlight.discountValue}% OFF`
-                      : `FLAT ₹${currentSpotlight.discountValue} OFF`}
-                  </span>
-
-                  {currentSpotlight.minOrderValue && currentSpotlight.minOrderValue > 0 && (
-                    <span className="hidden sm:inline-block font-mono text-[10px] sm:text-xs text-white/70 px-2 py-1">
-                      Min. Order ₹{currentSpotlight.minOrderValue}
-                    </span>
-                  )}
-                </div>
-
-                {/* Campaign Headline */}
-                <h2 className="text-xl sm:text-3xl md:text-4xl lg:text-5xl 2xl:text-6xl font-serif font-light tracking-tight uppercase text-white max-w-2xl leading-[1.12] drop-shadow-md">
-                  {currentSpotlight.banner?.title || currentSpotlight.title}
-                </h2>
-
-                {/* Campaign Description - Clear, Bright, and Legible */}
-                <p className="text-xs sm:text-sm md:text-base text-gray-100 font-normal leading-relaxed drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] mt-2 sm:mt-2.5 max-w-xl line-clamp-2">
-                  {currentSpotlight.banner?.subtitle ||
-                    currentSpotlight.description ||
-                    'Curated seasonal discounts across handcrafted and contemporary apparel.'}
-                </p>
-
-                {/* Action Buttons */}
-                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 mt-4 sm:mt-6">
-                  <Link
-                    href={`/offers/${currentSpotlight.id}`}
-                    className="inline-flex items-center gap-2 bg-white text-black hover:bg-neutral-200 font-semibold text-xs sm:text-sm tracking-wider uppercase px-5 sm:px-7 py-2.5 sm:py-3 transition-all cursor-pointer"
-                  >
-                    <span>View Campaign Products</span>
-                    <ArrowRight size={14} />
-                  </Link>
-                </div>
-              </div>
+              <Link
+                href={`/offers/${currentSpotlight.id}`}
+                className="block w-full h-full"
+                aria-label={currentSpotlight.title}
+              >
+                <img
+                  src={resolveSafeImageUrl(currentSpotlight.banner?.imageUrl, { fallback: '/images/banners/linen-editorial.png' })}
+                  alt={currentSpotlight.title}
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = DEFAULT_BANNER_FALLBACK;
+                  }}
+                />
+              </Link>
 
               {/* Slider Controls (If multiple spotlight offers exist) */}
               {spotlightOffers.length > 1 && (

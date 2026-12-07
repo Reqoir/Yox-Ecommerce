@@ -116,9 +116,6 @@ export default function AdminOffersPage() {
 
   // Banner fields
   const [bannerImageUrl, setBannerImageUrl] = useState('');
-  const [bannerTitle, setBannerTitle] = useState('');
-  const [bannerSubtitle, setBannerSubtitle] = useState('');
-  const [bannerCtaText, setBannerCtaText] = useState('Shop Offer');
   const [bannerCtaLink, setBannerCtaLink] = useState('');
   const [bannerPosition, setBannerPosition] = useState<BannerPosition>('BANNER_STRIP');
   const [showBannerOnHome, setShowBannerOnHome] = useState(true);
@@ -255,9 +252,6 @@ export default function AdminOffersPage() {
     setPriority(1);
     setIsActive(true);
     setBannerImageUrl('');
-    setBannerTitle('');
-    setBannerSubtitle('');
-    setBannerCtaText('Explore Offer');
     setBannerCtaLink('');
     setBannerPosition('BANNER_STRIP');
     setShowBannerOnHome(true);
@@ -294,9 +288,6 @@ export default function AdminOffersPage() {
     setPriority(offer.priority);
     setIsActive(offer.isActive);
     setBannerImageUrl(offer.banner?.imageUrl || '');
-    setBannerTitle(offer.banner?.title || '');
-    setBannerSubtitle(offer.banner?.subtitle || '');
-    setBannerCtaText(offer.banner?.ctaText || 'Explore Offer');
     setBannerCtaLink(offer.banner?.ctaLink || `/offers/${offer.id}`);
     setBannerPosition(offer.banner?.position || 'BANNER_STRIP');
     setShowBannerOnHome(offer.banner?.showOnHome ?? true);
@@ -354,9 +345,6 @@ export default function AdminOffersPage() {
       isActive,
       banner: bannerImageUrl.trim() ? {
         imageUrl: bannerImageUrl.trim(),
-        title: bannerTitle.trim() || null,
-        subtitle: bannerSubtitle.trim() || null,
-        ctaText: bannerCtaText.trim() || 'Explore Offer',
         ctaLink: bannerCtaLink.trim() || '',
         position: bannerPosition,
         showOnHome: showBannerOnHome,
@@ -1177,9 +1165,12 @@ export default function AdminOffersPage() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-1 gap-1">
                       <label className="text-xs font-semibold text-foreground block">Banner Image</label>
                       <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-                        Please upload the banner in exactly 2079 × 756 size
+                        Recommended size: 2079 × 756 px
                       </span>
                     </div>
+                    <p className="text-[11px] text-muted-foreground mb-2">
+                      Upload a complete promotional banner containing your logo, offer text, and visual design. The storefront will display the uploaded image without additional text or buttons.
+                    </p>
                     <div className="flex gap-2">
                       <input
                         type="text"
@@ -1202,61 +1193,19 @@ export default function AdminOffersPage() {
                     </div>
                   </div>
 
-                  {/* Banner Live Preview */}
+                  {/* Banner Live Preview (Image Only) */}
                   {(() => {
                     const safeBannerUrl = sanitizeHttpUrl(bannerImageUrl, { allowRelative: true });
                     return safeBannerUrl ? (
-                      <div className="relative aspect-[11/4] w-full rounded-md overflow-hidden bg-gray-900 border">
-                        <img src={safeBannerUrl} alt="Banner Preview" className="w-full h-full object-cover opacity-80" />
-                        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent flex flex-col justify-center p-4 sm:p-6 text-white">
-                          <span className="text-[10px] uppercase font-bold tracking-widest text-amber-400 mb-1">
-                            {badgeText || `${discountValue}% OFF`}
-                          </span>
-                          <h4 className="text-lg sm:text-2xl font-black">{bannerTitle || title}</h4>
-                          <p className="text-xs sm:text-sm text-gray-200 line-clamp-1 max-w-sm mt-0.5">{bannerSubtitle || description}</p>
-                          <div className="mt-3">
-                            <span className="inline-flex items-center gap-1 bg-background text-foreground text-xs font-bold px-3 py-1 rounded border border-border">
-                              {bannerCtaText || 'Explore Offer'} <ArrowRight size={12} />
-                            </span>
-                          </div>
-                        </div>
+                      <div className="relative aspect-[2079/756] w-full rounded-md overflow-hidden bg-neutral-100 border">
+                        <img
+                          src={safeBannerUrl}
+                          alt="Banner Preview"
+                          className="w-full h-full object-contain"
+                        />
                       </div>
                     ) : null;
                   })()}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-semibold text-foreground block mb-1">Banner Heading</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Flash Sale Ending Tonight"
-                        value={bannerTitle}
-                        onChange={(e) => setBannerTitle(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-[#1A2E4C]"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-foreground block mb-1">Banner Subheading</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Extra 20% off all apparel"
-                        value={bannerSubtitle}
-                        onChange={(e) => setBannerSubtitle(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-[#1A2E4C]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-foreground block mb-1">CTA Button Text</label>
-                    <input
-                      type="text"
-                      placeholder="Explore Offer"
-                      value={bannerCtaText}
-                      onChange={(e) => setBannerCtaText(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-[#1A2E4C]"
-                    />
-                  </div>
                 </div>
               </div>
 
