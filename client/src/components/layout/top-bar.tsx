@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { TbTruckDelivery, TbCurrentLocation } from 'react-icons/tb';
-import { MdOutlineLocationOn, MdHeadphones } from 'react-icons/md';
-import { AlertTriangle, Sparkles } from 'lucide-react';
+import { MdHeadphones } from 'react-icons/md';
+import { AlertTriangle } from 'lucide-react';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
+import { announcementItems, AnnouncementItem } from '@/api/admin/settings';
 
 export const TOPBAR_COLOR_OPTIONS = [
   { label: 'Sleek Jet Black (Classic)', value: '#000000', hex: '#000000' },
@@ -53,6 +54,20 @@ export function TopBar() {
   }, [fetchSettings]);
 
   const resolvedBg = resolveTopBarColor(config.announcementBgColor);
+  const slides = config.announcementEnabled ? announcementItems(config) : [];
+  const [slideIndex, setSlideIndex] = useState(0);
+
+  useEffect(() => {
+    setSlideIndex(0);
+  }, [slides.length, config.announcementText]);
+
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const timer = window.setInterval(() => {
+      setSlideIndex((current) => (current + 1) % slides.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [slides.length]);
 
   return (
     <>
@@ -80,22 +95,20 @@ export function TopBar() {
           </div>
 
           {/* Center: Live Dynamic Announcement Banner */}
-          <div className="flex-1 text-center px-1 sm:px-3 flex items-center justify-center">
-            {config.announcementEnabled ? (
-              config.announcementLink ? (
-                <Link
-                  href={config.announcementLink}
-                  className="inline-flex items-center justify-center text-center font-medium hover:underline text-amber-300 transition-colors text-[10.5px] sm:text-[11px] md:text-xs leading-snug sm:leading-normal"
+          <div className="relative h-5 flex-1 overflow-hidden px-1 sm:px-3">
+            {slides.length > 0 ? (
+              slides.map((slide, index) => (
+                <div
+                  key={`${slide.text}-${index}`}
+                  className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-in-out motion-reduce:transition-none"
+                  style={{ transform: `translateX(${(index - slideIndex) * 100}%)` }}
+                  aria-hidden={index !== slideIndex}
                 >
-                  <span>{config.announcementText}</span>
-                </Link>
-              ) : (
-                <span className="inline-flex items-center justify-center text-center font-medium text-amber-300 text-[10.5px] sm:text-[11px] md:text-xs leading-snug sm:leading-normal">
-                  <span>{config.announcementText}</span>
-                </span>
-              )
+                  <AnnouncementSlide slide={slide} active={index === slideIndex} />
+                </div>
+              ))
             ) : (
-              <span className="text-white/80 font-medium text-[10.5px] sm:text-[11px] md:text-xs leading-snug sm:leading-normal">
+              <span className="flex h-full items-center justify-center text-center font-medium text-white/80 text-[10.5px] leading-snug sm:text-[11px] md:text-xs">
                 Welcome to {config.storeName} — {config.tagline}
               </span>
             )}
@@ -122,5 +135,24 @@ export function TopBar() {
         </div>
       </div>
     </>
+  );
+}
+
+function AnnouncementSlide({ slide, active }: { slide: AnnouncementItem; active: boolean }) {
+  const className = 'inline-flex max-w-full items-center justify-center truncate text-center text-[10.5px] font-medium leading-snug text-amber-300 sm:text-[11px] md:text-xs';
+  if (!slide.link) {
+    return <span className={className}>{slide.text}</span>;
+  }
+  if (/^https?:\/\//i.test(slide.link)) {
+    return (
+      <a href={slide.link} className={`${className} hover:underline`} target="_blank" rel="noreferrer" tabIndex={active ? 0 : -1}>
+        {slide.text}
+      </a>
+    );
+  }
+  return (
+    <Link href={slide.link} className={`${className} hover:underline`} tabIndex={active ? 0 : -1}>
+      {slide.text}
+    </Link>
   );
 }

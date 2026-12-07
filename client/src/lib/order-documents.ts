@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { BackendOrder } from './api/orders';
 import { BackendShipment } from './api/shipments';
 import { escapeHtml, openSafeExternalUrl } from './html-escape';
@@ -26,7 +27,7 @@ export function printTaxInvoice(order: BackendOrder, shipment?: BackendShipment 
 
   const printWindow = window.open('', '_blank', 'width=950,height=800');
   if (!printWindow) {
-    alert('Please allow popups to view and print the invoice.');
+    toast.error('Please allow popups to view and print the invoice.');
     return;
   }
 
@@ -477,18 +478,18 @@ export function printTaxInvoice(order: BackendOrder, shipment?: BackendShipment 
 export function printShippingLabel(order: BackendOrder, shipment?: BackendShipment | null) {
   // If order has not been booked with Shiprocket or is cancelled, do not generate a shipping label
   if (order.orderStatus === 'PLACED') {
-    alert("Cannot print shipping label: This order has not been accepted or booked with Shiprocket yet.\n\nPlease click 'Accept & Book Shiprocket' first to generate courier booking and official AWB.");
+    toast.error('This order has not been booked with Shiprocket yet. Accept and book it before printing a shipping label.');
     return;
   }
   if (order.orderStatus === 'CANCELLED') {
-    alert("Cannot print shipping label for a cancelled order.");
+    toast.error('A cancelled order does not have a shipping label.');
     return;
   }
 
   // Real AWB tracking code assigned by courier
   const awbCode = shipment?.awbCode || shipment?.trackingNumber || order.trackingNumber;
   if (!awbCode) {
-    alert("No courier AWB tracking code assigned yet.\n\nPlease click 'Accept & Book Shiprocket' first.");
+    toast.error('No courier tracking code yet. Accept and book the shipment first.');
     return;
   }
 
@@ -500,7 +501,7 @@ export function printShippingLabel(order: BackendOrder, shipment?: BackendShipme
 
   const printWindow = window.open('', '_blank', 'width=650,height=800');
   if (!printWindow) {
-    alert('Please allow popups to print the shipping label.');
+    toast.error('Please allow popups to print the shipping label.');
     return;
   }
 

@@ -9,12 +9,14 @@ import { EmptyFavourites } from '@/components/features/favourites/empty-favourit
 import { Trash2, ArrowUpDown } from 'lucide-react';
 import { BsHandbag } from 'react-icons/bs';
 import { toast } from 'sonner';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { InfiniteScrollStatus } from '@/components/ui/infinite-scroll-status';
 
 type SortOption = 'default' | 'price-low' | 'price-high';
 
 export default function FavouritesPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog('store');
   const { items, clearFavourites, fetchWishlist, isLoading, isInitialized } = useFavouritesStore();
   const { addItem } = useCartStore();
 
@@ -180,10 +182,15 @@ export default function FavouritesPage() {
             {/* Clear Favourites Action */}
             <button
               onClick={async () => {
-                if (window.confirm('Are you sure you want to clear your favourites?')) {
-                  await clearFavourites();
-                  toast.success('Favourites list cleared');
-                }
+                const confirmed = await askConfirm({
+                  title: 'Clear your favourites?',
+                  description: 'This removes every saved item from your favourites.',
+                  confirmLabel: 'Clear favourites',
+                  cancelLabel: 'Keep items',
+                });
+                if (!confirmed) return;
+                await clearFavourites();
+                toast.success('Favourites list cleared');
               }}
               className="flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors py-1.5 px-2.5 rounded-sm font-medium border border-transparent hover:border-rose-100 cursor-pointer"
               title="Clear all favourites"
@@ -205,6 +212,7 @@ export default function FavouritesPage() {
       {/* Infinite Scroll Sentinel */}
       {hasMore && <div ref={sentinelRef} className="h-6 w-full" />}
 
+      {confirmDialog}
       <InfiniteScrollStatus
         currentCount={displayedItems.length}
         totalCount={sortedItems.length}

@@ -38,6 +38,10 @@ export const storeConfigSchema = z.object({
   announcementText: z.string().max(500).optional(),
   announcementLink: z.string().max(255).optional(),
   announcementBgColor: z.string().max(50).optional(),
+  announcements: z.array(z.object({
+    text: z.string().max(500),
+    link: z.string().max(255).optional(),
+  })).max(8).optional(),
 
   // Maintenance Mode
   maintenanceMode: z.boolean().optional(),

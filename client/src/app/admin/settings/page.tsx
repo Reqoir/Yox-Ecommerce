@@ -36,6 +36,8 @@ import {
   Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { announcementItems, AnnouncementItem, withAnnouncements } from '@/api/admin/settings';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { AdminChangePasswordCard } from '@/components/admin/AdminChangePasswordCard';
@@ -49,6 +51,7 @@ import { resolveTopBarColor, TOPBAR_COLOR_OPTIONS } from '@/components/layout/to
 type SettingsTab = 'general' | 'shipping' | 'payments' | 'returns' | 'announcement' | 'security';
 
 export default function AdminSettingsPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const { config, isLoading, isSaving, fetchSettings, updateSettings, resetToDefaults } = useStoreSettingsStore();
   const { user } = useAdminAuthStore();
 
@@ -56,7 +59,7 @@ export default function AdminSettingsPage() {
   const [formData, setFormData] = useState<StoreConfig>(config);
   const [hasInitialized, setHasInitialized] = useState(false);
   const [activeOffers, setActiveOffers] = useState<Offer[]>([]);
-  const [isCustomLink, setIsCustomLink] = useState(false);
+  const [previewSlide, setPreviewSlide] = useState(0);
 
   // Check URL query param for direct tab navigation (e.g. /admin/settings?tab=security)
   useEffect(() => {
@@ -88,34 +91,34 @@ export default function AdminSettingsPage() {
       });
   }, []);
 
-  // Determine which option is currently selected in the destination dropdown
-  const matchedKnownAction = useMemo(() => {
-    const link = formData.announcementLink;
-    if (link === '' || link === undefined || link === null) return 'none';
-    if (link === '/') return '/';
-    if (link === '/shop') return '/shop';
-    if (link === '/offers') return '/offers';
-    if (link === '/shop?tag=NEW') return '/shop?tag=NEW';
-    const foundOffer = activeOffers.find((o) => `/offers/${o.id}` === link);
-    if (foundOffer) return `/offers/${foundOffer.id}`;
-    return 'custom';
-  }, [formData.announcementLink, activeOffers]);
+  const messageRows: AnnouncementItem[] = formData.announcements?.length
+    ? formData.announcements
+    : announcementItems(formData).length
+      ? announcementItems(formData)
+      : [{ text: '', link: '' }];
 
-  const currentSelectValue = isCustomLink ? 'custom' : matchedKnownAction;
+  const savedMessages = announcementItems(formData);
 
-  const handleActionSelect = (val: string) => {
-    if (val === 'custom') {
-      setIsCustomLink(true);
-      if (!formData.announcementLink) {
-        handleChange('announcementLink', '');
-      }
-    } else if (val === 'none') {
-      setIsCustomLink(false);
-      handleChange('announcementLink', '');
-    } else {
-      setIsCustomLink(false);
-      handleChange('announcementLink', val);
+  useEffect(() => {
+    if (savedMessages.length < 2) {
+      setPreviewSlide(0);
+      return;
     }
+    const timer = window.setInterval(() => {
+      setPreviewSlide((current) => (current + 1) % savedMessages.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [savedMessages.length, formData.announcementText]);
+
+  const setMessageRows = (rows: AnnouncementItem[]) => {
+    const next = rows.slice(0, 8);
+    const first = next.find((row) => row.text.trim());
+    setFormData((prev) => ({
+      ...prev,
+      announcements: next,
+      announcementText: first?.text.trim() || '',
+      announcementLink: first?.link.trim() || '',
+    }));
   };
 
   // Helper to compare configs field-by-field safely without serialization or key-order glitches
@@ -127,10 +130,11 @@ export default function AdminSettingsPage() {
       'estimatedDeliveryDaysMin', 'estimatedDeliveryDaysMax', 'deliveryPartner',
       'codEnabled', 'codMaxLimit', 'taxRatePercent', 'isTaxInclusive',
       'returnsEnabled', 'returnWindowDays', 'minEvidencePhotos', 'returnPolicyNotice',
-      'announcementEnabled', 'announcementText', 'announcementLink', 'announcementBgColor',
+      'announcementEnabled', 'announcementBgColor',
       'maintenanceMode', 'maintenanceNotice'
     ];
-    return keys.every((key) => a[key] === b[key]);
+    return keys.every((key) => a[key] === b[key])
+      && JSON.stringify(announcementItems(a)) === JSON.stringify(announcementItems(b));
   };
 
   // Sync form state when config loads from server (run once on mount)
@@ -161,7 +165,7 @@ export default function AdminSettingsPage() {
 
     setSaveState('saving');
     try {
-      const fresh = await updateSettings(formData);
+      const fresh = await updateSettings(withAnnouncements(formData, messageRows));
       setFormData(fresh);
       setSaveState('saved');
       toast.success('Store settings saved successfully!', {
@@ -178,20 +182,25 @@ export default function AdminSettingsPage() {
   };
 
   const handleResetDefaults = async () => {
-    if (window.confirm('Reset all store settings to default operational values?')) {
-      try {
-        setSaveState('saving');
-        const reset = await resetToDefaults();
-        setFormData(reset);
-        setSaveState('saved');
-        toast.success('Settings restored to defaults!');
-        setTimeout(() => {
-          setSaveState('idle');
-        }, 1400);
-      } catch (err) {
+    const confirmed = await askConfirm({
+      title: 'Reset store settings?',
+      description: 'This restores every store setting to the default operational values.',
+      confirmLabel: 'Reset settings',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    try {
+      setSaveState('saving');
+      const reset = await resetToDefaults();
+      setFormData(reset);
+      setSaveState('saved');
+      toast.success('Settings restored to defaults!');
+      setTimeout(() => {
         setSaveState('idle');
-        toast.error('Failed to reset settings.');
-      }
+      }, 1400);
+    } catch (err) {
+      setSaveState('idle');
+      toast.error('Failed to reset settings.');
     }
   };
 
@@ -208,6 +217,7 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12 max-w-[1400px]">
+      {confirmDialog}
       {/* Top Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b pb-6">
         <div>
@@ -1055,75 +1065,100 @@ export default function AdminSettingsPage() {
                     </label>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-foreground">Announcement Message</label>
-                    <input
-                      type="text"
-                      value={formData.announcementText}
-                      onChange={(e) => handleChange('announcementText', e.target.value)}
-                      placeholder="e.g. ⚡ Festive Sale: Extra 10% Off with Code YOX10 | Free Shipping on Orders Above ₹699"
-                      className="w-full px-3.5 py-2.5 text-sm bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-foreground">Banner Click Action Link</label>
-                        <span className="text-[11px] text-muted-foreground">Select destination</span>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <label className="text-xs font-bold text-foreground">Announcement messages</label>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          More than one message slides across the top bar every 4 seconds.
+                        </p>
                       </div>
-
-                      <select
-                        value={currentSelectValue}
-                        onChange={(e) => handleActionSelect(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium"
+                      <button
+                        type="button"
+                        disabled={messageRows.length >= 8}
+                        onClick={() => setMessageRows([...messageRows, { text: '', link: '' }])}
+                        className="text-[11px] font-semibold px-3 py-2 border rounded-xl hover:bg-muted/60 cursor-pointer disabled:opacity-50"
                       >
-                        <optgroup label="Standard Store Pages">
-                          <option value="/">🏠 Homepage (/)</option>
-                          <option value="/shop">🛍️ Shop Page — All Products (/shop)</option>
-                          <option value="/offers">🎁 Offers & Deals Page (/offers)</option>
-                          <option value="/shop?tag=NEW">✨ New Arrivals (/shop?tag=NEW)</option>
-                        </optgroup>
-
-                        {activeOffers.length > 0 && (
-                          <optgroup label="Active Campaigns & Offers">
-                            {activeOffers.map((offer) => (
-                              <option key={offer.id} value={`/offers/${offer.id}`}>
-                                🔥 Offer: {offer.title} {offer.badgeText ? `[${offer.badgeText}]` : ''}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-
-                        <optgroup label="Other Actions">
-                          <option value="custom">🔗 Custom URL / External Link...</option>
-                          <option value="none">🚫 No Action (Text Only — Unclickable)</option>
-                        </optgroup>
-                      </select>
-
-                      {/* If custom is selected or active, show the custom text input */}
-                      {currentSelectValue === 'custom' && (
-                        <div className="pt-1 space-y-1">
-                          <input
-                            type="text"
-                            value={formData.announcementLink}
-                            onChange={(e) => handleChange('announcementLink', e.target.value)}
-                            placeholder="Enter custom path (e.g. /shop?category=shirts) or full URL"
-                            className="w-full px-3.5 py-2 text-xs bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground pt-0.5">
-                        <ExternalLink size={12} className="shrink-0 text-primary" />
-                        <span>Redirects to:</span>
-                        <span className="font-mono font-semibold text-foreground px-1.5 py-0.5 rounded-md bg-muted/60 text-[11px] truncate max-w-[240px]">
-                          {formData.announcementLink ? formData.announcementLink : '(None — click disabled)'}
-                        </span>
-                      </div>
+                        Add message
+                      </button>
                     </div>
 
-                    <div className="space-y-3 pt-1">
+                    {messageRows.map((row, index) => {
+                      const knownLinks = ['/', '/shop', '/offers', '/shop?tag=NEW'];
+                      const offerLink = activeOffers.some((offer) => `/offers/${offer.id}` === row.link);
+                      const selectValue = !row.link ? 'none' : knownLinks.includes(row.link) || offerLink ? row.link : 'custom';
+                      return (
+                        <div key={index} className="space-y-2 rounded-xl border p-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Message {index + 1}</span>
+                            {messageRows.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setMessageRows(messageRows.filter((_, itemIndex) => itemIndex !== index))}
+                                className="text-[11px] font-semibold text-destructive hover:underline cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={row.text}
+                            onChange={(e) => {
+                              const next = messageRows.map((item, itemIndex) => itemIndex === index ? { ...item, text: e.target.value } : item);
+                              setMessageRows(next);
+                            }}
+                            placeholder="e.g. Festive Sale: Extra 10% Off with Code YOX10"
+                            className="w-full px-3.5 py-2.5 text-sm bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium"
+                          />
+                          <select
+                            value={selectValue}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              const link = value === 'none' || value === 'custom' ? (value === 'custom' ? row.link : '') : value;
+                              const next = messageRows.map((item, itemIndex) => itemIndex === index ? { ...item, link } : item);
+                              setMessageRows(next);
+                            }}
+                            className="w-full px-3.5 py-2.5 text-sm bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium"
+                          >
+                            <optgroup label="Standard Store Pages">
+                              <option value="/">Homepage</option>
+                              <option value="/shop">Shop — All Products</option>
+                              <option value="/offers">Offers & Deals</option>
+                              <option value="/shop?tag=NEW">New Arrivals</option>
+                            </optgroup>
+                            {activeOffers.length > 0 && (
+                              <optgroup label="Active Campaigns & Offers">
+                                {activeOffers.map((offer) => (
+                                  <option key={offer.id} value={`/offers/${offer.id}`}>
+                                    Offer: {offer.title}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            <optgroup label="Other Actions">
+                              <option value="custom">Custom URL</option>
+                              <option value="none">No link</option>
+                            </optgroup>
+                          </select>
+                          {selectValue === 'custom' && (
+                            <input
+                              type="text"
+                              value={row.link}
+                              onChange={(e) => {
+                                const next = messageRows.map((item, itemIndex) => itemIndex === index ? { ...item, link: e.target.value } : item);
+                                setMessageRows(next);
+                              }}
+                              placeholder="/shop?category=shirts or https://..."
+                              className="w-full px-3.5 py-2 text-xs bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-3 pt-1">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-bold text-foreground">Theme Background Color</label>
                         <span className="font-mono text-[11px] text-muted-foreground bg-muted/60 px-2 py-0.5 rounded">
@@ -1185,7 +1220,6 @@ export default function AdminSettingsPage() {
                         </button>
                       </div>
                     </div>
-                  </div>
                 </CardContent>
               </Card>
 
@@ -1524,7 +1558,9 @@ export default function AdminSettingsPage() {
                       <span>Free Over ₹{formData.freeShippingThreshold}</span>
                     </div>
                     <span className="text-amber-300 font-bold truncate text-[11px]">
-                      {formData.announcementEnabled ? formData.announcementText : formData.tagline}
+                      {formData.announcementEnabled
+                        ? (savedMessages[previewSlide]?.text || savedMessages[0]?.text || formData.tagline)
+                        : formData.tagline}
                     </span>
                   </div>
                 </div>

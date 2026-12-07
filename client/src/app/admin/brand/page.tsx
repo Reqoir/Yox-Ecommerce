@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Plus,
   MoreHorizontal,
@@ -56,6 +57,7 @@ import { ImageCropperModal } from '@/components/ui/image-cropper-modal';
 import { toast } from 'sonner';
 
 export default function AdminBrandPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const { brands, isLoading, createBrand, updateBrand, deleteBrand, isCreating, isUpdating } = useBrands();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editBrand, setEditBrand] = useState<Brand | null>(null);
@@ -273,6 +275,7 @@ export default function AdminBrandPage() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -478,13 +481,15 @@ export default function AdminBrandPage() {
                         <DropdownMenuItem
                           className="text-destructive focus:text-destructive"
                           onClick={() => {
-                            if (
-                              window.confirm(
-                                `Are you sure you want to delete brand "${brand.name}"?`
-                              )
-                            ) {
-                              deleteBrand(brand.id);
-                            }
+                            void (async () => {
+                              const confirmed = await askConfirm({
+                                title: `Delete “${brand.name}”?`,
+                                description: 'This removes the brand from the store.',
+                                confirmLabel: 'Delete brand',
+                                destructive: true,
+                              });
+                              if (confirmed) deleteBrand(brand.id);
+                            })();
                           }}
                         >
                           <Trash className="mr-2 h-4 w-4" />

@@ -128,8 +128,8 @@ export function HomeProductRail({ title, viewAllHref, products, isLoading }: Hom
                       <h3 className="text-[13px] font-medium text-gray-800 line-clamp-1 truncate">
                         {product.name}
                       </h3>
-                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600">
-                        <span className={product.isOutOfStock ? 'text-gray-500 font-bold' : ''}>₹{product.price || 0} INR</span>
+                      <div className="flex items-center gap-2 text-[11px] text-gray-600">
+                        <span className={`font-bold ${product.isOutOfStock ? 'text-gray-500' : 'text-gray-900'}`}>₹{product.price || 0} INR</span>
                         {product.comparePrice && !product.isOutOfStock && (
                           <span className="text-gray-400 line-through">₹{product.comparePrice}</span>
                         )}

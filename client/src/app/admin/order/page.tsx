@@ -60,6 +60,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Pagination } from '@/components/ui/pagination';
 import { toast } from 'sonner';
+import { useReasonDialog } from '@/components/ui/confirm-dialog';
 import {
   ReturnDetailsDialog,
   RETURN_STATUS_CONFIG as RET_STATUS_CONFIG,
@@ -164,6 +165,7 @@ const FULFILLMENT_STEPS: OrderStatus[] = [
 ];
 
 function AdminOrdersContent() {
+  const { ask: askReason, dialog: reasonDialog } = useReasonDialog();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
   const orderIdParam = searchParams.get('orderId');
@@ -902,7 +904,13 @@ function AdminOrdersContent() {
 
   // Admin Cancel
   const handleAdminCancel = async (id: string) => {
-    const reason = window.prompt('Enter reason for administrative cancellation / refund:');
+    const reason = await askReason({
+      title: 'Cancel this order?',
+      description: 'The order will be cancelled and reserved inventory will be restored.',
+      confirmLabel: 'Cancel order',
+      placeholder: 'Reason for cancellation',
+      destructive: true,
+    });
     if (!reason) return;
     try {
       setIsUpdating(true);
@@ -936,7 +944,13 @@ function AdminOrdersContent() {
   };
 
   const handleRejectReturn = async (id: string) => {
-    const reason = window.prompt('Enter reason for rejecting return request:');
+    const reason = await askReason({
+      title: 'Reject this return?',
+      description: 'The customer will see this reason with the rejected return.',
+      confirmLabel: 'Reject return',
+      placeholder: 'Reason for rejecting the return',
+      destructive: true,
+    });
     if (!reason) return;
     try {
       const updated = await returnsApi.rejectReturn(id, reason);
@@ -3630,6 +3644,7 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
         onPreviewPhotos={(imgs) => setPreviewPhotos(imgs)}
         isUpdating={isUpdating}
       />
+      {reasonDialog}
     </div>
   );
 }

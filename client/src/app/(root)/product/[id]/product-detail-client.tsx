@@ -11,20 +11,13 @@ import {
   Minus, 
   Plus, 
   ShoppingBag, 
-  Droplets, 
-  Ruler, 
-  Scissors, 
-  ChevronDown, 
   Flame, 
   Maximize2,
-  Sparkles,
   Clock,
   Copy,
   Check,
   Share2,
-  Sun,
-  ShieldCheck,
-  Wind
+  List,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { productsApi, BackendProduct } from '@/lib/api/products';
@@ -34,170 +27,27 @@ import { useCheckoutStore } from '@/store/useCheckoutStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useFavouritesStore } from '@/store/useFavouritesStore';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
-import { useCategories } from '@/hooks/admin/useCategories';
 import { toast } from 'sonner';
 import { ProductReviews } from '@/components/features/product/product-reviews';
 import { ProductSuggestions } from '@/components/features/product/product-suggestions';
 import { ProductImagePreviewModal } from '@/components/features/product/product-image-preview-modal';
 import { ProductShareModal } from '@/components/features/product/product-share-modal';
-import { CareSymbolRow, careSymbolsFromText } from '@/components/features/product/care-symbols';
 import { FaShare } from 'react-icons/fa6';
 
-interface ProductSpec {
-  care: { icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>; title: string; subtitle: string };
-  fit: { icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>; title: string; subtitle: string };
-  material: { icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>; title: string; subtitle: string };
-  accordionCareTitle: string;
-  accordionCareText: string;
-  accordionFitTitle: string;
-  accordionFitText: string;
-}
+function productDetailRows(product: BackendProduct): { label: string; value: string }[] {
+  const stored = Array.isArray(product.specifications) ? product.specifications : [];
+  const rows = stored
+    .map((row) => ({
+      label: (row.label || '').trim(),
+      value: (row.value || '').trim(),
+    }))
+    .filter((row) => row.label && row.value);
 
-function getProductSpecifications(
-  product: BackendProduct,
-  categoryName?: string,
-  subCategoryName?: string
-): ProductSpec {
-  const cat = (categoryName || '').toLowerCase();
-  const sub = (subCategoryName || '').toLowerCase();
-  const name = (product.name || '').toLowerCase();
-
-  // 1. Eyewear / Sunglasses
-  if (sub.includes('eyewear') || name.includes('sunglass') || name.includes('glasses')) {
-    return {
-      care: { icon: Sparkles, title: 'Wipe clean', subtitle: 'Microfiber cloth' },
-      fit: { icon: Sun, title: '100% UV400', subtitle: 'Polarized lenses' },
-      material: { icon: ShieldCheck, title: 'Acetate frame', subtitle: 'German hinges' },
-      accordionCareTitle: 'MATERIAL & CARE',
-      accordionCareText: 'Hand-polished cellulose acetate frame with scratch-resistant lenses. Includes protective case and microfiber cloth. Clean lenses with lukewarm water and a microfiber cloth.',
-      accordionFitTitle: 'FIT & DIMENSIONS',
-      accordionFitText: 'Unisex standard fit. Wire-core temples can be slightly adjusted by an optical specialist for a customized fit.',
-    };
+  const fit = (product.fit || '').trim();
+  if (fit && !rows.some((row) => row.label.toLowerCase() === 'fit')) {
+    rows.unshift({ label: 'Fit', value: fit });
   }
-
-  // 2. Belts
-  if (sub.includes('belt') || name.includes('belt')) {
-    return {
-      care: { icon: Sparkles, title: 'Wipe clean', subtitle: 'Dry soft cloth' },
-      fit: { icon: Ruler, title: 'Adjustable fit', subtitle: 'True to waist size' },
-      material: { icon: ShieldCheck, title: 'Full-grain leather', subtitle: 'Solid metal buckle' },
-      accordionCareTitle: 'MATERIAL & CARE',
-      accordionCareText: '100% genuine full-grain leather with hand-finished edges and solid metal buckle. Keep away from water. Clean with a dry cloth and condition with leather cream.',
-      accordionFitTitle: 'SIZING GUIDE',
-      accordionFitText: 'Order your exact trouser waist size for a center-hole fit. 5 pin holes provide easy micro-adjustments.',
-    };
-  }
-
-  // 3. Wallets, Cardholders, Bags
-  if (sub.includes('wallet') || sub.includes('bag') || name.includes('wallet') || name.includes('cardholder') || name.includes('backpack') || name.includes('bag') || name.includes('tote')) {
-    const isWallet = sub.includes('wallet') || name.includes('wallet') || name.includes('cardholder');
-    return {
-      care: { icon: Sparkles, title: 'Wipe clean', subtitle: 'Condition as needed' },
-      fit: { icon: Ruler, title: isWallet ? 'Slim profile' : 'Standard capacity', subtitle: isWallet ? 'Fits cards & cash' : 'Everyday carry' },
-      material: { icon: ShieldCheck, title: isWallet ? 'RFID protected' : 'Durable build', subtitle: isWallet ? 'Reinforced edges' : 'Heavy-duty hardware' },
-      accordionCareTitle: 'MATERIAL & CARE',
-      accordionCareText: 'Genuine leather and heavy-duty hardware. Wipe with a dry, clean cloth to remove surface dirt. Do not machine wash or soak.',
-      accordionFitTitle: isWallet ? 'SPECIFICATIONS & CAPACITY' : 'DIMENSIONS & STORAGE',
-      accordionFitText: isWallet
-        ? 'Designed to hold credit cards, folded currency, and ID cards neatly without adding pocket bulk.'
-        : 'Spacious main compartment designed for everyday essentials and tech accessories.',
-    };
-  }
-
-  // 4. Other Accessories (Caps, Hats, Socks, Jewelry, etc.)
-  if (cat.includes('accessori') || name.includes('cap') || name.includes('hat') || name.includes('socks') || name.includes('beanie')) {
-    return {
-      care: { icon: Sparkles, title: 'Spot clean', subtitle: 'Air dry in shade' },
-      fit: { icon: Ruler, title: 'Standard size', subtitle: 'Unisex fit' },
-      material: { icon: ShieldCheck, title: 'Durable finish', subtitle: 'Reinforced build' },
-      accordionCareTitle: 'MATERIAL & CARE',
-      accordionCareText: 'Constructed from durable, quality materials designed for everyday use. Spot clean with mild detergent and air dry in shade.',
-      accordionFitTitle: 'FIT & SIZING',
-      accordionFitText: 'Standard one-size fits most.',
-    };
-  }
-
-  // 5. Jackets & Outerwear
-  if (cat.includes('jacket') || name.includes('jacket') || name.includes('coat') || name.includes('blazer') || name.includes('bomber') || name.includes('parka') || name.includes('puffer')) {
-    return {
-      care: { icon: Droplets, title: 'Specialist clean', subtitle: 'Do not tumble dry' },
-      fit: { icon: Ruler, title: product.fit || 'Layering fit', subtitle: 'True to size' },
-      material: { icon: Wind, title: 'Wind resistant', subtitle: 'Durable shell' },
-      accordionCareTitle: 'FABRIC & CARE',
-      accordionCareText: 'Dry clean or specialist outerwear clean only. Do not machine wash, tumble dry, or bleach. Store on a contoured suit hanger to preserve shape.',
-      accordionFitTitle: 'FIT & SIZING',
-      accordionFitText: 'Engineered with ease of movement for layering over shirts and knitwear. Select your regular size for an authentic outerwear silhouette.',
-    };
-  }
-
-  // 6. Pants & Trousers & Jeans
-  if (cat.includes('pant') || sub.includes('chino') || sub.includes('cargo') || sub.includes('jeans') || sub.includes('tailored') || name.includes('pant') || name.includes('jeans') || name.includes('trouser') || name.includes('chino') || name.includes('cargo')) {
-    const isDenim = sub.includes('jeans') || name.includes('jeans') || name.includes('denim');
-    return {
-      care: { icon: Droplets, title: isDenim ? 'Wash inside out' : 'Machine wash cold', subtitle: isDenim ? 'Cold gentle cycle' : 'Tumble dry low' },
-      fit: { icon: Ruler, title: product.fit || (isDenim ? 'Straight fit' : 'Tailored fit'), subtitle: 'True to waist size' },
-      material: { icon: Scissors, title: isDenim ? 'Durable denim' : 'Cotton twill blend', subtitle: isDenim ? 'Pure indigo dye' : 'Wrinkle resistant' },
-      accordionCareTitle: 'FABRIC & CARE',
-      accordionCareText: isDenim
-        ? '100% cotton denim. Machine wash cold inside out with dark colors. Line dry in shade to preserve denim character and avoid fading.'
-        : 'Durable cotton blend with slight stretch for mobility. Machine wash cold with like colors. Warm iron if required.',
-      accordionFitTitle: 'FIT & SIZING',
-      accordionFitText: 'Fits true to waist size. Designed with standard inseam length and ergonomic waist construction.',
-    };
-  }
-
-  // 7. Shirts (Casual, Linen, Oxford)
-  if ((cat.includes('shirt') && !cat.includes('t-shirt')) || sub.includes('oxford') || sub.includes('linen') || sub.includes('casual') || name.includes('oxford') || name.includes('linen')) {
-    const isLinen = sub.includes('linen') || name.includes('linen');
-    return {
-      care: { icon: Droplets, title: isLinen ? 'Hand or cold wash' : 'Machine wash cold', subtitle: isLinen ? 'Air dry in shade' : 'Warm iron on reverse' },
-      fit: { icon: Ruler, title: product.fit || (isLinen ? 'Relaxed fit' : 'Regular fit'), subtitle: 'True to size' },
-      material: { icon: Scissors, title: isLinen ? '100% Pure linen' : '100% Combed cotton', subtitle: isLinen ? 'Naturally cooling' : 'Structured collar' },
-      accordionCareTitle: 'FABRIC & CARE',
-      accordionCareText: isLinen
-        ? '100% natural European linen. Wash in cold water on gentle cycle. Hang dry while damp and steam or press lightly for effortless texture.'
-        : '100% combed long-staple cotton. Machine wash cold at 30°C. Hang dry and iron while slightly damp for a sharp, clean finish.',
-      accordionFitTitle: 'FIT & SIZING',
-      accordionFitText: 'Tailored through the shoulders with standard chest ease. Order your regular size for an elegant fit.',
-    };
-  }
-
-  // 8. T-Shirts & Tops
-  if (cat.includes('t-shirt') || name.includes('t-shirt') || name.includes('tee') || name.includes('polo')) {
-    return {
-      care: { icon: Droplets, title: 'Machine wash cold', subtitle: 'Gentle cycle' },
-      fit: { icon: Ruler, title: product.fit || 'Regular fit', subtitle: 'True to size' },
-      material: { icon: Scissors, title: '100% Combed cotton', subtitle: 'Pre-shrunk fabric' },
-      accordionCareTitle: 'FABRIC & CARE',
-      accordionCareText: '100% pre-shrunk combed cotton jersey. Machine wash cold with like colors. Do not bleach. Tumble dry on low or line dry.',
-      accordionFitTitle: 'FIT & SIZING',
-      accordionFitText: 'True to size. Choose your standard size for a clean classic fit, or size up one size for a modern relaxed fit.',
-    };
-  }
-
-  // 9. Hoodies & Sweatshirts
-  if (cat.includes('hoodie') || name.includes('hoodie') || name.includes('sweatshirt') || name.includes('sweater')) {
-    return {
-      care: { icon: Droplets, title: 'Cold wash inside out', subtitle: 'Flat dry' },
-      fit: { icon: Ruler, title: product.fit || 'Relaxed fit', subtitle: 'True to size' },
-      material: { icon: Scissors, title: 'Heavyweight fleece', subtitle: 'Brushed interior' },
-      accordionCareTitle: 'FABRIC & CARE',
-      accordionCareText: 'Heavyweight cotton-blend fleece with soft brushed interior. Machine wash cold inside out. Flat dry to maintain shape and prevent shrinkage.',
-      accordionFitTitle: 'FIT & SIZING',
-      accordionFitText: 'Cut in a relaxed, comfortable silhouette with dropped shoulders and ribbed cuffs. True to size.',
-    };
-  }
-
-  // 10. Fallback / General Apparel
-  return {
-    care: { icon: Droplets, title: 'Machine wash cold', subtitle: 'Gentle cycle' },
-    fit: { icon: Ruler, title: product.fit || 'Standard fit', subtitle: 'True to size' },
-    material: { icon: Scissors, title: 'Quality fabric', subtitle: 'Reinforced seams' },
-    accordionCareTitle: 'FABRIC & CARE',
-    accordionCareText: 'Machine wash cold with like colors. Do not bleach. Line dry in shade to preserve fabric integrity and color longevity.',
-    accordionFitTitle: 'FIT & SIZING',
-    accordionFitText: 'Fits true to standard retail sizing. Order your regular size.',
-  };
+  return rows;
 }
 
 interface ProductDetailClientProps {
@@ -233,7 +83,6 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
-  const [openAccordion, setOpenAccordion] = useState<string | null>(null);
   
   // Image preview modal & mobile expansion states
   const [previewImageIndex, setPreviewImageIndex] = useState<number | null>(null);
@@ -247,7 +96,6 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
   const { isFavourite, toggleFavourite } = useFavouritesStore();
   const isFav = product ? isFavourite(product.id, selectedColor) : false;
 
-  const { categories: apiCategories = [] } = useCategories();
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   const handleOpenShare = () => {
@@ -367,43 +215,13 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
             {/* Offer Card Skeleton */}
             <Skeleton className="w-full h-24 rounded-none mb-6 bg-gray-100" />
 
-            {/* Feature Highlights Skeleton */}
-            <div className="grid grid-cols-3 gap-2 py-6 border-t border-b border-gray-100 my-6">
-              <div className="flex flex-col items-center gap-2">
-                <Skeleton className="w-9 h-9 rounded-none bg-gray-100" />
-                <Skeleton className="w-16 h-3 rounded-none bg-gray-100" />
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <Skeleton className="w-9 h-9 rounded-none bg-gray-100" />
-                <Skeleton className="w-16 h-3 rounded-none bg-gray-100" />
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <Skeleton className="w-9 h-9 rounded-none bg-gray-100" />
-                <Skeleton className="w-16 h-3 rounded-none bg-gray-100" />
-              </div>
-            </div>
-
-            {/* Accordion Skeletons */}
-            <div className="mb-6 flex flex-col divide-y divide-gray-100">
-              <div className="py-3.5 flex justify-between items-center">
-                <Skeleton className="w-32 h-4 rounded-none bg-gray-100" />
-                <Skeleton className="w-4 h-4 rounded-none bg-gray-100" />
-              </div>
-              <div className="py-3.5 flex justify-between items-center">
-                <Skeleton className="w-28 h-4 rounded-none bg-gray-100" />
-                <Skeleton className="w-4 h-4 rounded-none bg-gray-100" />
-              </div>
-              <div className="py-3.5 flex justify-between items-center">
-                <Skeleton className="w-40 h-4 rounded-none bg-gray-100" />
-                <Skeleton className="w-4 h-4 rounded-none bg-gray-100" />
-              </div>
-            </div>
-
-            {/* Description Skeleton */}
-            <div className="space-y-2 pb-6">
-              <Skeleton className="w-full h-3 rounded-none bg-gray-100" />
-              <Skeleton className="w-5/6 h-3 rounded-none bg-gray-100" />
-              <Skeleton className="w-2/3 h-3 rounded-none bg-gray-100" />
+            {/* Product details skeleton */}
+            <div className="space-y-3 pb-6">
+              <Skeleton className="w-40 h-5 rounded-none bg-gray-100" />
+              <Skeleton className="w-full h-4 rounded-none bg-gray-100" />
+              <Skeleton className="w-5/6 h-4 rounded-none bg-gray-100" />
+              <Skeleton className="w-24 h-4 rounded-none bg-gray-100 mt-4" />
+              <Skeleton className="w-2/3 h-4 rounded-none bg-gray-100" />
             </div>
           </div>
         </div>
@@ -432,18 +250,10 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
     );
   }
 
-  // Resolve product specifications (category-aware features and care specs)
-  const currentCategory = (apiCategories || []).find(
-    (c) => c.id === product.categoryId || c.slug?.toLowerCase() === product.categoryId?.toLowerCase()
-  );
-  const currentSubCategory = (apiCategories || []).find(
-    (c) => c.id === product.subCategoryId || c.slug?.toLowerCase() === product.subCategoryId?.toLowerCase()
-  );
-  const productSpecs = getProductSpecifications(
-    product,
-    currentCategory?.name || currentCategory?.slug,
-    currentSubCategory?.name || currentSubCategory?.slug
-  );
+  const description = (product.description || '').trim();
+  const sizeAndFit = (product.sizeAndFit || '').trim();
+  const materialAndCare = (product.materialAndCare || '').trim();
+  const detailRows = productDetailRows(product);
 
   // Derive unique colors safely
   const variants = product.variants && Array.isArray(product.variants) ? product.variants : [];
@@ -811,7 +621,7 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                 <div className="text-[12px] font-bold text-gray-800 mb-2.5">
                   Color: <span className="font-extrabold text-gray-900">{selectedColor || 'Select'}</span>
                 </div>
-                <div className="flex flex-wrap gap-2.5">
+                <div className="flex flex-wrap gap-2">
                   {uniqueColors.map((color) => {
                     const isSelected = selectedColor === color;
                     const colorVariant = variants.find(
@@ -834,17 +644,19 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
                         }}
                         title={color}
                         aria-label={`Select color ${color}`}
-                        className={`w-14 aspect-[3/4] relative rounded-none overflow-hidden transition-all cursor-pointer bg-[#f7f7f7] ${
-                          isSelected 
-                            ? 'border border-black shadow-xs' 
-                            : 'border border-gray-200 hover:border-gray-500 opacity-75 hover:opacity-100'
-                        }`}
+                        aria-pressed={isSelected}
+                        className="group flex w-[72px] shrink-0 cursor-pointer flex-col text-left"
                       >
-                        <img 
-                          src={colorImg} 
-                          alt={color} 
-                          className="w-full h-full object-cover object-top mix-blend-multiply"
-                        />
+                        <span className="block aspect-[3/4] overflow-hidden bg-[#f7f7f7]">
+                          <img
+                            src={colorImg}
+                            alt=""
+                            className="h-full w-full object-cover object-top"
+                          />
+                        </span>
+                        <span className={`mt-1 truncate text-[10px] leading-tight ${isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-600'}`}>
+                          {color}
+                        </span>
                       </button>
                     );
                   })}
@@ -977,68 +789,52 @@ export function ProductDetailClient({ productId: propProductId, initialProduct }
             {/* Offers card */}
             {renderOffers()}
 
-            {/* Feature Highlights (Grounded, category-appropriate retail specifications) */}
-            {productSpecs && (
-              <div className="border-t border-b border-gray-100 my-6 py-5 space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {[
-                    { icon: productSpecs.care.icon, title: productSpecs.care.title, subtitle: productSpecs.care.subtitle, label: 'Care' },
-                    { icon: productSpecs.fit.icon, title: productSpecs.fit.title, subtitle: productSpecs.fit.subtitle, label: 'Fit' },
-                    { icon: productSpecs.material.icon, title: productSpecs.material.title, subtitle: productSpecs.material.subtitle, label: 'Fabric' },
-                  ].map((item) => (
-                    <div key={item.label} className="flex sm:flex-col items-center sm:text-center gap-3 sm:gap-2 border border-gray-200 bg-[#F8F7F4] px-3 py-3">
-                      <div className="w-9 h-9 bg-white border border-gray-200 flex items-center justify-center text-gray-800 shrink-0">
-                        <item.icon size={16} strokeWidth={1.5} />
-                      </div>
-                      <span className="text-[12px] sm:text-[11px] font-semibold text-gray-800 leading-tight">
-                        <span className="block text-[10px] uppercase tracking-wider text-gray-500 font-bold mb-0.5">{item.label}</span>
-                        {item.title}
-                        <span className="block font-medium text-gray-600">{item.subtitle}</span>
-                      </span>
-                    </div>
-                  ))}
+            <div className="border-t border-gray-200 pt-5 pb-8">
+              <div className="mb-3 flex items-center gap-1.5">
+                <h2 className="text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Product Details</h2>
+                <List size={13} strokeWidth={2} className="text-gray-900" aria-hidden="true" />
+              </div>
+
+              {description && (
+                <p className="mb-5 text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
+                  {description}
+                </p>
+              )}
+
+              {sizeAndFit && (
+                <div className="mb-5">
+                  <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Size & Fit</h3>
+                  <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">{sizeAndFit}</p>
                 </div>
-                <CareSymbolRow symbols={careSymbolsFromText(`${productSpecs.care.title} ${productSpecs.care.subtitle} ${productSpecs.accordionCareText}`)} />
-              </div>
-            )}
+              )}
 
-            {/* Accordions */}
-            {productSpecs && (
-              <div className="mb-6 flex flex-col divide-y divide-gray-100">
-                {[
-                  { id: 'CARE', title: productSpecs.accordionCareTitle, content: productSpecs.accordionCareText },
-                  { id: 'FIT', title: productSpecs.accordionFitTitle, content: productSpecs.accordionFitText },
-                  { 
-                    id: 'SHIPPING', 
-                    title: 'SHIPPING & RETURNS', 
-                    content: `100% Free Shipping on all orders across India. ${config.returnWindowDays}-day hassle-free doorstep returns and exchanges.` 
-                  }
-                ].map(tab => (
-                  <div key={tab.id} className="py-3.5">
-                    <button 
-                      type="button"
-                      onClick={() => setOpenAccordion(openAccordion === tab.id ? null : tab.id)} 
-                      className="w-full flex items-center justify-between text-[12px] sm:text-[13px] font-bold text-gray-900 tracking-wider cursor-pointer"
-                    >
-                      {tab.title}
-                      <ChevronDown size={14} className={`text-gray-400 transition-transform duration-200 ${openAccordion === tab.id ? 'rotate-180' : ''}`} />
-                    </button>
-                    {openAccordion === tab.id && (
-                      <div className="mt-3 text-[12px] text-gray-600 leading-relaxed pr-4">
-                        {tab.content}
+              {materialAndCare && (
+                <div className="mb-5">
+                  <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Material & Care</h3>
+                  <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">{materialAndCare}</p>
+                </div>
+              )}
+
+              {detailRows.length > 0 && (
+                <div className="mb-5">
+                  <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Specifications</h3>
+                  <div className="grid grid-cols-2 border-t border-gray-200">
+                    {detailRows.map((row, index) => (
+                      <div key={`${row.label}-${index}`} className="border-b border-gray-200 py-2.5 pr-4">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-gray-500">{row.label}</p>
+                        <p className="mt-0.5 text-[13px] sm:text-sm font-medium text-gray-900">{row.value}</p>
                       </div>
-                    )}
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              )}
 
-            {/* Description */}
-            <div className="pb-6">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">Description</p>
-              <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
-                {product.description || 'A classic piece designed for everyday comfort and effortless style.'}
-              </p>
+              <div>
+                <h3 className="mb-1.5 text-[12px] font-extrabold uppercase tracking-wider text-gray-900">Shipping & Returns</h3>
+                <p className="text-[13px] sm:text-sm text-gray-700 leading-relaxed">
+                  100% Free Shipping on all orders across India. {config.returnWindowDays}-day hassle-free doorstep returns and exchanges.
+                </p>
+              </div>
             </div>
 
           </div>

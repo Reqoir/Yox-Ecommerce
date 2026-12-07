@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Plus,
   MoreHorizontal,
@@ -62,6 +63,7 @@ import { ImageCropperModal } from '@/components/ui/image-cropper-modal';
 import { toast } from 'sonner';
 
 export default function AdminCategoryPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const { categories, isLoading, createCategory, updateCategory, deleteCategory, isCreating, isUpdating } = useCategories();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editCategory, setEditCategory] = useState<Category | null>(null);
@@ -309,6 +311,7 @@ export default function AdminCategoryPage() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -514,13 +517,15 @@ export default function AdminCategoryPage() {
                         <DropdownMenuItem
                           className="text-destructive focus:text-destructive"
                           onClick={() => {
-                            if (
-                              window.confirm(
-                                `Are you sure you want to delete category "${category.name}"?`
-                              )
-                            ) {
-                              deleteCategory(category.id);
-                            }
+                            void (async () => {
+                              const confirmed = await askConfirm({
+                                title: `Delete “${category.name}”?`,
+                                description: 'This removes the category from the store.',
+                                confirmLabel: 'Delete category',
+                                destructive: true,
+                              });
+                              if (confirmed) deleteCategory(category.id);
+                            })();
                           }}
                         >
                           <Trash className="mr-2 h-4 w-4" />

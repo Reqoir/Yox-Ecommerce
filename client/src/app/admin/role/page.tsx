@@ -25,6 +25,7 @@ import {
   DialogFooter,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Plus,
   Edit,
@@ -112,6 +113,7 @@ const PERMISSION_CATEGORIES: PermissionCategory[] = [
 ];
 
 export default function RoleManagementPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const { user: currentUser } = useAdminAuthStore();
   const [roles, setRoles] = useState<Role[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -356,7 +358,13 @@ export default function RoleManagementPage() {
       toast.error(reason || 'You do not have permission to delete this role.');
       return;
     }
-    if (!confirm(`Are you sure you want to delete role "${role.name}"?`)) return;
+    const confirmed = await askConfirm({
+      title: `Delete “${role.name}”?`,
+      description: 'People assigned this role will lose these permissions.',
+      confirmLabel: 'Delete role',
+      destructive: true,
+    });
+    if (!confirmed) return;
 
     try {
       await roleApi.delete(role.id);
@@ -369,6 +377,7 @@ export default function RoleManagementPage() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">Roles & Permissions</h1>

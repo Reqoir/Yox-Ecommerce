@@ -8,6 +8,11 @@
 import { BaseEntity, EntityProps } from '@core/domain/entities/base.entity';
 import { ProductVariant } from './product-variant.entity';
 
+export interface ProductSpecification {
+  label: string;
+  value: string;
+}
+
 export interface ProductProps extends EntityProps {
   name: string;
   slug: string;
@@ -16,6 +21,9 @@ export interface ProductProps extends EntityProps {
   brandId?: string | null;
   shortDescription?: string | null;
   description?: string | null;
+  sizeAndFit?: string | null;
+  materialAndCare?: string | null;
+  specifications?: ProductSpecification[];
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;
@@ -43,6 +51,9 @@ export class Product extends BaseEntity<ProductProps> {
   get brandId(): string | null | undefined { return this._props.brandId; }
   get shortDescription(): string | null | undefined { return this._props.shortDescription; }
   get description(): string | null | undefined { return this._props.description; }
+  get sizeAndFit(): string | null | undefined { return this._props.sizeAndFit; }
+  get materialAndCare(): string | null | undefined { return this._props.materialAndCare; }
+  get specifications(): ProductSpecification[] | undefined { return this._props.specifications; }
   get thumbnail(): string | null | undefined { return this._props.thumbnail; }
   get fit(): string | null | undefined { return this._props.fit; }
   get tag(): string | null | undefined { return this._props.tag; }

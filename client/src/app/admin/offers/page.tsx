@@ -27,6 +27,7 @@ import {
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { 
   offersApi, 
   Offer, 
@@ -81,6 +82,7 @@ const OFFER_TYPES: { type: OfferType; label: string; desc: string; icon: any; co
 ];
 
 export default function AdminOffersPage() {
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [isLoadingOffers, setIsLoadingOffers] = useState(true);
   const [filterType, setFilterType] = useState<string>('ALL');
@@ -395,7 +397,13 @@ export default function AdminOffersPage() {
 
   // Delete offer
   const handleDeleteOffer = async (id: string, title: string) => {
-    if (!confirm(`Are you sure you want to delete offer "${title}"?`)) return;
+    const confirmed = await askConfirm({
+      title: `Delete “${title}”?`,
+      description: 'This removes the offer. Customers will no longer be able to use it.',
+      confirmLabel: 'Delete offer',
+      destructive: true,
+    });
+    if (!confirmed) return;
 
     try {
       await offersApi.delete(id);
@@ -419,6 +427,7 @@ export default function AdminOffersPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-16">
+      {confirmDialog}
       
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5">
