@@ -80,7 +80,7 @@ export default function AdminProfilePage() {
                 <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
                   <span className="flex items-center gap-1">
                     <Mail className="h-3 w-3" />
-                    {user?.email || 'admin@yox.com'}
+                    {user?.email || 'No email assigned'}
                   </span>
                   {user?.phone && (
                     <span className="flex items-center gap-1 font-mono">

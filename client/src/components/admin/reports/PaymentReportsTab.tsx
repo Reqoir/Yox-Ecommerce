@@ -28,7 +28,11 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-export function PaymentReportsTab() {
+interface PaymentReportsTabProps {
+  onFilterChange?: (filter: PaymentReportFilter) => void;
+}
+
+export function PaymentReportsTab({ onFilterChange }: PaymentReportsTabProps = {}) {
   const [report, setReport] = useState<FullPaymentReportResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -40,18 +44,21 @@ export function PaymentReportsTab() {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
 
+  const buildActiveFilter = (targetPage = page, limit = 15): PaymentReportFilter => ({
+    preset: preset !== 'custom' ? preset : undefined,
+    dateFrom: preset === 'custom' ? dateFrom : undefined,
+    dateTo: preset === 'custom' ? dateTo : undefined,
+    method: methodFilter || undefined,
+    status: statusFilter || undefined,
+    page: targetPage,
+    limit,
+  });
+
   const fetchReport = async (targetPage = page) => {
     try {
       setLoading(true);
-      const params: PaymentReportFilter = {
-        preset: preset !== 'custom' ? preset : undefined,
-        dateFrom: preset === 'custom' ? dateFrom : undefined,
-        dateTo: preset === 'custom' ? dateTo : undefined,
-        method: methodFilter || undefined,
-        status: statusFilter || undefined,
-        page: targetPage,
-        limit: 15,
-      };
+      const params = buildActiveFilter(targetPage, 15);
+      onFilterChange?.(params);
 
       const res = await paymentReportsApi.getFullReport(params);
       setReport(res);
@@ -108,7 +115,7 @@ export function PaymentReportsTab() {
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   preset === item.id
                     ? 'bg-[#1A2E4C] text-white shadow-2xs'
-                    : 'bg-muted text-foreground/90 hover:bg-gray-200'
+                    : 'bg-muted text-foreground/90 hover:bg-muted/80'
                 }`}
               >
                 {item.label}
@@ -118,7 +125,7 @@ export function PaymentReportsTab() {
 
           <button
             onClick={() => fetchReport(page)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-gray-200 text-foreground text-xs font-bold rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-xs font-bold rounded-lg transition-colors"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>

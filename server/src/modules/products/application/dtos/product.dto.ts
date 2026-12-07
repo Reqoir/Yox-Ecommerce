@@ -20,6 +20,7 @@ export interface CreateProductRequestDTO {
   seoDescription?: string | null;
   
   variants?: {
+    id?: string;
     sku: string;
     title: string;
     color: string;

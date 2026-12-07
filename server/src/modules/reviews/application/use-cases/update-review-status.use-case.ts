@@ -6,6 +6,7 @@
 import { IReviewRepository } from '../../domain/repositories/review.repository.interface';
 import { ReviewStatus } from '../../domain/entities/review.entity';
 import { ProductModel } from '../../../products/infrastructure/models/product.model';
+import { ApiError } from '@shared/utils/api-error.util';
 
 export class UpdateReviewStatusUseCase {
   constructor(private readonly reviewRepository: IReviewRepository) {}
@@ -13,7 +14,7 @@ export class UpdateReviewStatusUseCase {
   async execute(reviewId: string, status: ReviewStatus) {
     const review = await this.reviewRepository.findById(reviewId);
     if (!review) {
-      throw new Error('Review not found');
+      throw ApiError.notFound('Review not found');
     }
 
     if (review.status === status) {

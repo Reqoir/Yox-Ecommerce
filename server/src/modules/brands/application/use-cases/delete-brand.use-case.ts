@@ -5,8 +5,10 @@
  * Use case for deleting a brand.
  */
 
+import mongoose from 'mongoose';
 import { ApiError } from '@shared/utils/api-error.util';
 import { IBrandRepository } from '../../domain/repositories/brand.repository.interface';
+import { ProductModel } from '../../../products/infrastructure/models/product.model';
 
 export class DeleteBrandUseCase {
   constructor(private readonly brandRepository: IBrandRepository) {}
@@ -15,6 +17,15 @@ export class DeleteBrandUseCase {
     const existingBrand = await this.brandRepository.findById(id);
     if (!existingBrand) {
       throw ApiError.notFound('Brand not found.');
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      const linkedProducts = await ProductModel.countDocuments({ brandId: id }).exec();
+      if (linkedProducts > 0) {
+        throw ApiError.badRequest(
+          `Cannot delete brand linked to ${linkedProducts} product(s). Reassign or remove brand from those products first.`
+        );
+      }
     }
 
     const deleted = await this.brandRepository.delete(id);

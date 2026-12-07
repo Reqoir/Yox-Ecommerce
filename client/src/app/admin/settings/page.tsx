@@ -698,18 +698,18 @@ export default function AdminSettingsPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div className="p-3.5 rounded-xl bg-muted/40 border space-y-1">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">
-                        Connected Shiprocket Account
+                        Courier Provider Integration
                       </span>
-                      <p className="font-bold text-foreground">thhafeef2@gmail.com</p>
-                      <p className="text-[11px] text-muted-foreground">Bearer token authentication with auto-refresh</p>
+                      <p className="font-bold text-foreground">{formData.deliveryPartner || 'Shiprocket Courier API'}</p>
+                      <p className="text-[11px] text-muted-foreground">Credentials managed securely via server environment configuration</p>
                     </div>
 
                     <div className="p-3.5 rounded-xl bg-muted/40 border space-y-1">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">
-                        Default Pickup Location (Warehouse)
+                        Default Pickup Dispatch Address
                       </span>
-                      <p className="font-bold text-foreground">warehouse</p>
-                      <p className="text-[11px] text-muted-foreground">Kannur, Kerala 670006 (Verified)</p>
+                      <p className="font-bold text-foreground">Primary Fulfillment Warehouse</p>
+                      <p className="text-[11px] text-muted-foreground">{formData.storeAddress || 'Configured in Store Info & Shiprocket dashboard'}</p>
                     </div>
                   </div>
 

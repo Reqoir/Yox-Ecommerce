@@ -70,6 +70,7 @@ import { toast } from 'sonner';
 
 type SizeVariant = {
   id: string;
+  variantId?: string;
   size: string;
   price: number;
   comparePrice: number | null;
@@ -232,7 +233,7 @@ export default function AdminProductPage() {
   }, [categories, formData.categoryId]);
 
   // Group flat variants into ColorGroups
-  const groupByColor = (variants: Omit<ProductVariant, 'id'>[]): ColorGroup[] => {
+  const groupByColor = (variants: Array<ProductVariant | Omit<ProductVariant, 'id'>>): ColorGroup[] => {
     const groups = new Map<string, ColorGroup>();
 
     variants.forEach(v => {
@@ -252,12 +253,13 @@ export default function AdminProductPage() {
 
       group.sizes.push({
         id: Math.random().toString(),
+        variantId: 'id' in v ? v.id : undefined,
         size: (v.size || '').toUpperCase(),
         price: v.price,
         comparePrice: v.comparePrice || null,
         costPrice: v.costPrice || null,
         stock: v.stock,
-        lowStockThreshold: v.lowStockThreshold || 10,
+        lowStockThreshold: v.lowStockThreshold ?? 10,
         sku: v.sku,
         weight: v.weight ?? null,
         isActive: v.isActive ?? true,
@@ -273,7 +275,7 @@ export default function AdminProductPage() {
     productName: string,
     globalBarcode: string,
     defaultWeight: number | null,
-  ): Omit<ProductVariant, 'id'>[] => {
+  ): ProductVariant[] => {
     return colorGroups.flatMap(group =>
       group.sizes.map((size, index) => {
         const uppercaseSize = size.size ? size.size.trim().toUpperCase() : null;
@@ -284,6 +286,7 @@ export default function AdminProductPage() {
               ? Number(defaultWeight)
               : null;
         return {
+          ...(size.variantId ? { id: size.variantId } : {}),
           title: `${productName} - ${group.color} - ${uppercaseSize || 'Standard'}`,
           sku: size.sku || `SKU-${Date.now().toString().slice(-4)}-${index}`,
           color: group.color.trim(),
@@ -291,7 +294,7 @@ export default function AdminProductPage() {
           comparePrice: size.comparePrice !== null ? Number(size.comparePrice) : null,
           costPrice: size.costPrice !== null ? Number(size.costPrice) : null,
           stock: Number(size.stock) || 0,
-          lowStockThreshold: Number(size.lowStockThreshold) || 10,
+          lowStockThreshold: size.lowStockThreshold ?? 10,
           weight: resolvedWeight,
           images: group.images.filter(img => img && img.trim() !== ''),
           isDefault: group.isDefault && index === 0,
@@ -442,8 +445,12 @@ export default function AdminProductPage() {
 
       try {
         uploadedUrls = await uploadApi.uploadMultipleImages(filesToUpload);
-      } catch {
-        // Fallback to uploading individually if bulk endpoint fails
+      } catch (bulkErr: any) {
+        const statusCode = bulkErr?.response?.status;
+        if (statusCode && statusCode >= 400 && statusCode < 500) {
+          throw bulkErr;
+        }
+        // Retry individually only for transient server/network/timeout errors
         for (const file of filesToUpload) {
           const url = await uploadApi.uploadImage(file);
           uploadedUrls.push(url);
@@ -561,6 +568,16 @@ export default function AdminProductPage() {
         const sizeObj = group.sizes[j];
         if (!sizeObj.size || !sizeObj.size.trim()) {
           toast.error(`Size value is mandatory for all variants in "${colorName}". Please fill in size #${j + 1}.`);
+          setActiveTab('variants');
+          return;
+        }
+        if (Number(sizeObj.price) <= 0 || Number.isNaN(Number(sizeObj.price))) {
+          toast.error(`Price must be greater than 0 for "${colorName} - ${sizeObj.size}".`);
+          setActiveTab('variants');
+          return;
+        }
+        if (Number(sizeObj.stock) < 0 || Number.isNaN(Number(sizeObj.stock))) {
+          toast.error(`Stock cannot be negative for "${colorName} - ${sizeObj.size}".`);
           setActiveTab('variants');
           return;
         }
@@ -838,7 +855,7 @@ export default function AdminProductPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">Products</h1>
           <p className="text-muted-foreground mt-1">
@@ -1302,7 +1319,6 @@ export default function AdminProductPage() {
                         id="name"
                         value={formData.name}
                         onChange={(e) => handleNameChange(e.target.value)}
-                        required
                         placeholder="e.g. Classic Oxford Cotton Shirt"
                       />
                     </div>
@@ -1325,7 +1341,6 @@ export default function AdminProductPage() {
                           setIsSlugManual(true);
                           setFormData({ ...formData, slug: e.target.value });
                         }}
-                        required
                         placeholder="e.g. classic-oxford-cotton-shirt"
                       />
                       <p className="text-[11px] text-muted-foreground">Used for product URL. Automatically filled as you type product name.</p>
@@ -1622,8 +1637,7 @@ export default function AdminProductPage() {
                                   placeholder="e.g. Navy Blue, Jet Black, Forest Green"
                                   value={group.color}
                                   onChange={(e) => updateColorGroup(group.id, 'color', e.target.value)}
-                                  className="w-64 font-semibold text-sm h-8"
-                                  required
+                                  className="w-full sm:w-64 font-semibold text-sm h-8"
                                 />
                               </div>
                               <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer mt-4">
@@ -1697,8 +1711,7 @@ export default function AdminProductPage() {
                                               value={s.size}
                                               onChange={(e) => updateSize(group.id, s.id, 'size', e.target.value.toUpperCase())}
                                               placeholder="S, M, 32, etc."
-                                              className={`h-8 text-xs font-bold uppercase tracking-wider ${!s.size.trim() ? 'border-red-400 bg-red-50/50' : ''}`}
-                                              required
+                                              className={`h-8 text-xs font-bold uppercase tracking-wider ${!s.size.trim() ? 'border-red-400 bg-red-50/50 dark:bg-red-950/30 dark:border-red-500/60' : ''}`}
                                             />
                                             <div className="flex flex-wrap gap-1">
                                               {['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', 'FREE SIZE'].map((quickSize) => (

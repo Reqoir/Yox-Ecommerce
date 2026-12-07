@@ -5,13 +5,61 @@
  * Contains all use cases for the Products module.
  */
 
+import mongoose from 'mongoose';
 import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import { IProductRepository } from '../../domain/repositories/product.repository.interface';
 import { IProductVariantRepository } from '../../domain/repositories/product-variant.repository.interface';
 import { Product } from '../../domain/entities/product.entity';
 import { ProductVariant } from '../../domain/entities/product-variant.entity';
+import { InventoryModel } from '../../../inventory/infrastructure/models/inventory.model';
+import { StockLogModel } from '../../../inventory/infrastructure/models/stock-log.model';
 import { CreateProductRequestDTO, UpdateProductRequestDTO, ProductResponseDTO, ProductFilterFacetsDTO } from '../dtos/product.dto';
-import { NotFoundError } from '@core/domain/errors/not-found.error';
+import { ApiError } from '@shared/utils/api-error.util';
+
+async function cleanupInventoryForVariantIds(variantIds: string[]): Promise<void> {
+  if (!variantIds.length || mongoose.connection.readyState !== 1) return;
+  try {
+    const inventories = await InventoryModel.find({ variantId: { $in: variantIds } }).select('_id').lean().exec();
+    const inventoryIds = inventories.map((i: any) => i._id?.toString()).filter(Boolean);
+    if (inventoryIds.length > 0) {
+      await StockLogModel.deleteMany({ inventoryId: { $in: inventoryIds } }).exec();
+      await InventoryModel.deleteMany({ _id: { $in: inventoryIds } }).exec();
+    }
+  } catch {
+    // Non-fatal cleanup guard
+  }
+}
+
+async function syncInventoryForSavedVariants(variants: ProductVariant[]): Promise<void> {
+  if (!variants.length || mongoose.connection.readyState !== 1) return;
+  try {
+    const ops = variants
+      .filter((v) => Boolean(v.id))
+      .map((v) => ({
+        updateOne: {
+          filter: { variantId: v.id },
+          update: {
+            $set: {
+              availableStock: typeof v.stock === 'number' ? v.stock : 0,
+              lowStockThreshold: typeof v.lowStockThreshold === 'number' ? v.lowStockThreshold : 10,
+              updatedAt: new Date(),
+            },
+            $setOnInsert: {
+              reservedStock: 0,
+              damagedStock: 0,
+              warehouseLocation: null,
+            },
+          },
+          upsert: true,
+        },
+      }));
+    if (ops.length > 0) {
+      await InventoryModel.bulkWrite(ops as any);
+    }
+  } catch {
+    // Non-fatal sync guard
+  }
+}
 
 // --- Mappers ---
 function mapToResponseDTO(product: Product, variants: ProductVariant[] = []): ProductResponseDTO {
@@ -49,7 +97,7 @@ export class CreateProductUseCase implements IUseCase<CreateProductRequestDTO, P
   async execute(input: CreateProductRequestDTO): Promise<ProductResponseDTO> {
     const existing = await this.productRepo.findBySlug(input.slug);
     if (existing) {
-      throw new Error(`Product with slug ${input.slug} already exists`);
+      throw ApiError.conflict(`Product with slug ${input.slug} already exists`);
     }
 
     const product = Product.create({
@@ -82,7 +130,7 @@ export class CreateProductUseCase implements IUseCase<CreateProductRequestDTO, P
         comparePrice: v.comparePrice,
         costPrice: v.costPrice,
         stock: v.stock,
-        lowStockThreshold: v.lowStockThreshold || 10,
+        lowStockThreshold: v.lowStockThreshold ?? 10,
         weight: v.weight ?? null,
         barcode: v.barcode,
         images: v.images || [],
@@ -91,6 +139,7 @@ export class CreateProductUseCase implements IUseCase<CreateProductRequestDTO, P
         size: v.size ? v.size.trim().toUpperCase() : null,
       }));
       savedVariants = await this.variantRepo.saveMany(variantEntities);
+      await syncInventoryForSavedVariants(savedVariants);
     }
 
     return mapToResponseDTO(savedProduct, savedVariants);
@@ -105,39 +154,86 @@ export class UpdateProductUseCase implements IUseCase<{ id: string; data: Update
 
   async execute(input: { id: string; data: UpdateProductRequestDTO }): Promise<ProductResponseDTO> {
     const product = await this.productRepo.findById(input.id);
-    if (!product) throw new Error('Product not found');
+    if (!product) throw ApiError.notFound('Product not found');
 
     if (input.data.slug && input.data.slug !== product.slug) {
       const existing = await this.productRepo.findBySlug(input.data.slug);
-      if (existing) throw new Error(`Product with slug ${input.data.slug} already exists`);
+      if (existing) throw ApiError.conflict(`Product with slug ${input.data.slug} already exists`);
     }
 
-    const { variants: _variants, ...updateData } = input.data;
+    const { variants: incomingVariants, ...updateData } = input.data;
     const updatedProps = { ...product.toJSON(), ...updateData, id: product.id, createdAt: product.createdAt, updatedAt: new Date() };
     const updatedProduct = Product.reconstitute(updatedProps);
     const savedProduct = await this.productRepo.save(updatedProduct);
 
-    if (input.data.variants) {
-      await this.variantRepo.deleteByProductId(savedProduct.id);
-      
-      const variantEntities = input.data.variants.map(v => ProductVariant.create({
-        productId: savedProduct.id,
-        sku: v.sku,
-        title: v.title,
-        color: v.color,
-        price: v.price,
-        comparePrice: v.comparePrice,
-        costPrice: v.costPrice,
-        stock: v.stock,
-        lowStockThreshold: v.lowStockThreshold || 10,
-        weight: v.weight ?? null,
-        barcode: v.barcode,
-        images: v.images || [],
-        isDefault: v.isDefault || false,
-        isActive: v.isActive !== undefined ? v.isActive : true,
-        size: v.size ? v.size.trim().toUpperCase() : null,
-      }));
-      await this.variantRepo.saveMany(variantEntities);
+    if (incomingVariants) {
+      // Preserve existing variant IDs (match by id first, fallback to SKU) so Inventory, StockLogs, Cart & Order refs stay intact
+      const existingVariants = await this.variantRepo.findByProductId(savedProduct.id);
+      const existingById = new Map(existingVariants.map((ev) => [ev.id, ev]));
+      const existingBySku = new Map(existingVariants.map((ev) => [ev.sku.trim(), ev]));
+      const keptExistingIds = new Set<string>();
+
+      const variantEntities = incomingVariants.map((v) => {
+        const matched =
+          (v.id && existingById.get(v.id)) ||
+          existingBySku.get(String(v.sku || '').trim()) ||
+          undefined;
+
+        if (matched && matched.id) {
+          keptExistingIds.add(matched.id);
+          return ProductVariant.reconstitute({
+            ...matched.toJSON(),
+            sku: v.sku,
+            title: v.title,
+            color: v.color,
+            price: v.price,
+            comparePrice: v.comparePrice,
+            costPrice: v.costPrice,
+            stock: v.stock,
+            lowStockThreshold: v.lowStockThreshold ?? matched.lowStockThreshold ?? 10,
+            weight: v.weight ?? null,
+            barcode: v.barcode,
+            images: v.images || [],
+            isDefault: v.isDefault || false,
+            isActive: v.isActive !== undefined ? v.isActive : true,
+            size: v.size ? v.size.trim().toUpperCase() : null,
+            id: matched.id,
+            productId: savedProduct.id,
+            createdAt: matched.createdAt,
+            updatedAt: new Date(),
+          });
+        }
+
+        return ProductVariant.create({
+          productId: savedProduct.id,
+          sku: v.sku,
+          title: v.title,
+          color: v.color,
+          price: v.price,
+          comparePrice: v.comparePrice,
+          costPrice: v.costPrice,
+          stock: v.stock,
+          lowStockThreshold: v.lowStockThreshold ?? 10,
+          weight: v.weight ?? null,
+          barcode: v.barcode,
+          images: v.images || [],
+          isDefault: v.isDefault || false,
+          isActive: v.isActive !== undefined ? v.isActive : true,
+          size: v.size ? v.size.trim().toUpperCase() : null,
+        });
+      });
+
+      const savedVariants = await this.variantRepo.saveMany(variantEntities);
+
+      const removedVariantIds = existingVariants
+        .map((ev) => ev.id)
+        .filter((id) => Boolean(id) && !keptExistingIds.has(id));
+
+      for (const removedId of removedVariantIds) {
+        await this.variantRepo.delete(removedId);
+      }
+      await cleanupInventoryForVariantIds(removedVariantIds);
+      await syncInventoryForSavedVariants(savedVariants);
     }
 
     const variants = await this.variantRepo.findByProductId(savedProduct.id);
@@ -153,9 +249,11 @@ export class DeleteProductUseCase implements IUseCase<string, void> {
   ) {}
 
   async execute(id: string): Promise<void> {
+    const existingVariants = await this.variantRepo.findByProductId(id);
     const deleted = await this.productRepo.delete(id);
-    if (!deleted) throw new Error('Product not found');
+    if (!deleted) throw ApiError.notFound('Product not found');
     await this.variantRepo.deleteByProductId(id);
+    await cleanupInventoryForVariantIds(existingVariants.map((v) => v.id).filter(Boolean));
   }
 }
 
@@ -168,7 +266,7 @@ export class GetProductByIdUseCase implements IUseCase<string, ProductResponseDT
   ) {}
 
   async execute(idOrSlug: string): Promise<ProductResponseDTO> {
-    if (!idOrSlug) throw new NotFoundError('Product identifier is required');
+    if (!idOrSlug) throw ApiError.notFound('Product identifier is required');
     const cleanParam = decodeURIComponent(idOrSlug).trim();
 
     // 1. Try finding by direct ID
@@ -190,7 +288,7 @@ export class GetProductByIdUseCase implements IUseCase<string, ProductResponseDT
     }
 
     if (!product) {
-      throw new NotFoundError(`Product not found with id or slug '${idOrSlug}'`);
+      throw ApiError.notFound(`Product not found with id or slug '${idOrSlug}'`);
     }
 
     // Always use product.id to fetch associated variants

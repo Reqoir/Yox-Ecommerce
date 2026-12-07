@@ -4,6 +4,8 @@
  */
 
 import { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
+import { validateRequest } from '@shared/utils/validation.helper';
 import { CreateReviewUseCase } from '../../application/use-cases/create-review.use-case';
 import { GetProductReviewsUseCase } from '../../application/use-cases/get-product-reviews.use-case';
 import { GetAllReviewsUseCase } from '../../application/use-cases/get-all-reviews.use-case';
@@ -12,6 +14,17 @@ import { GetUserReviewsUseCase } from '../../application/use-cases/get-user-revi
 import { DeleteReviewUseCase } from '../../application/use-cases/delete-review.use-case';
 import { CheckReviewEligibilityUseCase } from '../../application/use-cases/check-review-eligibility.use-case';
 import { ReviewStatus } from '../../domain/entities/review.entity';
+
+const createReviewBodySchema = z.object({
+  productId: z.string().trim().min(1, 'Product ID is required'),
+  rating: z.coerce.number().int().min(1, 'Rating must be between 1 and 5').max(5, 'Rating must be between 1 and 5'),
+  title: z.string().trim().max(150).optional(),
+  comment: z.string().trim().min(1, 'Review comment is required').max(2000),
+});
+
+const updateReviewStatusBodySchema = z.object({
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
+});
 
 export class ReviewController {
   constructor(
@@ -32,7 +45,8 @@ export class ReviewController {
         return;
       }
 
-      const { productId, rating, title, comment } = req.body;
+      const validBody = validateRequest(req, createReviewBodySchema as any, 'body') as any;
+      const { productId, rating, title, comment } = validBody;
       const review = await this.createReviewUseCase.execute({
         productId,
         userId,
@@ -50,8 +64,8 @@ export class ReviewController {
   getProductReviews = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { productId } = req.params;
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 10;
+      const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
 
       const result = await this.getProductReviewsUseCase.execute({ productId, page, limit });
       res.status(200).json({ success: true, data: result });
@@ -101,8 +115,8 @@ export class ReviewController {
         res.status(501).json({ message: 'Not implemented' });
         return;
       }
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 10;
+      const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
       const status = req.query.status as string | undefined;
       const search = req.query.search as string | undefined;
 
@@ -120,9 +134,9 @@ export class ReviewController {
         return;
       }
       const { id } = req.params;
-      const { status } = req.body;
-      
-      const result = await this.updateReviewStatusUseCase.execute(id, status as ReviewStatus);
+      const validBody = validateRequest(req, updateReviewStatusBodySchema as any, 'body') as { status: ReviewStatus };
+
+      const result = await this.updateReviewStatusUseCase.execute(id, validBody.status);
       res.status(200).json({ success: true, data: result });
     } catch (error: any) {
       next(error);
@@ -155,8 +169,8 @@ export class ReviewController {
         return;
       }
 
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 10;
+      const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
 
       const result = await this.getUserReviewsUseCase.execute(userId, page, limit);
       res.status(200).json({ success: true, data: result });

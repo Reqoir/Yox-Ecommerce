@@ -112,7 +112,12 @@ export default function CustomersPage() {
     }
   };
 
-  // Stats
+  const formatCustomerEmail = (email?: string | null) => {
+    if (!email || email.endsWith('@user.yox.internal')) return 'Phone-only account';
+    return email;
+  };
+
+  // Stats (current page breakdown & total items across query)
   const activeCount = useMemo(
     () => customers.filter((c) => (c.status || 'ACTIVE') === 'ACTIVE').length,
     [customers]
@@ -154,27 +159,27 @@ export default function CustomersPage() {
 
         <Card className="border bg-card/60 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Active Accounts</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Active (This Page)</CardTitle>
             <UserCheck className="h-4 w-4 text-emerald-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
               {activeCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">In good standing and able to place orders</p>
+            <p className="text-xs text-muted-foreground mt-1">In good standing on current view</p>
           </CardContent>
         </Card>
 
         <Card className="border bg-card/60 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Suspended</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Suspended (This Page)</CardTitle>
             <UserX className="h-4 w-4 text-rose-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">
               {suspendedCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Restricted or flagged customer accounts</p>
+            <p className="text-xs text-muted-foreground mt-1">Restricted accounts on current view</p>
           </CardContent>
         </Card>
       </div>
@@ -194,7 +199,11 @@ export default function CustomersPage() {
           />
           {searchQuery && (
             <button
-              onClick={() => setSearchQuery('')}
+              onClick={() => {
+                setSearchQuery('');
+                setCurrentPage(1);
+              }}
+              aria-label="Clear search"
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
@@ -321,7 +330,7 @@ export default function CustomersPage() {
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 text-xs text-foreground">
                           <Mail className="h-3 w-3 text-muted-foreground shrink-0" />
-                          <span className="truncate">{customer.email}</span>
+                          <span className="truncate">{formatCustomerEmail(customer.email)}</span>
                         </div>
                         {customer.phone && (
                           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -512,21 +521,23 @@ export default function CustomersPage() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={isUpdating === selectedCustomer.id}
                       className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                       onClick={() => handleStatusChange(selectedCustomer.id, 'SUSPENDED')}
                     >
                       <Ban className="h-3.5 w-3.5 mr-1" />
-                      Suspend Account
+                      {isUpdating === selectedCustomer.id ? 'Updating...' : 'Suspend Account'}
                     </Button>
                   ) : (
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={isUpdating === selectedCustomer.id}
                       className="text-xs text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
                       onClick={() => handleStatusChange(selectedCustomer.id, 'ACTIVE')}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                      Activate Account
+                      {isUpdating === selectedCustomer.id ? 'Updating...' : 'Activate Account'}
                     </Button>
                   )}
                 </div>
@@ -550,15 +561,15 @@ export default function CustomersPage() {
           <DialogHeader>
             <DialogTitle className="text-destructive flex items-center gap-2">
               <Trash2 className="h-5 w-5" />
-              Delete Customer Account
+              Deactivate Customer Account
             </DialogTitle>
             <DialogDescription className="pt-2 text-sm">
-              Are you sure you want to permanently delete customer{' '}
-              <strong className="text-foreground">{customerToDelete?.fullName}</strong> ({customerToDelete?.email})?
+              Are you sure you want to deactivate customer{' '}
+              <strong className="text-foreground">{customerToDelete?.fullName}</strong> ({formatCustomerEmail(customerToDelete?.email)})?
             </DialogDescription>
           </DialogHeader>
           <div className="bg-destructive/10 text-destructive text-xs p-3 rounded-md border border-destructive/20">
-            Warning: This action will permanently remove this customer&apos;s credentials and account history.
+            Note: This deactivates storefront access and archives the customer profile while preserving order and refund history.
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button variant="outline" onClick={() => setCustomerToDelete(null)} disabled={isDeleting}>

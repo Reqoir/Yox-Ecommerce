@@ -8,6 +8,7 @@
 import { z } from 'zod';
 
 export const productVariantSchema = z.object({
+  id: z.string().optional(),
   sku: z.string().min(1, 'SKU is required').max(100),
   title: z.string().min(1, 'Title is required').max(200),
   color: z.string().min(1, 'Color is required').max(50),
@@ -75,7 +76,16 @@ export const productListQuerySchema = z.object({
   hasDiscount: z.union([z.boolean(), z.enum(['true', 'false'])]).optional().transform(val => typeof val === 'boolean' ? val : (val === 'true' ? true : (val === 'false' ? false : undefined))),
   minRating: z.union([z.string(), z.number()]).optional(),
   isFeatured: z.union([z.boolean(), z.enum(['true', 'false'])]).optional().transform(val => typeof val === 'boolean' ? val : (val === 'true' ? true : (val === 'false' ? false : undefined))),
-  isActive: z.union([z.boolean(), z.enum(['true', 'false'])]).optional().transform(val => typeof val === 'boolean' ? val : (val === 'true' ? true : (val === 'false' ? false : undefined))),
+  isActive: z
+    .union([z.boolean(), z.enum(['true', 'false', 'all'])])
+    .optional()
+    .transform((val) => {
+      if (val === 'all') return 'all';
+      if (typeof val === 'boolean') return val;
+      if (val === 'true') return true;
+      if (val === 'false') return false;
+      return undefined;
+    }),
   sort: z.string().optional(),
   sortBy: z.string().optional(),
   sortOrder: z.string().optional(),

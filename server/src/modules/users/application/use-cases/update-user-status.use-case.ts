@@ -8,6 +8,7 @@ export interface UpdateUserStatusDTO {
   userId: string;
   status: UserStatus;
   actor?: {
+    id?: string;
     isSuperAdmin?: boolean;
     permissions?: string[];
   };
@@ -44,7 +45,7 @@ export class UpdateUserStatusUseCase {
 
     const updatedUser = await this.userRepository.update(user.id, user);
     if (!updatedUser) {
-      throw new Error('Failed to update user status');
+      throw ApiError.internal('Failed to update user status');
     }
 
     // Record audit log for user status change (suspension, deactivation, activation)
@@ -57,7 +58,7 @@ export class UpdateUserStatusUseCase {
             : 'USER_STATUS_UPDATED';
 
       await AuditLogService.getInstance()?.record({
-        actorId: (dto.actor as any)?.id || 'ADMIN',
+        actorId: dto.actor?.id || 'SYSTEM',
         actorRole: dto.actor?.isSuperAdmin ? 'ADMIN' : 'STAFF',
         action,
         resourceType: 'User',

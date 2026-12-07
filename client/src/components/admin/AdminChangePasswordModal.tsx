@@ -19,20 +19,23 @@ export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName 
     setMounted(true);
   }, []);
 
-  // Close on Escape key and prevent background scroll
+  // Close on Escape key and prevent background scroll while preserving parent overflow lock
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
         onClose();
       }
     };
+    const previousOverflow = document.body.style.overflow;
     if (isOpen) {
       window.addEventListener('keydown', handleKeyDown);
       document.body.style.overflow = 'hidden';
     }
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      if (isOpen) {
+        document.body.style.overflow = previousOverflow;
+      }
     };
   }, [isOpen, onClose]);
 

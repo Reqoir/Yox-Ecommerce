@@ -12,7 +12,7 @@ export const useInventory = (params?: { page?: number; limit?: number }) => {
 
   const lowStockQuery = useQuery({
     queryKey: ['inventory', 'low-stock'],
-    queryFn: () => inventoryApi.getLowStock(),
+    queryFn: () => inventoryApi.getLowStock({ limit: 500 }),
   });
 
   const updateMutation = useMutation({

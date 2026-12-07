@@ -10,17 +10,19 @@ export class GetSalesChartUseCase {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    // Group by date string (YYYY-MM-DD)
+    // Group by date string (YYYY-MM-DD in IST) excluding cancelled, returned, failed/refunded, and abandoned Razorpay sessions
     const pipeline = [
       {
         $match: {
           createdAt: { $gte: startDate },
-          orderStatus: { $ne: 'CANCELLED' }
+          orderStatus: { $nin: ['CANCELLED', 'RETURNED'] },
+          paymentStatus: { $nin: ['FAILED', 'REFUNDED'] },
+          $nor: [{ paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING' }],
         }
       },
       {
         $group: {
-          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Kolkata" } },
           revenue: { $sum: "$totalAmount" }
         }
       },

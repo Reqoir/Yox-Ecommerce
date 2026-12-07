@@ -142,24 +142,30 @@ export default function AdminAuditLogsPage() {
         'After Status',
       ];
 
+      const sanitizeCsvCell = (raw: unknown): string => {
+        const str = String(raw ?? '');
+        const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+
       const csvRows = exportData.map((log) => {
         const effectiveRole = getEffectiveRole(log);
         const cleanEmail = log.actorEmail === 'system@internal' ? '' : (log.actorEmail || '');
         const beforeStatus = log.before?.status || log.before?.paymentStatus || '';
         const afterStatus = log.after?.status || log.after?.paymentStatus || '';
         return [
-          `"${log.id}"`,
-          `"${new Date(log.createdAt).toISOString()}"`,
-          `"${(log.actorName || '').replace(/"/g, '""')}"`,
-          `"${cleanEmail.replace(/"/g, '""')}"`,
-          `"${effectiveRole}"`,
-          `"${log.actorId || ''}"`,
-          `"${log.action || ''}"`,
-          `"${log.resourceType || ''}"`,
-          `"${log.resourceId || ''}"`,
-          `"${(log.description || '').replace(/"/g, '""')}"`,
-          `"${beforeStatus}"`,
-          `"${afterStatus}"`,
+          sanitizeCsvCell(log.id),
+          sanitizeCsvCell(new Date(log.createdAt).toISOString()),
+          sanitizeCsvCell(log.actorName || ''),
+          sanitizeCsvCell(cleanEmail),
+          sanitizeCsvCell(effectiveRole),
+          sanitizeCsvCell(log.actorId || ''),
+          sanitizeCsvCell(log.action || ''),
+          sanitizeCsvCell(log.resourceType || ''),
+          sanitizeCsvCell(log.resourceId || ''),
+          sanitizeCsvCell(log.description || ''),
+          sanitizeCsvCell(beforeStatus),
+          sanitizeCsvCell(afterStatus),
         ].join(',');
       });
 
@@ -523,7 +529,7 @@ export default function AdminAuditLogsPage() {
                             <div className="inline-flex items-center gap-1 text-[10px] font-bold bg-muted text-foreground px-1.5 py-0.5 rounded border border-border truncate">
                               <span className="text-muted-foreground">{transition.from}</span>
                               <ArrowRight size={9} className="text-amber-600 shrink-0" />
-                              <span className="text-emerald-700 font-black">{transition.to}</span>
+                              <span className="text-emerald-700 dark:text-emerald-400 font-black">{transition.to}</span>
                             </div>
                           )}
                         </div>

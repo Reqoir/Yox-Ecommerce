@@ -290,6 +290,7 @@ export function ImageCropperModal({
                 <img
                   ref={imgRef}
                   src={imgSrc}
+                  crossOrigin="anonymous"
                   alt="Crop preview"
                   onLoad={() => {
                     setImgLoaded(true);

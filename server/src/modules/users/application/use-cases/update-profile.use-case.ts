@@ -37,6 +37,11 @@ export class UpdateProfileUseCase {
         'The primary System Administrator registered phone number cannot be modified via standard profile update. Please use the secure Administrator Phone Change workflow requiring password re-authentication and dual-OTP verification.'
       );
     }
+    if (isOwner && data.email !== undefined && data.email?.trim().toLowerCase() !== 'admin@yox.com') {
+      throw ApiError.forbidden(
+        'The primary System Administrator email cannot be changed or cleared from profile settings.'
+      );
+    }
 
     // Security Rule 2: Internal staff members, managers, and editors cannot change their assigned contact phone or work email.
     // Only standard storefront Customers may update their personal contact phone via this endpoint.

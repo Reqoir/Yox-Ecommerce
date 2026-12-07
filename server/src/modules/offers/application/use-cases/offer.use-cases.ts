@@ -14,6 +14,7 @@ import {
   OfferResponseDTO,
   ProductBestOfferDTO,
 } from '../dtos/offer.dto';
+import { ConflictError } from '@core/application/errors/application.error';
 import { NotFoundError } from '@core/domain/errors/not-found.error';
 import { IProductRepository } from '../../../products/domain/repositories/product.repository.interface';
 import { IProductVariantRepository } from '../../../products/domain/repositories/product-variant.repository.interface';
@@ -42,7 +43,7 @@ export class CreateOfferUseCase implements IUseCase<CreateOfferRequestDTO, Offer
     if (input.code) {
       const existing = await this.offerRepo.findByCode(input.code);
       if (existing) {
-        throw new Error(`An offer with code '${input.code}' already exists.`);
+        throw new ConflictError(`An offer with code '${input.code}' already exists.`);
       }
     }
 
@@ -83,18 +84,31 @@ export class UpdateOfferUseCase implements IUseCase<{ id: string; data: UpdateOf
     if (input.data.code && input.data.code !== existing.code) {
       const duplicate = await this.offerRepo.findByCode(input.data.code);
       if (duplicate && duplicate.id !== existing.id) {
-        throw new Error(`An offer with code '${input.data.code}' already exists.`);
+        throw new ConflictError(`An offer with code '${input.data.code}' already exists.`);
       }
     }
 
     const currentProps = existing.toJSON();
     const updatedOffer = Offer.reconstitute({
       ...currentProps,
-      ...input.data,
       id: existing.id,
+      title: input.data.title !== undefined ? input.data.title : currentProps.title,
+      description: input.data.description !== undefined ? input.data.description : currentProps.description,
       code: input.data.code !== undefined ? (input.data.code ? input.data.code.trim().toUpperCase() : null) : currentProps.code,
+      offerType: input.data.offerType !== undefined ? input.data.offerType : currentProps.offerType,
+      discountType: input.data.discountType !== undefined ? input.data.discountType : currentProps.discountType,
       discountValue: input.data.discountValue !== undefined ? Number(input.data.discountValue) : currentProps.discountValue,
+      minOrderValue: input.data.minOrderValue !== undefined ? input.data.minOrderValue : currentProps.minOrderValue,
+      maxDiscountAmount: input.data.maxDiscountAmount !== undefined ? input.data.maxDiscountAmount : currentProps.maxDiscountAmount,
+      applicableProductIds: input.data.applicableProductIds !== undefined ? input.data.applicableProductIds : currentProps.applicableProductIds,
+      applicableCategoryIds: input.data.applicableCategoryIds !== undefined ? input.data.applicableCategoryIds : currentProps.applicableCategoryIds,
+      applicableBrandIds: input.data.applicableBrandIds !== undefined ? input.data.applicableBrandIds : currentProps.applicableBrandIds,
+      isLimitedTime: input.data.isLimitedTime !== undefined ? input.data.isLimitedTime : currentProps.isLimitedTime,
+      banner: input.data.banner !== undefined ? input.data.banner : currentProps.banner,
+      badgeText: input.data.badgeText !== undefined ? input.data.badgeText : currentProps.badgeText,
+      badgeColor: input.data.badgeColor !== undefined ? input.data.badgeColor : currentProps.badgeColor,
       priority: input.data.priority !== undefined ? Number(input.data.priority) : currentProps.priority,
+      isActive: input.data.isActive !== undefined ? Boolean(input.data.isActive) : currentProps.isActive,
       startDate: input.data.startDate !== undefined ? (input.data.startDate ? new Date(input.data.startDate) : null) : currentProps.startDate,
       endDate: input.data.endDate !== undefined ? (input.data.endDate ? new Date(input.data.endDate) : null) : currentProps.endDate,
       updatedAt: new Date(),

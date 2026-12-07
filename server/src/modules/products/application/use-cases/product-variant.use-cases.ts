@@ -3,10 +3,14 @@
  * @layer Application › Use Cases
  */
 
+import mongoose from 'mongoose';
 import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import { IProductVariantRepository } from '../../domain/repositories/product-variant.repository.interface';
 import { IProductRepository } from '../../domain/repositories/product.repository.interface';
 import { ProductVariant } from '../../domain/entities/product-variant.entity';
+import { InventoryModel } from '../../../inventory/infrastructure/models/inventory.model';
+import { StockLogModel } from '../../../inventory/infrastructure/models/stock-log.model';
+import { ApiError } from '@shared/utils/api-error.util';
 import { CreateProductVariantRequestDTO, UpdateProductVariantRequestDTO, ProductVariantResponseDTO } from '../dtos/product-variant.dto';
 
 function mapToResponseDTO(variant: ProductVariant): ProductVariantResponseDTO {
@@ -22,7 +26,7 @@ export class CreateProductVariantUseCase implements IUseCase<CreateProductVarian
   async execute(input: CreateProductVariantRequestDTO): Promise<ProductVariantResponseDTO> {
     const product = await this.productRepo.findById(input.productId);
     if (!product) {
-      throw new Error(`Product with ID ${input.productId} not found`);
+      throw ApiError.notFound(`Product with ID ${input.productId} not found`);
     }
 
     const variant = ProductVariant.create({
@@ -34,7 +38,7 @@ export class CreateProductVariantUseCase implements IUseCase<CreateProductVarian
       comparePrice: input.comparePrice,
       costPrice: input.costPrice,
       stock: input.stock,
-      lowStockThreshold: input.lowStockThreshold || 10,
+      lowStockThreshold: input.lowStockThreshold ?? 10,
       weight: input.weight,
       barcode: input.barcode,
       images: input.images || [],
@@ -44,6 +48,20 @@ export class CreateProductVariantUseCase implements IUseCase<CreateProductVarian
     });
 
     const savedVariant = await this.variantRepo.save(variant);
+    if (mongoose.connection.readyState === 1 && savedVariant.id) {
+      await InventoryModel.updateOne(
+        { variantId: savedVariant.id },
+        {
+          $set: {
+            availableStock: savedVariant.stock,
+            lowStockThreshold: savedVariant.lowStockThreshold,
+            updatedAt: new Date(),
+          },
+          $setOnInsert: { reservedStock: 0, damagedStock: 0, warehouseLocation: null },
+        },
+        { upsert: true }
+      ).exec().catch(() => {});
+    }
     return mapToResponseDTO(savedVariant);
   }
 }
@@ -53,7 +71,7 @@ export class UpdateProductVariantUseCase implements IUseCase<{ id: string; data:
 
   async execute(input: { id: string; data: UpdateProductVariantRequestDTO }): Promise<ProductVariantResponseDTO> {
     const variant = await this.variantRepo.findById(input.id);
-    if (!variant) throw new Error('ProductVariant not found');
+    if (!variant) throw ApiError.notFound('ProductVariant not found');
 
     const updatedProps = { 
       ...variant.toJSON(), 
@@ -67,6 +85,13 @@ export class UpdateProductVariantUseCase implements IUseCase<{ id: string; data:
     const updatedVariant = ProductVariant.reconstitute(updatedProps);
     const savedVariant = await this.variantRepo.save(updatedVariant);
 
+    if (mongoose.connection.readyState === 1 && savedVariant.id) {
+      const invUpdate: Record<string, any> = { updatedAt: new Date() };
+      if (input.data.stock !== undefined) invUpdate.availableStock = savedVariant.stock;
+      if (input.data.lowStockThreshold !== undefined) invUpdate.lowStockThreshold = savedVariant.lowStockThreshold;
+      await InventoryModel.updateOne({ variantId: savedVariant.id }, { $set: invUpdate }).exec().catch(() => {});
+    }
+
     return mapToResponseDTO(savedVariant);
   }
 }
@@ -76,7 +101,20 @@ export class DeleteProductVariantUseCase implements IUseCase<string, void> {
 
   async execute(id: string): Promise<void> {
     const deleted = await this.variantRepo.delete(id);
-    if (!deleted) throw new Error('ProductVariant not found');
+    if (!deleted) throw ApiError.notFound('ProductVariant not found');
+
+    if (mongoose.connection.readyState === 1) {
+      try {
+        const invs = await InventoryModel.find({ variantId: id }).select('_id').lean().exec();
+        const invIds = invs.map((i: any) => i._id?.toString()).filter(Boolean);
+        if (invIds.length > 0) {
+          await StockLogModel.deleteMany({ inventoryId: { $in: invIds } }).exec();
+          await InventoryModel.deleteMany({ _id: { $in: invIds } }).exec();
+        }
+      } catch {
+        // Non-fatal cleanup guard
+      }
+    }
   }
 }
 
@@ -85,7 +123,7 @@ export class GetProductVariantByIdUseCase implements IUseCase<string, ProductVar
 
   async execute(id: string): Promise<ProductVariantResponseDTO> {
     const variant = await this.variantRepo.findById(id);
-    if (!variant) throw new Error('ProductVariant not found');
+    if (!variant) throw ApiError.notFound('ProductVariant not found');
     return mapToResponseDTO(variant);
   }
 }

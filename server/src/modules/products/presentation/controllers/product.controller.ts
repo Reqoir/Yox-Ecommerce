@@ -60,7 +60,11 @@ export class ProductController {
 
   public getFilters = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.getProductFilterFacetsUseCase.execute(req.query);
+      const safeQuery = {
+        categoryId: typeof req.query.categoryId === 'string' ? req.query.categoryId : undefined,
+        brandId: typeof req.query.brandId === 'string' ? req.query.brandId : undefined,
+      };
+      const result = await this.getProductFilterFacetsUseCase.execute(safeQuery);
       ApiResponse.success(res, result, 'Filter facets retrieved successfully', HttpStatus.OK);
     } catch (error) {
       next(error);
@@ -106,7 +110,7 @@ export class ProductController {
     try {
       const { id } = req.params;
       await this.deleteProductUseCase.execute(id);
-      ApiResponse.success(res, null, 'Product deleted successfully', HttpStatus.NO_CONTENT);
+      ApiResponse.success(res, null, 'Product deleted successfully', HttpStatus.OK);
     } catch (error) {
       next(error);
     }
@@ -114,7 +118,7 @@ export class ProductController {
 
   public getFeatured = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const limit = parseInt(req.query.limit as string) || 10;
+      const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
       const result = await this.getFeaturedProductsUseCase.execute(limit);
       ApiResponse.success(res, result, 'Featured products retrieved successfully', HttpStatus.OK);
     } catch (error) {
@@ -124,7 +128,7 @@ export class ProductController {
 
   public getLatest = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const limit = parseInt(req.query.limit as string) || 10;
+      const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
       const result = await this.getLatestProductsUseCase.execute(limit);
       ApiResponse.success(res, result, 'Latest products retrieved successfully', HttpStatus.OK);
     } catch (error) {
@@ -134,7 +138,7 @@ export class ProductController {
 
   public getBestSelling = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const limit = parseInt(req.query.limit as string) || 10;
+      const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string, 10) || 10));
       const result = await this.getBestSellingProductsUseCase.execute(limit);
       ApiResponse.success(res, result, 'Best selling products retrieved successfully', HttpStatus.OK);
     } catch (error) {

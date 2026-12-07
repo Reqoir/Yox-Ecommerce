@@ -52,11 +52,22 @@ router.get(
   controller.getSetting.bind(controller)
 );
 
-// Admin route to update settings (Requires auth + manage_settings permission, invalidates settings cache upon mutation)
-router.put('/:key', requireAuth, requirePermission('manage_settings'), async (req, res, next) => {
+const settingsWriteGuard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const { key } = req.params;
+  const allowedPermissions = key && key.startsWith('storefront.')
+    ? ['manage_content', 'manage_settings']
+    : 'manage_settings';
+
+  await requirePermission(allowedPermissions)(req, res, next);
+};
+
+// Admin route to update settings (Requires auth + manage_settings or manage_content for storefront.* keys, invalidates settings cache after DB write)
+router.put('/:key', requireAuth, settingsWriteGuard, async (req, res, next) => {
   try {
     await controller.updateSetting(req, res);
-    await invalidateCache('settings:*');
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      await invalidateCache('settings:*');
+    }
   } catch (error) {
     next(error);
   }

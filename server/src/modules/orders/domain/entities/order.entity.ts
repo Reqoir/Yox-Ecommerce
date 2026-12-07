@@ -227,10 +227,11 @@ export class Order extends BaseEntity<OrderProps> {
     if (this._props.orderStatus === 'OUT_FOR_DELIVERY') {
       return;
     }
-    if (this._props.orderStatus !== 'SHIPPED') {
+    if (!['CONFIRMED', 'PACKED', 'SHIPPED'].includes(this._props.orderStatus)) {
       throw new Error(`Cannot mark order out for delivery from status: ${this._props.orderStatus}`);
     }
     this._props.orderStatus = 'OUT_FOR_DELIVERY';
+    if (!this._props.shippedAt) this._props.shippedAt = new Date();
     if (!this._props.outForDeliveryAt) this._props.outForDeliveryAt = new Date();
     this._props.updatedAt = new Date();
   }

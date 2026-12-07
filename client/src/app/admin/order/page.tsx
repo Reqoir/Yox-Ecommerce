@@ -472,12 +472,12 @@ function AdminOrdersContent() {
     };
   }, []);
 
-  // Auto-refresh orders and returns quietly every 10s so orders page stays live
+  // Background safety refresh every 60s (primary updates arrive via real-time SSE events)
   useEffect(() => {
     const interval = setInterval(() => {
       fetchAllOrders(true);
       fetchAllReturns(true);
-    }, 10_000);
+    }, 60_000);
     return () => clearInterval(interval);
   }, []);
 
@@ -881,7 +881,10 @@ function AdminOrdersContent() {
       const updated = await ordersApi.shipOrder(shippingOrder.id, trackingNumber, deliveryPartner);
 
       try {
-        await shipmentsApi.updateShipmentStatus(shippingOrder.id, 'SHIPPED', `Tracking: ${trackingNumber}`);
+        const ship = await shipmentsApi.getShipmentByOrder(shippingOrder.id);
+        if (ship?.id) {
+          await shipmentsApi.updateShipmentStatus(ship.id, 'SHIPPED', `Tracking: ${trackingNumber}`);
+        }
       } catch (e) {
         // non-blocking fallback
       }
@@ -1001,7 +1004,7 @@ function AdminOrdersContent() {
     setRefundingReturn(ret);
     const ord = orders.find((o) => o.id === ret.orderId || o.orderNumber === ret.orderId);
     const itm = ord?.items?.find((i) => i.variantId === ret.orderItemId || (i as any).id === ret.orderItemId || i.productId === ret.orderItemId) || ord?.items?.[0];
-    const calculatedRefund = ret.refundAmount || (itm?.unitPrice ? itm.unitPrice * ret.quantity : 799);
+    const calculatedRefund = ret.refundAmount || (itm?.unitPrice ? Number((itm.unitPrice * ret.quantity).toFixed(2)) : 0);
     setRefundAmountInput(calculatedRefund);
     setRefundMethodInput('UPI / Original Payment Method');
     setRefundTxnIdInput(`REF-${Date.now().toString().substring(5)}`);
@@ -1009,6 +1012,10 @@ function AdminOrdersContent() {
 
   const handleConfirmProcessRefund = async () => {
     if (!refundingReturn) return;
+    if (!(Number(refundAmountInput) > 0)) {
+      toast.error('Please enter a valid positive refund amount');
+      return;
+    }
     try {
       setIsUpdating(true);
       const updated = await returnsApi.processRefundDirect(refundingReturn.id, {
@@ -1296,6 +1303,8 @@ function AdminOrdersContent() {
                   <option value="all">All Payment Statuses</option>
                   <option value="PAID">Paid Only</option>
                   <option value="PENDING">Pending Only</option>
+                  <option value="REFUND_PROCESSING">Refund Processing</option>
+                  <option value="PARTIALLY_REFUNDED">Partially Refunded</option>
                   <option value="REFUNDED">Refunded Only</option>
                   <option value="FAILED">Failed Only</option>
                 </select>
@@ -1900,6 +1909,8 @@ function AdminOrdersContent() {
               {[
                 { key: 'REQUESTED', label: 'Requested' },
                 { key: 'APPROVED', label: 'Awaiting Shipment' },
+                { key: 'PICKUP_SCHEDULED', label: 'Pickup Scheduled' },
+                { key: 'PICKED_UP', label: 'Picked Up' },
                 { key: 'RETURN_SHIPPED', label: 'Shipped' },
                 { key: 'RECEIVED', label: 'Received' },
                 { key: 'INSPECTED', label: 'Inspected' },
@@ -2043,7 +2054,7 @@ function AdminOrdersContent() {
 
                   const unitPrice = linkedItem?.unitPrice || 0;
                   const refundAmount =
-                    ret.refundAmount || (unitPrice > 0 ? unitPrice * ret.quantity : 799);
+                    ret.refundAmount || (unitPrice > 0 ? unitPrice * ret.quantity : 0);
 
                   const isHighlighted =
                     (returnIdParam &&
@@ -2400,7 +2411,7 @@ function AdminOrdersContent() {
                           linkedOrder?.customer?.fullName || linkedOrder?.shippingAddress?.fullName || 'Customer';
                         const unitPrice = linkedItem?.unitPrice || 0;
                         const refundAmount =
-                          ret.refundAmount || (unitPrice > 0 ? unitPrice * ret.quantity : 799);
+                          ret.refundAmount || (unitPrice > 0 ? unitPrice * ret.quantity : 0);
 
                         return (
                           <tr
@@ -2589,7 +2600,7 @@ function AdminOrdersContent() {
           {selectedOrder && (
             <div className="space-y-0">
               {/* Modal Top Header */}
-              <div className="p-6 border-b bg-card">
+              <div className="p-6 pr-12 border-b bg-card">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5 flex-wrap">
@@ -3080,19 +3091,19 @@ function AdminOrdersContent() {
 
                     {/* Cancellation Refund Bank Details Card (If present) */}
                     {selectedOrder.cancellationBankDetails && (
-                      <div className="border border-rose-200 bg-rose-50/50 rounded-2xl p-4 shadow-xs space-y-2 text-xs">
-                        <div className="flex items-center gap-2 border-b border-rose-200/70 pb-2 text-rose-900 font-bold">
-                          <CreditCard size={15} className="text-rose-700" />
+                      <div className="border border-rose-200 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/30 rounded-2xl p-4 shadow-xs space-y-2 text-xs">
+                        <div className="flex items-center gap-2 border-b border-rose-200/70 dark:border-rose-800/70 pb-2 text-rose-900 dark:text-rose-200 font-bold">
+                          <CreditCard size={15} className="text-rose-700 dark:text-rose-400" />
                           <span>Cancellation Refund Bank Details</span>
                         </div>
-                        <div className="space-y-1 text-gray-800 text-[11px]">
+                        <div className="space-y-1 text-foreground text-[11px]">
                           <p><span className="text-muted-foreground">Account Holder:</span> <strong>{selectedOrder.cancellationBankDetails.accountHolderName}</strong></p>
                           <p><span className="text-muted-foreground">Account Number:</span> <strong className="font-mono">{selectedOrder.cancellationBankDetails.accountNumber}</strong></p>
                           <p><span className="text-muted-foreground">IFSC Code:</span> <strong className="font-mono">{selectedOrder.cancellationBankDetails.ifscCode}</strong></p>
                           {selectedOrder.cancellationBankDetails.bankName && (
                             <p><span className="text-muted-foreground">Bank:</span> {selectedOrder.cancellationBankDetails.bankName}</p>
                           )}
-                          <div className="pt-1 text-[10px] text-rose-700 font-semibold">
+                          <div className="pt-1 text-[10px] text-rose-700 dark:text-rose-300 font-semibold">
                             Reason: {selectedOrder.cancelledReason || 'Cancelled by customer'}
                           </div>
                         </div>
@@ -3158,7 +3169,9 @@ function AdminOrdersContent() {
                     <span>Tax Invoice</span>
                   </Button>
 
-                  {['REFUND_PROCESSING', 'PAID', 'PARTIALLY_REFUNDED'].includes(String(selectedOrder.paymentStatus)) && (
+                  {(selectedOrder.orderStatus === 'CANCELLED' &&
+                    ['REFUND_PROCESSING', 'PAID', 'PARTIALLY_REFUNDED'].includes(String(selectedOrder.paymentStatus))) ||
+                    String(selectedOrder.paymentStatus) === 'REFUND_PROCESSING' ? (
                     <Button
                       size="sm"
                       onClick={() => handleOpenOrderRefund(selectedOrder)}
@@ -3167,7 +3180,7 @@ function AdminOrdersContent() {
                       <CreditCard size={13} className="mr-1.5" />
                       <span>Process Refund</span>
                     </Button>
-                  )}
+                  ) : null}
 
                   <Button
                     variant="outline"
@@ -3401,13 +3414,13 @@ function AdminOrdersContent() {
 
           <div className="space-y-4 py-2 text-xs">
             {refundingReturn?.refundBankDetails && (
-              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-1 text-xs text-amber-950">
-                <div className="flex items-center justify-between font-bold text-amber-900 border-b border-amber-200/60 pb-1">
+              <div className="p-3 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl space-y-1 text-xs text-amber-950 dark:text-amber-100">
+                <div className="flex items-center justify-between font-bold text-amber-900 dark:text-amber-200 border-b border-amber-200/60 dark:border-amber-800/60 pb-1">
                   <span className="flex items-center gap-1.5">
-                    <CreditCard size={13} className="text-amber-700" />
+                    <CreditCard size={13} className="text-amber-700 dark:text-amber-400" />
                     Customer Bank Account Details
                   </span>
-                  <span className="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-mono font-bold">
+                  <span className="text-[10px] bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded font-mono font-bold">
                     Direct NEFT/IMPS
                   </span>
                 </div>
@@ -3498,10 +3511,10 @@ function AdminOrdersContent() {
 
           <div className="space-y-4 py-2 text-xs">
             {refundingOrder?.cancellationBankDetails ? (
-              <div className="p-4 bg-amber-50/90 border border-amber-200 rounded-xl space-y-2 text-xs text-amber-950">
-                <div className="flex items-center justify-between font-bold text-amber-900 border-b border-amber-200/70 pb-1.5">
+              <div className="p-4 bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl space-y-2 text-xs text-amber-950 dark:text-amber-100">
+                <div className="flex items-center justify-between font-bold text-amber-900 dark:text-amber-200 border-b border-amber-200/70 dark:border-amber-800/70 pb-1.5">
                   <span className="flex items-center gap-1.5">
-                    <Building2 size={14} className="text-amber-700" />
+                    <Building2 size={14} className="text-amber-700 dark:text-amber-400" />
                     Customer Refund Bank Details
                   </span>
                   <button
@@ -3514,7 +3527,7 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
                       navigator.clipboard.writeText(bankText);
                       toast.success('Customer bank details copied to clipboard!');
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-200/80 hover:bg-amber-300 px-2 py-0.5 rounded transition-colors"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-900/60 hover:bg-amber-300 dark:hover:bg-amber-900 px-2 py-0.5 rounded transition-colors"
                   >
                     <Copy size={11} />
                     <span>Copy</span>
@@ -3523,29 +3536,29 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-0.5">
                   <div>
                     <span className="text-muted-foreground block text-[10px]">Account Holder Name:</span>
-                    <strong className="text-gray-900">{refundingOrder.cancellationBankDetails.accountHolderName}</strong>
+                    <strong className="text-foreground">{refundingOrder.cancellationBankDetails.accountHolderName}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px]">Account Number:</span>
-                    <strong className="font-mono text-gray-900">{refundingOrder.cancellationBankDetails.accountNumber}</strong>
+                    <strong className="font-mono text-foreground">{refundingOrder.cancellationBankDetails.accountNumber}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px]">IFSC Code:</span>
-                    <strong className="font-mono text-gray-900">{refundingOrder.cancellationBankDetails.ifscCode}</strong>
+                    <strong className="font-mono text-foreground">{refundingOrder.cancellationBankDetails.ifscCode}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px]">Bank / Branch:</span>
-                    <span className="text-gray-900 font-medium">{refundingOrder.cancellationBankDetails.bankName || 'Not specified'}</span>
+                    <span className="text-foreground font-medium">{refundingOrder.cancellationBankDetails.bankName || 'Not specified'}</span>
                   </div>
                 </div>
                 {refundingOrder.cancelledReason && (
-                  <div className="text-[10px] text-rose-700 font-semibold border-t border-amber-200/60 pt-1">
+                  <div className="text-[10px] text-rose-700 dark:text-rose-300 font-semibold border-t border-amber-200/60 dark:border-amber-800/60 pt-1">
                     Cancellation Reason: {refundingOrder.cancelledReason}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900">
+              <div className="p-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl text-xs text-blue-900 dark:text-blue-200">
                 <span>Original Payment Method: <strong>{refundingOrder?.paymentMethod || 'Razorpay / Online'}</strong></span>
               </div>
             )}

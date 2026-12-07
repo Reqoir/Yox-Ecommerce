@@ -73,7 +73,7 @@ export class CategoryController {
     try {
       const { id } = req.params;
       await this.deleteCategoryUseCase.execute(id);
-      ApiResponse.success(res, null, 'Category deleted successfully', HttpStatus.NO_CONTENT);
+      ApiResponse.success(res, null, 'Category deleted successfully', HttpStatus.OK);
     } catch (error) {
       next(error);
     }

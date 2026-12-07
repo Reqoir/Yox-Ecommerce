@@ -13,13 +13,17 @@
  *  - GetLowStockUseCase     — returns all items currently below threshold
  */
 
+import mongoose from 'mongoose';
 import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import { IInventoryRepository } from '../../domain/repositories/inventory.repository.interface';
 import { IStockLogRepository } from '../../domain/repositories/stock-log.repository.interface';
 import { INotificationRepository } from '../../../notifications/domain/repositories/notification.repository.interface';
 import { Inventory } from '../../domain/entities/inventory.entity';
+import { InventoryModel } from '../../infrastructure/models/inventory.model';
+import { ProductVariantModel } from '../../../products/infrastructure/models/product-variant.model';
 import { StockLog } from '../../domain/entities/stock-log.entity';
 import { Notification } from '../../../notifications/domain/entities/notification.entity';
+import { ApiError } from '@shared/utils/api-error.util';
 import {
   UpdateInventoryRequestDTO,
   AdjustStockRequestDTO,
@@ -117,7 +121,7 @@ export class GetInventoryByIdUseCase
 
   async execute(id: string): Promise<InventoryResponseDTO> {
     const inventory = await this.inventoryRepo.findById(id);
-    if (!inventory) throw new Error('Inventory not found');
+    if (!inventory) throw ApiError.notFound('Inventory not found');
     return mapToInventoryResponseDTO(inventory);
   }
 }
@@ -132,7 +136,7 @@ export class UpdateInventoryUseCase
     data: UpdateInventoryRequestDTO;
   }): Promise<InventoryResponseDTO> {
     const inventory = await this.inventoryRepo.findById(input.id);
-    if (!inventory) throw new Error('Inventory not found');
+    if (!inventory) throw ApiError.notFound('Inventory not found');
 
     const updatedProps = {
       ...inventory.toJSON(),
@@ -166,38 +170,65 @@ export class AdjustStockUseCase
     data: AdjustStockRequestDTO;
   }): Promise<{ inventory: InventoryResponseDTO; log: StockLogResponseDTO }> {
     const inventory = await this.inventoryRepo.findById(input.id);
-    if (!inventory) throw new Error('Inventory not found');
+    if (!inventory) throw ApiError.notFound('Inventory not found');
 
     const previousStock = inventory.availableStock;
     let newStock = previousStock;
 
     if (input.data.type === 'IN') {
-      newStock += input.data.amount;
+      newStock = previousStock + input.data.amount;
     } else if (input.data.type === 'OUT') {
       if (previousStock < input.data.amount) {
-        throw new Error('Insufficient stock');
+        throw ApiError.badRequest(`Insufficient stock. Available: ${previousStock}, requested deduction: ${input.data.amount}`);
       }
-      newStock -= input.data.amount;
+      newStock = previousStock - input.data.amount;
     } else if (input.data.type === 'ADJUSTMENT') {
-      newStock += input.data.amount;
+      // ADJUSTMENT reconciles physical stock count directly to the specified amount
+      newStock = input.data.amount;
     }
 
     if (newStock < 0) {
-      throw new Error('Stock cannot be negative');
+      throw ApiError.badRequest('Stock cannot be negative');
     }
 
-    const updatedProps = {
-      ...inventory.toJSON(),
-      availableStock: newStock,
-      updatedAt: new Date(),
-    };
-    const updatedInventory = Inventory.reconstitute(updatedProps);
-    const savedInventory = await this.inventoryRepo.save(updatedInventory);
+    let savedInventory: Inventory;
+    if (mongoose.connection.readyState === 1) {
+      const atomicFilter: any = { _id: inventory.id };
+      let atomicUpdate: any;
+      if (input.data.type === 'IN') {
+        atomicUpdate = { $inc: { availableStock: input.data.amount }, $set: { updatedAt: new Date() } };
+      } else if (input.data.type === 'OUT') {
+        atomicFilter.availableStock = { $gte: input.data.amount };
+        atomicUpdate = { $inc: { availableStock: -input.data.amount }, $set: { updatedAt: new Date() } };
+      } else {
+        atomicUpdate = { $set: { availableStock: input.data.amount, updatedAt: new Date() } };
+      }
+
+      const atomicDoc = await InventoryModel.findOneAndUpdate(atomicFilter, atomicUpdate, { new: true }).exec();
+      if (!atomicDoc) {
+        throw ApiError.badRequest('Insufficient stock or concurrent update conflict. Please retry.');
+      }
+      newStock = atomicDoc.availableStock;
+      if (inventory.variantId && mongoose.Types.ObjectId.isValid(inventory.variantId)) {
+        await ProductVariantModel.findByIdAndUpdate(inventory.variantId, {
+          $set: { stock: newStock },
+        }).exec().catch(() => {});
+      }
+      savedInventory = (await this.inventoryRepo.findById(inventory.id))!;
+    } else {
+      const updatedProps = {
+        ...inventory.toJSON(),
+        availableStock: newStock,
+        updatedAt: new Date(),
+      };
+      const updatedInventory = Inventory.reconstitute(updatedProps);
+      savedInventory = await this.inventoryRepo.save(updatedInventory);
+    }
 
     const log = StockLog.create({
       inventoryId: savedInventory.id,
       type: input.data.type,
-      amount: input.data.amount,
+      amount: Math.abs(newStock - previousStock),
       previousStock,
       newStock,
       reason: input.data.reason,
@@ -243,11 +274,11 @@ export class ReserveStockUseCase
   }): Promise<{ inventory: InventoryResponseDTO; log: StockLogResponseDTO }> {
     const qty = Number(input.data.quantity);
     if (!Number.isInteger(qty) || qty <= 0) {
-      throw new Error('Quantity must be a positive integer');
+      throw ApiError.badRequest('Quantity must be a positive integer');
     }
 
     const existing = await this.inventoryRepo.findById(input.id);
-    if (!existing) throw new Error('Inventory not found');
+    if (!existing) throw ApiError.notFound('Inventory not found');
 
     let savedInventory: Inventory;
     const previousAvailable = existing.availableStock;
@@ -256,14 +287,14 @@ export class ReserveStockUseCase
       const atomicUpdated = await this.inventoryRepo.atomicReserveStock(existing.variantId, qty);
       if (!atomicUpdated) {
         const latest = await this.inventoryRepo.findById(input.id);
-        throw new Error(
+        throw ApiError.badRequest(
           `Insufficient stock. Requested: ${qty}, Available: ${latest?.availableStock ?? 0}`
         );
       }
       savedInventory = atomicUpdated;
     } else {
       if (existing.availableStock < qty) {
-        throw new Error(
+        throw ApiError.badRequest(
           `Insufficient stock. Requested: ${qty}, Available: ${existing.availableStock}`
         );
       }

@@ -55,7 +55,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   estimatedDeliveryDaysMax: 4,
   deliveryPartner: "Priority Express Logistics",
 
-  codEnabled: false,
+  codEnabled: true,
   codMaxLimit: 5000,
   taxRatePercent: 18,
   isTaxInclusive: true,
@@ -66,9 +66,9 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   returnPolicyNotice: "Hassle-free 7-day returns on unworn items with original tags.",
 
   announcementEnabled: true,
-  announcementText: "Diwali Season Exclusive: Get Extra 15% Off!",
-  announcementLink: "/offers/6a9fcd306630fa77698e06df",
-  announcementBgColor: "#000000",
+  announcementText: "⚡ Festive Season Exclusive: Get Extra 10% Off with Code YOX10 | 100% Free Shipping On All Orders Nationwide",
+  announcementLink: "/shop",
+  announcementBgColor: "bg-black",
 
   maintenanceMode: false,
   maintenanceNotice: "Store maintenance in progress. We will be back online shortly."

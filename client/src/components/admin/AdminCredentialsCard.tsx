@@ -31,16 +31,10 @@ export function AdminCredentialsCard() {
   const { user, updateUser } = useAdminAuthStore();
   const { sendOtp, retryOtp, verifyOtp, isLoading: isOtpLoading } = useMsg91Otp();
 
-  // Only the primary System Administrator (admin@yox.com) can change email and phone number
+  // Only the primary System Administrator (admin@yox.com) holds mutable owner credentials
   const isSuperAdmin = useMemo(() => {
-    if (!user) return false;
-    const r = (user.role || '').toUpperCase();
-    return (
-      user.email === 'admin@yox.com' ||
-      r === 'ADMIN' ||
-      r === 'SUPER_ADMIN' ||
-      (user.permissions && user.permissions.includes('*'))
-    );
+    if (!user?.email) return false;
+    return user.email.trim().toLowerCase() === 'admin@yox.com';
   }, [user]);
 
   // Active edit state: null | 'email' | 'phone'
@@ -108,7 +102,7 @@ export function AdminCredentialsCard() {
     setShowRecoveryDialog(false);
   };
 
-  const currentDisplayPhone = user?.phone || '8089399521';
+  const currentDisplayPhone = user?.phone || '';
 
   // -------------------------------------------------------------
   // CHANGE EMAIL FLOW (Protected by OTP sent to current phone)
@@ -330,28 +324,16 @@ export function AdminCredentialsCard() {
                 </Badge>
               </div>
               <p className="text-sm font-bold text-foreground mt-0.5">
-                {user?.email || 'admin@yox.com'}
+                {user?.email || 'No email assigned'}
               </p>
             </div>
           </div>
 
           {isSuperAdmin ? (
-            activeEdit !== 'email' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  cancelEdit();
-                  setActiveEdit('email');
-                  setNewEmail('');
-                }}
-                className="h-8.5 px-3.5 text-xs font-medium gap-1.5 cursor-pointer shrink-0"
-              >
-                <Edit3 className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Change Email</span>
-              </Button>
-            )
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 font-medium bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20 shrink-0">
+              <ShieldCheck className="h-3 w-3" />
+              <span>Primary Owner Identity</span>
+            </span>
           ) : (
             <span className="text-[11px] text-muted-foreground flex items-center gap-1.5 font-medium bg-muted/40 px-2.5 py-1 rounded-lg border border-border/60 shrink-0">
               <Lock className="h-3 w-3 text-muted-foreground" />

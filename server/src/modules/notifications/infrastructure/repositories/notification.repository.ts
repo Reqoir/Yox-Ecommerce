@@ -86,8 +86,8 @@ export class NotificationRepository implements INotificationRepository {
     }
     if (query.isRead !== undefined) filter.isRead = query.isRead === 'true';
 
-    const limit = parseInt(query.limit) || 20;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([

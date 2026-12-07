@@ -19,8 +19,9 @@ import { logger } from '../../../shared/logger/logger';
  */
 export const cacheMiddleware = (ttlSeconds = 300, keyPrefix = 'cache') => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    // Only cache GET requests when Redis is actively connected
-    if (req.method !== 'GET' || !isRedisConnected()) {
+    const isAdminRequest = String(req.headers['x-auth-scope'] || '').toLowerCase() === 'admin';
+    // Only cache public storefront GET requests when Redis is actively connected
+    if (req.method !== 'GET' || isAdminRequest || !isRedisConnected()) {
       return next();
     }
 
@@ -76,5 +77,19 @@ export const invalidateCache = async (pattern: string): Promise<void> => {
   } catch (err: any) {
     logger.warn({ error: err.message, pattern }, 'Redis: Failed to invalidate cache');
   }
+};
+
+/**
+ * Middleware that invalidates Redis cache patterns ONLY AFTER a 2xx mutation completes.
+ */
+export const invalidateCacheOnSuccess = (...patterns: string[]) => {
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        Promise.all(patterns.map((pattern) => invalidateCache(pattern))).catch(() => {});
+      }
+    });
+    next();
+  };
 };
 

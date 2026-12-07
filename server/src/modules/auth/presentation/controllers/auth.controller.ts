@@ -32,8 +32,17 @@ import {
   resetPasswordPhoneConfirmSchema,
   changePasswordSchema,
 } from '../validators/auth.validator';
-import { setAuthCookies, clearAuthCookies } from '@shared/utils/cookie.helper';
+import {
+  setAuthCookies,
+  clearAuthCookies,
+  REFRESH_TOKEN_COOKIE,
+  ADMIN_REFRESH_TOKEN_COOKIE,
+  type AuthCookieScope,
+} from '@shared/utils/cookie.helper';
 import { ApiError } from '@shared/utils/api-error.util';
+
+const getAuthScope = (req: Request): AuthCookieScope =>
+  String(req.headers['x-auth-scope'] || '').toLowerCase() === 'admin' ? 'admin' : 'store';
 
 export class AuthController {
   constructor(
@@ -88,7 +97,7 @@ export class AuthController {
       const result = await this.loginUseCase.execute(validBody);
 
       // Set cookies securely
-      setAuthCookies(res, result.accessToken, result.refreshToken);
+      setAuthCookies(res, result.accessToken, result.refreshToken, getAuthScope(req));
 
       ApiResponse.success(
         res,
@@ -147,7 +156,7 @@ export class AuthController {
       const result = await this.loginPhoneSelectUseCase.execute(validBody);
 
       // Set cookies securely
-      setAuthCookies(res, result.accessToken, result.refreshToken);
+      setAuthCookies(res, result.accessToken, result.refreshToken, getAuthScope(req));
 
       ApiResponse.success(
         res,
@@ -166,7 +175,11 @@ export class AuthController {
    */
   public refreshToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const refreshTokenCookie = req.cookies?.refresh_token || req.cookies?.refreshToken;
+      const scope = getAuthScope(req);
+      const refreshTokenCookie =
+        scope === 'admin'
+          ? req.cookies?.[ADMIN_REFRESH_TOKEN_COOKIE]
+          : req.cookies?.[REFRESH_TOKEN_COOKIE] || req.cookies?.refreshToken;
 
       if (!refreshTokenCookie) {
         throw ApiError.unauthorized('Session expired. Please log in again.');
@@ -176,7 +189,7 @@ export class AuthController {
       const result = await this.refreshTokenUseCase.execute(refreshTokenCookie);
 
       // Set new cookies securely
-      setAuthCookies(res, result.accessToken, result.refreshToken);
+      setAuthCookies(res, result.accessToken, result.refreshToken, scope);
 
       ApiResponse.success(
         res,
@@ -295,9 +308,9 @@ export class AuthController {
    * POST /api/v1/auth/logout
    * Clears authentication cookies.
    */
-  public logout = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  public logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      clearAuthCookies(res);
+      clearAuthCookies(res, getAuthScope(req));
       ApiResponse.success(res, null, 'Logged out successfully', HttpStatus.OK);
     } catch (error) {
       next(error);

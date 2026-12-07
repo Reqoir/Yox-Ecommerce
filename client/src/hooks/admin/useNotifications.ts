@@ -37,13 +37,21 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['notifications'] });
 
+  const rollback = (context?: { previous?: Array<[readonly unknown[], any]> }) => {
+    if (!context?.previous) return;
+    for (const [key, data] of context.previous) {
+      queryClient.setQueryData(key, data);
+    }
+  };
+
   const markReadMutation = useMutation({
     mutationFn: (id: string) => notificationApi.markRead(id),
     onMutate: async (id: string) => {
-      const queries = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      const previous = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
         queryKey: ['notifications'],
       });
-      for (const [key, old] of queries) {
+      for (const [key, old] of previous) {
         if (!old) continue;
         const existing = old.data || [];
         const item = existing.find((n) => n.id === id);
@@ -54,18 +62,23 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
           data: existing.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
         });
       }
+      return { previous };
     },
     onSuccess: invalidate,
-    onError: () => toast.error('Failed to mark notification as read'),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast.error('Failed to mark notification as read');
+    },
   });
 
   const markAllReadMutation = useMutation({
     mutationFn: () => notificationApi.markAllRead(),
     onMutate: async () => {
-      const queries = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      const previous = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
         queryKey: ['notifications'],
       });
-      for (const [key, old] of queries) {
+      for (const [key, old] of previous) {
         if (!old) continue;
         queryClient.setQueryData(key, {
           ...old,
@@ -73,22 +86,27 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
           data: (old.data || []).map((n) => ({ ...n, isRead: true })),
         });
       }
+      return { previous };
     },
     onSuccess: () => {
       invalidate();
       toast.success('All notifications marked as read');
     },
-    onError: () => toast.error('Failed to mark all as read'),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast.error('Failed to mark all as read');
+    },
   });
 
   const markManyReadMutation = useMutation({
     mutationFn: (ids: string[]) => notificationApi.markManyRead(ids),
     onMutate: async (ids: string[]) => {
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
       const idSet = new Set(ids);
-      const queries = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
+      const previous = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
         queryKey: ['notifications'],
       });
-      for (const [key, old] of queries) {
+      for (const [key, old] of previous) {
         if (!old) continue;
         const existing = old.data || [];
         const unreadMarked = existing.filter((n) => idSet.has(n.id) && !n.isRead).length;
@@ -98,21 +116,26 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
           data: existing.map((n) => (idSet.has(n.id) ? { ...n, isRead: true } : n)),
         });
       }
+      return { previous };
     },
     onSuccess: () => {
       invalidate();
       toast.success('Selected notifications marked as read');
     },
-    onError: () => toast.error('Failed to mark selected as read'),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast.error('Failed to mark selected as read');
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => notificationApi.delete(id),
     onMutate: async (id: string) => {
-      const queries = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      const previous = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
         queryKey: ['notifications'],
       });
-      for (const [key, old] of queries) {
+      for (const [key, old] of previous) {
         if (!old) continue;
         const existing = old.data || [];
         const item = existing.find((n) => n.id === id);
@@ -124,22 +147,27 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
           data: existing.filter((n) => n.id !== id),
         });
       }
+      return { previous };
     },
     onSuccess: () => {
       invalidate();
       toast.success('Notification deleted');
     },
-    onError: () => toast.error('Failed to delete notification'),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast.error('Failed to delete notification');
+    },
   });
 
   const deleteManyMutation = useMutation({
     mutationFn: (ids: string[]) => notificationApi.deleteMany(ids),
     onMutate: async (ids: string[]) => {
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
       const idSet = new Set(ids);
-      const queries = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
+      const previous = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
         queryKey: ['notifications'],
       });
-      for (const [key, old] of queries) {
+      for (const [key, old] of previous) {
         if (!old) continue;
         const existing = old.data || [];
         const unreadRemoved = existing.filter((n) => idSet.has(n.id) && !n.isRead).length;
@@ -151,21 +179,26 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
           data: remaining,
         });
       }
+      return { previous };
     },
     onSuccess: () => {
       invalidate();
       toast.success('Selected notifications deleted');
     },
-    onError: () => toast.error('Failed to delete selected notifications'),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast.error('Failed to delete selected notifications');
+    },
   });
 
   const deleteAllMutation = useMutation({
     mutationFn: () => notificationApi.deleteAll(),
     onMutate: async () => {
-      const queries = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      const previous = queryClient.getQueriesData<{ data: any[]; total: number; unreadCount: number }>({
         queryKey: ['notifications'],
       });
-      for (const [key, old] of queries) {
+      for (const [key, old] of previous) {
         if (!old) continue;
         queryClient.setQueryData(key, {
           ...old,
@@ -174,12 +207,16 @@ export const useNotifications = (params?: { type?: string; isRead?: string }) =>
           data: [],
         });
       }
+      return { previous };
     },
     onSuccess: () => {
       invalidate();
       toast.success('All notifications deleted');
     },
-    onError: () => toast.error('Failed to delete all notifications'),
+    onError: (_err, _vars, context) => {
+      rollback(context);
+      toast.error('Failed to delete all notifications');
+    },
   });
 
   return {

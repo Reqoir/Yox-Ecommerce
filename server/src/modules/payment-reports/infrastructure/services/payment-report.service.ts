@@ -47,11 +47,21 @@ export class PaymentReportService {
       return { dateFrom: start, dateTo: now };
     }
 
-    const isValidDate = (d?: any) => d && typeof d === 'string' && d.trim() !== '' && !isNaN(new Date(d).getTime());
+    const isValidDate = (d?: any) =>
+      d && ((d instanceof Date && !isNaN(d.getTime())) || (typeof d === 'string' && d.trim() !== '' && !isNaN(new Date(d).getTime())));
+
+    let parsedDateTo: Date | undefined = undefined;
+    if (isValidDate(filter.dateTo)) {
+      parsedDateTo = new Date(filter.dateTo!);
+      // If dateTo is a bare YYYY-MM-DD date string, include the full day up to 23:59:59.999
+      if (typeof filter.dateTo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filter.dateTo.trim())) {
+        parsedDateTo.setUTCHours(23, 59, 59, 999);
+      }
+    }
 
     return {
       dateFrom: isValidDate(filter.dateFrom) ? new Date(filter.dateFrom!) : undefined,
-      dateTo: isValidDate(filter.dateTo) ? new Date(filter.dateTo!) : undefined,
+      dateTo: parsedDateTo,
     };
   }
 
@@ -67,6 +77,8 @@ export class PaymentReportService {
       if (dateFrom) matchQuery.placedAt.$gte = dateFrom;
       if (dateTo) matchQuery.placedAt.$lte = dateTo;
     }
+    if (filter.method) matchQuery.paymentMethod = filter.method.toUpperCase();
+    if (filter.status) matchQuery.paymentStatus = filter.status.toUpperCase();
 
     if (filter.method) matchQuery.paymentMethod = filter.method.toUpperCase();
     if (filter.status) matchQuery.paymentStatus = filter.status.toUpperCase();
@@ -149,6 +161,8 @@ export class PaymentReportService {
       if (dateFrom) matchQuery.placedAt.$gte = dateFrom;
       if (dateTo) matchQuery.placedAt.$lte = dateTo;
     }
+    if (filter.method) matchQuery.paymentMethod = filter.method.toUpperCase();
+    if (filter.status) matchQuery.paymentStatus = filter.status.toUpperCase();
 
     // 1. Method Breakdown Pipeline
     const methodAgg = await OrderModel.aggregate([
@@ -216,6 +230,8 @@ export class PaymentReportService {
       if (dateFrom) matchQuery.placedAt.$gte = dateFrom;
       if (dateTo) matchQuery.placedAt.$lte = dateTo;
     }
+    if (filter.method) matchQuery.paymentMethod = filter.method.toUpperCase();
+    if (filter.status) matchQuery.paymentStatus = filter.status.toUpperCase();
 
     if (filter.method) matchQuery.paymentMethod = filter.method.toUpperCase();
     if (filter.status) matchQuery.paymentStatus = filter.status.toUpperCase();

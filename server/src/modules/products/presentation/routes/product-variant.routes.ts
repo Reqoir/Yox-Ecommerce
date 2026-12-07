@@ -16,6 +16,7 @@ import {
 } from '../../application/use-cases/product-variant.use-cases';
 import { requireAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
+import { invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 const router = Router();
 
@@ -33,9 +34,10 @@ const variantController = new ProductVariantController(
 router.get('/', variantController.getAll); 
 router.get('/:id', variantController.getById);
 
-// Protected Admin Routes
-router.post('/', requireAuth, requirePermission('manage_products'), variantController.create);
-router.patch('/:id', requireAuth, requirePermission('manage_products'), variantController.update);
-router.delete('/:id', requireAuth, requirePermission('manage_products'), variantController.delete);
+// Protected Admin Routes (invalidate products:* cache after DB commit)
+const invalidateProducts = invalidateCacheOnSuccess('products:*');
+router.post('/', requireAuth, requirePermission('manage_products'), invalidateProducts, variantController.create);
+router.patch('/:id', requireAuth, requirePermission('manage_products'), invalidateProducts, variantController.update);
+router.delete('/:id', requireAuth, requirePermission('manage_products'), invalidateProducts, variantController.delete);
 
 export const productVariantRoutes = router;

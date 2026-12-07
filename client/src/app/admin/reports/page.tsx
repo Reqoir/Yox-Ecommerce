@@ -33,6 +33,13 @@ export default function AdminReportsPage() {
   const [productReport, setProductReport] = useState<ProductPerformanceReport | null>(null);
   const [customerReport, setCustomerReport] = useState<CustomerInsightsReport | null>(null);
   const [inventoryReport, setInventoryReport] = useState<InventoryReport | null>(null);
+  const [paymentFilter, setPaymentFilter] = useState<{
+    preset?: 'today' | 'yesterday' | 'last7days' | 'last30days' | 'currentMonth' | 'custom';
+    dateFrom?: string;
+    dateTo?: string;
+    method?: string;
+    status?: string;
+  }>({ preset: 'last30days' });
 
   const [loading, setLoading] = useState<boolean>(true);
   const [exporting, setExporting] = useState<boolean>(false);
@@ -70,9 +77,64 @@ export default function AdminReportsPage() {
     fetchCurrentTabReport();
   }, [activeTab, startDate, endDate, groupBy]);
 
+  const resolvePaymentFilterPeriod = () => {
+    if (paymentFilter.dateFrom || paymentFilter.dateTo) {
+      return `${paymentFilter.dateFrom || 'Start'} to ${paymentFilter.dateTo || 'Now'}`;
+    }
+    const labels: Record<string, string> = {
+      today: 'Today',
+      yesterday: 'Yesterday',
+      last7days: 'Last 7 Days',
+      last30days: 'Last 30 Days',
+      currentMonth: 'This Month',
+    };
+    return paymentFilter.preset ? labels[paymentFilter.preset] || paymentFilter.preset : 'Last 30 Days';
+  };
+
   const handleExportCSV = async () => {
     try {
       setExporting(true);
+      if (activeTab === 'payments') {
+        const paymentData = await paymentReportsApi.getFullReport({
+          ...paymentFilter,
+          page: 1,
+          limit: 100,
+        });
+        const txns = paymentData?.transactions?.data || [];
+        if (txns.length === 0) {
+          toast.info('No payment transactions match the active filters.');
+          return;
+        }
+        const safeCsv = (v: unknown) => {
+          const s = String(v ?? '');
+          return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+        };
+        const headers = ['#', 'Order Number', 'Customer Name', 'Payment Method', 'Amount (INR)', 'Status', 'Transaction ID', 'Date'];
+        const rows = txns.map((tx, idx) =>
+          [
+            safeCsv(idx + 1),
+            safeCsv(tx.orderNumber),
+            safeCsv(tx.customerName || 'Customer'),
+            safeCsv(tx.method),
+            safeCsv(tx.amount),
+            safeCsv(tx.status),
+            safeCsv(tx.transactionId || `TXN-${tx.orderNumber}`),
+            safeCsv(new Date(tx.createdAt).toISOString().split('T')[0]),
+          ].join(',')
+        );
+        const csvContent = [headers.join(','), ...rows].join('\n');
+        const url = window.URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `payments_report_${format(new Date(), 'yyyy-MM-dd')}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        toast.success('PAYMENTS report exported successfully!');
+        return;
+      }
+
       const queryParams = { startDate, endDate, groupBy };
       const blob = await reportsApi.exportReportCSV(activeTab, queryParams);
 
@@ -251,15 +313,24 @@ export default function AdminReportsPage() {
       } else if (activeTab === 'payments') {
         try {
           setExporting(true);
-          const paymentData = await paymentReportsApi.getFullReport({ limit: 100 });
+          const paymentData = await paymentReportsApi.getFullReport({
+            ...paymentFilter,
+            page: 1,
+            limit: 100,
+          });
           const s = paymentData?.summary;
           const b = paymentData?.breakdown;
           const txns = paymentData?.transactions?.data || [];
 
           exportReportToPDF({
             title: 'Payment Transactions & Financial Audit Report',
-            subtitle: 'Aggregated Financial Overview & Audit Trail',
-            dateRange: `${startDate} to ${endDate}`,
+            subtitle: [
+              paymentFilter.method ? `Method: ${paymentFilter.method}` : null,
+              paymentFilter.status ? `Status: ${paymentFilter.status}` : null,
+            ]
+              .filter(Boolean)
+              .join(' • ') || 'Aggregated Financial Overview & Audit Trail',
+            dateRange: resolvePaymentFilterPeriod(),
             kpis: [
               { label: 'Gross Collected', value: `₹${(s?.grossCollected || 0).toLocaleString('en-IN')}` },
               { label: 'Total Refunded', value: `₹${(s?.totalRefunded || 0).toLocaleString('en-IN')}` },
@@ -427,7 +498,7 @@ export default function AdminReportsPage() {
       </div>
 
       {/* Tab Panels */}
-      {activeTab === 'payments' && <PaymentReportsTab />}
+      {activeTab === 'payments' && <PaymentReportsTab onFilterChange={setPaymentFilter} />}
       {activeTab === 'sales' && <SalesReportTab data={salesReport} loading={loading} />}
       {activeTab === 'products' && <ProductPerformanceTab data={productReport} loading={loading} />}
       {activeTab === 'customers' && <CustomerInsightsTab data={customerReport} loading={loading} />}

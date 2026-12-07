@@ -367,7 +367,7 @@ export default function AdminDashboardPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
             <div className="p-3 rounded-xl border border-border/80 bg-muted/30">
               <div className="flex items-center justify-between text-muted-foreground mb-1">
                 <span className="text-[10px] font-bold uppercase tracking-wider">Placed</span>
@@ -422,6 +422,15 @@ export default function AdminDashboardPage() {
               </div>
               <div className="text-xl font-bold text-rose-500">{orderStatus.CANCELLED || 0}</div>
               <span className="text-[10px] text-muted-foreground">Terminated orders</span>
+            </div>
+
+            <div className="p-3 rounded-xl border border-border/80 bg-muted/30">
+              <div className="flex items-center justify-between text-muted-foreground mb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Returned</span>
+                <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div className="text-xl font-bold text-amber-600 dark:text-amber-400">{orderStatus.RETURNED || 0}</div>
+              <span className="text-[10px] text-muted-foreground">Returns & refunds</span>
             </div>
           </div>
         </CardContent>

@@ -23,7 +23,7 @@ import {
 } from '../../application/use-cases/offer.use-cases';
 import { requireAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
-import { cacheMiddleware, invalidateCache } from '../../../../presentation/http/middleware/cache.middleware';
+import { cacheMiddleware, invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 const router = Router();
 
@@ -51,22 +51,11 @@ router.get('/:id/products', cacheMiddleware(300, 'offers'), offerController.getW
 router.get('/:id', cacheMiddleware(300, 'offers'), offerController.getById);
 router.get('/', cacheMiddleware(300, 'offers'), offerController.getAll);
 
-// --- Protected Admin Endpoints (Invalidates offers cache upon mutation) ---
-router.post('/', requireAuth, requirePermission('manage_offers'), async (req, res, next) => {
-  await invalidateCache('offers:*');
-  return offerController.create(req, res, next);
-});
-router.patch('/:id', requireAuth, requirePermission('manage_offers'), async (req, res, next) => {
-  await invalidateCache('offers:*');
-  return offerController.update(req, res, next);
-});
-router.patch('/:id/toggle-status', requireAuth, requirePermission('manage_offers'), async (req, res, next) => {
-  await invalidateCache('offers:*');
-  return offerController.toggleStatus(req, res, next);
-});
-router.delete('/:id', requireAuth, requirePermission('manage_offers'), async (req, res, next) => {
-  await invalidateCache('offers:*');
-  return offerController.delete(req, res, next);
-});
+// --- Protected Admin Endpoints (Invalidates offers cache ONLY AFTER 2xx DB commit) ---
+const invalidateOffers = invalidateCacheOnSuccess('offers:*');
+router.post('/', requireAuth, requirePermission('manage_offers'), invalidateOffers, offerController.create);
+router.patch('/:id', requireAuth, requirePermission('manage_offers'), invalidateOffers, offerController.update);
+router.patch('/:id/toggle-status', requireAuth, requirePermission('manage_offers'), invalidateOffers, offerController.toggleStatus);
+router.delete('/:id', requireAuth, requirePermission('manage_offers'), invalidateOffers, offerController.delete);
 
 export const offerRoutes = router;

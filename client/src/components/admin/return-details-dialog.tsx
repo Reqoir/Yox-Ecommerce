@@ -230,7 +230,7 @@ export function ReturnDetailsDialog({
       .toUpperCase() || 'CU';
 
   const unitPrice = orderItem?.unitPrice || 0;
-  const calculatedRefundValue = returnItem.refundAmount || (unitPrice > 0 ? unitPrice * returnItem.quantity : 799);
+  const calculatedRefundValue = returnItem.refundAmount || (unitPrice > 0 ? unitPrice * returnItem.quantity : 0);
 
   // Stepper state calculation
   const getStepState = (stepKey: string): 'completed' | 'current' | 'upcoming' => {
@@ -283,7 +283,7 @@ Amount: ₹${calculatedRefundValue}`;
     <Dialog open={isOpen} onOpenChange={(val) => !val && onClose()}>
       <DialogContent className="sm:max-w-4xl max-w-4xl max-h-[92vh] overflow-y-auto p-0 rounded-2xl">
         {/* Top Header */}
-        <div className="p-6 border-b bg-card">
+        <div className="p-6 pr-12 border-b bg-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2.5 flex-wrap">
@@ -585,13 +585,13 @@ Amount: ₹${calculatedRefundValue}`;
 
                     <div className="pt-2 flex items-center justify-between text-xs border-t border-border/50">
                       <span className="text-muted-foreground">Original Unit Price:</span>
-                      <span className="font-bold text-foreground">₹{unitPrice || 799}</span>
+                      <span className="font-bold text-foreground">{unitPrice > 0 ? `₹${unitPrice}` : 'N/A'}</span>
                     </div>
 
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted-foreground">Estimated Refund Value:</span>
                       <span className="font-black text-primary text-sm">
-                        ₹{calculatedRefundValue}
+                        {calculatedRefundValue > 0 ? `₹${calculatedRefundValue}` : 'Calculated on refund'}
                       </span>
                     </div>
                   </div>

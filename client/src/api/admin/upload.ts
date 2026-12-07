@@ -6,6 +6,7 @@ export const uploadApi = {
     formData.append('image', file);
     
     const response = await apiClient.post<{ data: { url: string } }>('/upload/image', formData, {
+      timeout: 60_000,
       headers: {
         'Content-Type': 'multipart/form-data'
       }
@@ -21,6 +22,7 @@ export const uploadApi = {
     });
 
     const response = await apiClient.post<{ data: { urls: string[] } }>('/upload/images', formData, {
+      timeout: 60_000,
       headers: {
         'Content-Type': 'multipart/form-data'
       }

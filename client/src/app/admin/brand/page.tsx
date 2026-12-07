@@ -528,8 +528,8 @@ export default function AdminBrandPage() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0">
-              <div className="px-6 border-b shrink-0 bg-muted/20">
-                <TabsList className="w-full justify-start rounded-none border-b-0 bg-transparent p-0 gap-6">
+              <div className="px-6 border-b shrink-0 bg-muted/20 overflow-x-auto">
+                <TabsList className="w-max min-w-full justify-start rounded-none border-b-0 bg-transparent p-0 gap-4 sm:gap-6">
                   <TabsTrigger
                     value="general"
                     className="rounded-none border-b-2 border-transparent data-[state=active]:border-[#1A2E4C] data-[state=active]:text-[#1A2E4C] dark:data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-1 py-3 text-xs font-semibold"
@@ -571,7 +571,6 @@ export default function AdminBrandPage() {
                         id="name"
                         value={formData.name}
                         onChange={(e) => handleNameChange(e.target.value)}
-                        required
                         placeholder="e.g. Nike, Adidas, Zara"
                         className="text-sm"
                       />
@@ -599,7 +598,6 @@ export default function AdminBrandPage() {
                           setIsSlugManual(true);
                           setFormData({ ...formData, slug: e.target.value });
                         }}
-                        required
                         placeholder="e.g. nike"
                         className="text-sm font-mono"
                       />
@@ -926,10 +924,10 @@ export default function AdminBrandPage() {
                       /{viewBrand.slug}
                     </code>
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.2 text-[11px] font-medium ${
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         viewBrand.isActive
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-700'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-muted text-muted-foreground'
                       }`}
                     >
                       {viewBrand.isActive ? 'Active' : 'Draft'}

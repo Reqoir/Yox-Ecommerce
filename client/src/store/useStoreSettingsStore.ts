@@ -40,12 +40,13 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
         set({ isLoading: true });
         try {
           const fresh = await settingsApi.getStoreConfig();
+          const merged = { ...DEFAULT_STORE_CONFIG, ...fresh };
           set({
-            config: { ...DEFAULT_STORE_CONFIG, ...fresh },
+            config: merged,
             hasLoaded: true,
             lastFetchedAt: Date.now(),
           });
-          return fresh;
+          return merged;
         } catch (error) {
           console.warn('Failed to load store settings, using cached defaults:', error);
           return get().config;
@@ -85,11 +86,25 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
         }
       },
 
-      getShippingFee: (_subtotal: number) => 0,
+      getShippingFee: (subtotal: number) => {
+        const { freeShippingThreshold, standardShippingFee } = get().config;
+        if (!standardShippingFee || freeShippingThreshold <= 0 || subtotal >= freeShippingThreshold) {
+          return 0;
+        }
+        return standardShippingFee;
+      },
 
-      getRemainingForFreeShipping: (_subtotal: number) => 0,
+      getRemainingForFreeShipping: (subtotal: number) => {
+        const { freeShippingThreshold } = get().config;
+        if (!freeShippingThreshold || freeShippingThreshold <= 0) return 0;
+        return Math.max(0, freeShippingThreshold - subtotal);
+      },
 
-      getFreeShippingPercentage: (_subtotal: number) => 100,
+      getFreeShippingPercentage: (subtotal: number) => {
+        const { freeShippingThreshold } = get().config;
+        if (!freeShippingThreshold || freeShippingThreshold <= 0) return 100;
+        return Math.min(100, Math.max(0, Math.round((subtotal / freeShippingThreshold) * 100)));
+      },
     }),
     {
       name: 'yox_store_settings',

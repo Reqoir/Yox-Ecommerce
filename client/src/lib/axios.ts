@@ -28,6 +28,16 @@ export const getApiBaseUrl = (): string => {
 
 export const API_BASE_URL = getApiBaseUrl();
 
+export const isAdminPathname = (pathname?: string): boolean => {
+  if (!pathname) return false;
+  return (
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/admin-login' ||
+    pathname.startsWith('/admin-login/')
+  );
+};
+
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15_000,
@@ -41,8 +51,10 @@ export const apiClient = axios.create({
 // ── Request Interceptor ────────────────────────────────────────────────────────
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // All authentication is managed via secure, HttpOnly, SameSite=lax cookies
-    // withCredentials: true sends them automatically on all requests.
+    // Isolate admin and customer sessions via X-Auth-Scope header when operating inside /admin*
+    if (typeof window !== 'undefined' && isAdminPathname(window.location.pathname)) {
+      config.headers['X-Auth-Scope'] = 'admin';
+    }
     return config;
   },
   (error: AxiosError) => {
@@ -156,7 +168,7 @@ apiClient.interceptors.response.use(
             responseData?.message || 'Your staff account has been suspended by the administrator. Access revoked.'
           );
 
-          if (currentPath.startsWith('/admin')) {
+          if (isAdminPathname(currentPath)) {
             const { useAdminAuthStore } = await import('../store/useAdminAuthStore');
             useAdminAuthStore.getState().logoutUser();
             if (!isLoginPage) {
@@ -188,15 +200,18 @@ apiClient.interceptors.response.use(
             });
         }
 
-        // Only attempt /auth/refresh if the user previously had an authenticated session
+        // Only attempt /auth/refresh if the user previously had an authenticated session in matching scope
+        const isAdminRoute = typeof window !== 'undefined' && isAdminPathname(window.location.pathname);
         let hasActiveSession = false;
         if (typeof window !== 'undefined') {
           try {
-            const userStorage = localStorage.getItem('auth-storage');
-            const adminStorage = localStorage.getItem('admin-auth-storage');
-            const userAuth = userStorage ? JSON.parse(userStorage)?.state?.isAuthenticated : false;
-            const adminAuth = adminStorage ? JSON.parse(adminStorage)?.state?.isAuthenticated : false;
-            hasActiveSession = Boolean(userAuth || adminAuth);
+            if (isAdminRoute) {
+              const adminStorage = localStorage.getItem('admin-auth-storage');
+              hasActiveSession = Boolean(adminStorage ? JSON.parse(adminStorage)?.state?.isAuthenticated : false);
+            } else {
+              const userStorage = localStorage.getItem('auth-storage');
+              hasActiveSession = Boolean(userStorage ? JSON.parse(userStorage)?.state?.isAuthenticated : false);
+            }
           } catch {}
         }
 
@@ -209,8 +224,15 @@ apiClient.interceptors.response.use(
         isRefreshing = true;
 
         try {
-          // Attempt to refresh token
-          await axios.post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
+          // Attempt to refresh token under matching auth scope
+          await axios.post(
+            `${API_BASE_URL}/auth/refresh`,
+            {},
+            {
+              withCredentials: true,
+              headers: isAdminRoute ? { 'X-Auth-Scope': 'admin' } : undefined,
+            }
+          );
           
           processQueue(null, 'refreshed');
           isRefreshing = false;
@@ -258,7 +280,7 @@ apiClient.interceptors.response.use(
               );
             }
 
-            if (currentPath.startsWith('/admin')) {
+            if (isAdminPathname(currentPath)) {
               const { useAdminAuthStore } = await import('../store/useAdminAuthStore');
               useAdminAuthStore.getState().logoutUser();
               if (!isLoginPage) {

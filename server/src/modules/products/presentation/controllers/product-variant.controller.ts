@@ -71,7 +71,7 @@ export class ProductVariantController {
     try {
       const { id } = req.params;
       await this.deleteVariantUseCase.execute(id);
-      ApiResponse.success(res, null, 'Product variant deleted successfully', HttpStatus.NO_CONTENT);
+      ApiResponse.success(res, null, 'Product variant deleted successfully', HttpStatus.OK);
     } catch (error) {
       next(error);
     }

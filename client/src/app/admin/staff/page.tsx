@@ -223,33 +223,43 @@ export default function StaffManagementPage() {
     });
   }, [roles, currentActorLevel, isStoreOwner]);
 
-  const generateRandomPassword = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    let pwd = '';
-    for (let i = 0; i < 10; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+  const createGuaranteedStrongPassword = () => {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnpqrstuvwxyz';
+    const digits = '23456789';
+    const special = '!@#$%';
+    const all = upper + lower + digits + special;
+    const picks = [
+      upper.charAt(Math.floor(Math.random() * upper.length)),
+      lower.charAt(Math.floor(Math.random() * lower.length)),
+      digits.charAt(Math.floor(Math.random() * digits.length)),
+      special.charAt(Math.floor(Math.random() * special.length)),
+    ];
+    while (picks.length < 12) {
+      picks.push(all.charAt(Math.floor(Math.random() * all.length)));
     }
-    setNewStaff((prev) => ({ ...prev, password: pwd }));
+    for (let i = picks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [picks[i], picks[j]] = [picks[j], picks[i]];
+    }
+    return picks.join('');
+  };
+
+  const isStrongPassword = (pwd: string) =>
+    pwd.length >= 8 && /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).*$/.test(pwd);
+
+  const generateRandomPassword = () => {
+    setNewStaff((prev) => ({ ...prev, password: createGuaranteedStrongPassword() }));
     setShowPassword(true);
   };
 
   const generateResetPassword = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    let pwd = '';
-    for (let i = 0; i < 10; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    setResetPasswordValue(pwd);
+    setResetPasswordValue(createGuaranteedStrongPassword());
     setShowResetPassword(true);
   };
 
   const generateRandomPromotePassword = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    let pwd = '';
-    for (let i = 0; i < 10; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    setPromotePassword(pwd);
+    setPromotePassword(createGuaranteedStrongPassword());
     setShowPromotePassword(true);
   };
 
@@ -422,7 +432,7 @@ export default function StaffManagementPage() {
         });
         const candidates = res.users.filter((u) => {
           const r = roles.find((role) => role.id === u.roleId);
-          return r?.name.toUpperCase() === 'CUSTOMER' || !u.roleId || Boolean(u.deletedAt);
+          return !u.deletedAt && (r?.name.toUpperCase() === 'CUSTOMER' || !u.roleId);
         });
         setUserSearchResults(candidates);
       } catch (e) {
@@ -459,6 +469,10 @@ export default function StaffManagementPage() {
         extraData.email = promoteEmail.trim().toLowerCase();
       }
       if (promotePassword.trim()) {
+        if (!isStrongPassword(promotePassword.trim())) {
+          toast.error('Temporary password must be at least 8 characters with uppercase, lowercase, number, and special character');
+          return;
+        }
         extraData.password = promotePassword.trim();
       }
 
@@ -493,6 +507,10 @@ export default function StaffManagementPage() {
 
     if (!newStaff.fullName.trim() || !newStaff.email.trim() || !newStaff.password) {
       toast.error('Please enter name, official work email, and temporary password');
+      return;
+    }
+    if (!isStrongPassword(newStaff.password)) {
+      toast.error('Password must be at least 8 characters with uppercase, lowercase, number, and special character');
       return;
     }
     const cleanPhone = newStaff.phone.replace(/\D/g, '');
@@ -550,8 +568,8 @@ export default function StaffManagementPage() {
       return;
     }
 
-    if (resetPasswordValue.trim().length < 6) {
-      toast.error('Password must be at least 6 characters');
+    if (!isStrongPassword(resetPasswordValue.trim())) {
+      toast.error('Password must be at least 8 characters with uppercase, lowercase, number, and special character');
       return;
     }
 
@@ -608,11 +626,11 @@ export default function StaffManagementPage() {
       toast.error('Full name is required');
       return;
     }
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    if (isStoreOwner && (!cleanEmail || !cleanEmail.includes('@'))) {
       toast.error('A valid official work email is required');
       return;
     }
-    if (cleanPhone.length !== 10) {
+    if (isStoreOwner && cleanPhone.length !== 10) {
       toast.error('A valid 10-digit contact phone number is required');
       return;
     }
@@ -725,7 +743,7 @@ export default function StaffManagementPage() {
       </div>
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border bg-card/60 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Staff</CardTitle>

@@ -30,8 +30,10 @@ export interface CreateBrandDTO {
 export interface UpdateBrandDTO extends Partial<CreateBrandDTO> {}
 
 export const brandApi = {
-  getAll: async () => {
-    const response = await apiClient.get<{ data: { data: Brand[]; total: number } }>('/brands');
+  getAll: async (params?: { page?: number; limit?: number; search?: string }) => {
+    const response = await apiClient.get<{ data: { data: Brand[]; total: number } }>('/brands', {
+      params: { limit: 100, ...params },
+    });
     return response.data.data.data || [];
   },
   

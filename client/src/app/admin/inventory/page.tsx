@@ -131,7 +131,12 @@ export default function AdminInventoryPage() {
 
   const handleAdjust = () => {
     if (!adjustItem) return;
-    if (adjustForm.amount <= 0) {
+    if (adjustForm.type === 'ADJUSTMENT') {
+      if (adjustForm.amount < 0) {
+        toast.error('Stock count cannot be negative');
+        return;
+      }
+    } else if (adjustForm.amount <= 0) {
       toast.error('Amount must be greater than 0');
       return;
     }
@@ -222,7 +227,10 @@ export default function AdminInventoryPage() {
               key={f}
               variant={filter === f ? 'default' : 'outline'}
               size="sm"
-              onClick={() => setFilter(f)}
+              onClick={() => {
+                setFilter(f);
+                setCurrentPage(1);
+              }}
               className="capitalize"
             >
               {f === 'low-stock' ? (
@@ -241,7 +249,10 @@ export default function AdminInventoryPage() {
           <Input
             placeholder="Search product, SKU, variant..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
             className="pl-9"
           />
         </div>
@@ -383,6 +394,7 @@ export default function AdminInventoryPage() {
                     className="h-8 w-8 p-0"
                     onClick={() => setLogsItem(item)}
                     title="View Logs"
+                    aria-label={`View stock logs for ${item.productName || item.variantId}`}
                   >
                     <ClipboardList className="h-4 w-4 text-muted-foreground hover:text-foreground" />
                   </Button>
@@ -392,6 +404,7 @@ export default function AdminInventoryPage() {
                     className="h-8 w-8 p-0"
                     onClick={() => handleOpenAdjust(item)}
                     title="Adjust Stock"
+                    aria-label={`Adjust stock for ${item.productName || item.variantId}`}
                   >
                     <Sliders className="h-4 w-4 text-muted-foreground hover:text-foreground" />
                   </Button>
@@ -401,6 +414,7 @@ export default function AdminInventoryPage() {
                     className="h-8 w-8 p-0"
                     onClick={() => handleOpenEdit(item)}
                     title="Edit Settings"
+                    aria-label={`Edit settings for ${item.productName || item.variantId}`}
                   >
                     <Settings className="h-4 w-4 text-muted-foreground hover:text-foreground" />
                   </Button>
@@ -542,7 +556,7 @@ export default function AdminInventoryPage() {
                     <SelectItem value="ADJUSTMENT">
                       <span className="flex items-center gap-2">
                         <Sliders className="h-4 w-4 text-amber-500" />
-                        Manual Adjustment
+                        Set Exact Stock Count
                       </span>
                     </SelectItem>
                   </SelectContent>
@@ -550,14 +564,16 @@ export default function AdminInventoryPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="adj-amount">Amount</Label>
+                <Label htmlFor="adj-amount">
+                  {adjustForm.type === 'ADJUSTMENT' ? 'New Available Stock Count' : 'Amount'}
+                </Label>
                 <Input
                   id="adj-amount"
                   type="number"
-                  min={1}
-                  value={adjustForm.amount || ''}
+                  min={adjustForm.type === 'ADJUSTMENT' ? 0 : 1}
+                  value={adjustForm.type === 'ADJUSTMENT' ? adjustForm.amount : adjustForm.amount || ''}
                   onChange={(e) =>
-                    setAdjustForm((f) => ({ ...f, amount: parseInt(e.target.value) || 0 }))
+                    setAdjustForm((f) => ({ ...f, amount: parseInt(e.target.value, 10) || 0 }))
                   }
                   placeholder="0"
                 />
@@ -633,8 +649,8 @@ export default function AdminInventoryPage() {
                           <span className="text-sm font-medium">
                             {log.previousStock} → {log.newStock}
                             <span className="ml-2 text-muted-foreground text-xs">
-                              ({log.type === 'IN' || log.type === 'RELEASE' ? '+' : '-'}
-                              {log.amount})
+                              ({log.newStock - log.previousStock >= 0 ? '+' : ''}
+                              {log.newStock - log.previousStock})
                             </span>
                           </span>
                           <span className="text-xs text-muted-foreground shrink-0">

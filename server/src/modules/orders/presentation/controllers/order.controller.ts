@@ -4,10 +4,32 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { HttpStatus } from '../../../../shared/constants/http-status.constants';
 import { ApiResponse } from '../../../../shared/utils/api-response.util';
+import { validateRequest } from '../../../../shared/utils/validation.helper';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
 import { placeOrderSchema, orderListQuerySchema } from '../../application/validators/order.validator';
+
+const updateOrderStatusBodySchema = z.object({
+  status: z.string().trim().min(1, 'Order status is required'),
+  notes: z.string().max(500).optional(),
+  trackingNumber: z.string().max(150).optional(),
+  deliveryPartnerId: z.string().max(100).optional(),
+});
+
+const updatePaymentStatusBodySchema = z.object({
+  paymentStatus: z.string().trim().min(1, 'Payment status is required'),
+  transactionId: z.string().max(150).optional(),
+  notes: z.string().max(500).optional(),
+});
+
+const shipOrderBodySchema = z.object({
+  trackingNumber: z.string().max(150).optional(),
+  deliveryPartnerId: z.string().max(100).optional(),
+  courierName: z.string().max(100).optional(),
+  skipShiprocket: z.boolean().optional(),
+}).passthrough();
 import {
   PlaceOrderUseCase,
   GetAllOrdersUseCase,
@@ -146,8 +168,9 @@ export class OrderController {
 
   shipOrder = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const validBody = validateRequest(req, shipOrderBodySchema as any, 'body') as any;
       const actor = req.user ? { id: req.user.id, role: req.user.role, email: req.user.email } : undefined;
-      const order = await this.shipOrderUseCase.execute({ id: req.params.id as string, data: req.body, actor });
+      const order = await this.shipOrderUseCase.execute({ id: req.params.id as string, data: validBody, actor });
       ApiResponse.success(res, order, 'Order status updated to SHIPPED');
     } catch (error) {
       next(error);
@@ -176,8 +199,9 @@ export class OrderController {
 
   updateStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const validBody = validateRequest(req, updateOrderStatusBodySchema as any, 'body') as any;
       const actor = req.user ? { id: req.user.id, role: req.user.role, email: req.user.email } : undefined;
-      const order = await this.updateOrderStatusUseCase.execute({ id: req.params.id as string, data: req.body, actor });
+      const order = await this.updateOrderStatusUseCase.execute({ id: req.params.id as string, data: validBody, actor });
       ApiResponse.success(res, order, 'Order status updated successfully');
     } catch (error) {
       next(error);
@@ -186,8 +210,13 @@ export class OrderController {
 
   updatePaymentStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const validBody = validateRequest(req, updatePaymentStatusBodySchema as any, 'body') as {
+        paymentStatus: string;
+        transactionId?: string;
+        notes?: string;
+      };
       const actor = req.user ? { id: req.user.id, role: req.user.role, email: req.user.email } : undefined;
-      const { paymentStatus, transactionId, notes } = req.body;
+      const { paymentStatus, transactionId, notes } = validBody;
       const order = await this.updateOrderPaymentStatusUseCase.execute({
         id: req.params.id as string,
         paymentStatus,

@@ -32,6 +32,7 @@ import { StockLogRepository } from '../../infrastructure/repositories/stock-log.
 import { NotificationRepository } from '../../../notifications/infrastructure/repositories/notification.repository';
 import { requireAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
+import { invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 const router = Router();
 
@@ -73,11 +74,12 @@ router.get('/low-stock', requireAuth, inventoryPermission, inventoryController.g
 router.get('/', requireAuth, inventoryPermission, inventoryController.getAll);
 router.get('/:id', requireAuth, inventoryPermission, inventoryController.getById);
 
-// Stock mutations
-router.post('/:id/reserve', requireAuth, inventoryPermission, inventoryController.reserve);
-router.post('/:id/release', requireAuth, inventoryPermission, inventoryController.release);
-router.patch('/:id', requireAuth, inventoryPermission, inventoryController.update);
-router.post('/:id/adjust', requireAuth, inventoryPermission, inventoryController.adjustStock);
+// Stock mutations (invalidate products:* cache after DB commit)
+const invalidateProducts = invalidateCacheOnSuccess('products:*');
+router.post('/:id/reserve', requireAuth, inventoryPermission, invalidateProducts, inventoryController.reserve);
+router.post('/:id/release', requireAuth, inventoryPermission, invalidateProducts, inventoryController.release);
+router.patch('/:id', requireAuth, inventoryPermission, invalidateProducts, inventoryController.update);
+router.post('/:id/adjust', requireAuth, inventoryPermission, invalidateProducts, inventoryController.adjustStock);
 router.get('/:id/logs', requireAuth, inventoryPermission, inventoryController.getLogs);
 
 export { router as inventoryRouter };

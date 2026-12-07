@@ -2,34 +2,46 @@
 
 import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { authApi } from '@/api/auth';
+import { isAdminPathname } from '@/lib/axios';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, setUser, logout } = useAuthStore();
-  const initRef = useRef(false);
+  const { isAuthenticated, setUser } = useAuthStore();
+  const { isAuthenticated: isAdminAuthenticated, loginUser: setAdminUser } = useAdminAuthStore();
+  const initRef = useRef<string | null>(null);
 
   useEffect(() => {
-    // Only run this once on mount
-    if (initRef.current) return;
-    initRef.current = true;
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    const isAdminRoute = isAdminPathname(pathname);
+    const scopeKey = isAdminRoute ? 'admin' : 'store';
 
-    // If Zustand thinks we are authenticated, verify with the backend
-    // to ensure the cookie hasn't expired and to get fresh user data
+    if (initRef.current === scopeKey) return;
+    initRef.current = scopeKey;
+
+    if (isAdminRoute) {
+      if (isAdminAuthenticated) {
+        authApi.getMe()
+          .then((freshAdmin) => {
+            setAdminUser(freshAdmin);
+          })
+          .catch(() => {
+            // 401/refresh handled centrally by axios interceptor
+          });
+      }
+      return;
+    }
+
     if (isAuthenticated) {
       authApi.getMe()
         .then((user) => {
           setUser(user);
         })
-        .catch((error) => {
-          // If we get 401, the interceptor will try to refresh. 
-          // If refresh fails, it will log us out automatically.
-          // We can also just be safe here
-          if (error?.response?.status === 401) {
-             // Let the interceptor handle it
-          }
+        .catch(() => {
+          // 401/refresh handled centrally by axios interceptor
         });
     }
-  }, [isAuthenticated, setUser, logout]);
+  }, [isAuthenticated, isAdminAuthenticated, setUser, setAdminUser]);
 
   return <>{children}</>;
 }

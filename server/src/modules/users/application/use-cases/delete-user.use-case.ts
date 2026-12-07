@@ -23,7 +23,7 @@ export class DeleteUserUseCase {
 
     const updatedUser = await this.userRepository.update(user.id, user);
     if (!updatedUser) {
-      throw new Error('Failed to delete/deactivate user');
+      throw ApiError.internal('Failed to delete/deactivate user');
     }
 
     return { success: true, message: 'User account has been deactivated successfully' };

@@ -369,7 +369,7 @@ export default function RoleManagementPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">Roles & Permissions</h1>
           <p className="text-muted-foreground mt-1">

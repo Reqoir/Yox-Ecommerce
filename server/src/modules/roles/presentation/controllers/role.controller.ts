@@ -128,7 +128,10 @@ export class RoleController {
         }
       }
 
-      const role = await this.createRoleUseCase.execute(validBody as any);
+      const role = await this.createRoleUseCase.execute({
+        ...validBody,
+        actorId: req.user?.id,
+      } as any);
       ApiResponse.success(res, role, 'Role created successfully', HttpStatus.CREATED);
     } catch (error) {
       next(error);

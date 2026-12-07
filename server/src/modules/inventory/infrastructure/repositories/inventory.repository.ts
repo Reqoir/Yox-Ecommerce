@@ -146,6 +146,11 @@ export class InventoryRepository implements IInventoryRepository {
       { new: true }
     ).exec();
     if (!doc) return null;
+    if (Types.ObjectId.isValid(variantId)) {
+      await ProductVariantModel.findByIdAndUpdate(variantId, {
+        $set: { stock: doc.availableStock },
+      }).exec().catch(() => {});
+    }
     const populated = await this.populateProductDetails([doc]);
     return populated[0] || null;
   }
@@ -168,6 +173,11 @@ export class InventoryRepository implements IInventoryRepository {
       { new: true }
     ).exec();
     if (!doc) return null;
+    if (Types.ObjectId.isValid(variantId)) {
+      await ProductVariantModel.findByIdAndUpdate(variantId, {
+        $set: { stock: doc.availableStock },
+      }).exec().catch(() => {});
+    }
     const populated = await this.populateProductDetails([doc]);
     return populated[0] || null;
   }
@@ -176,10 +186,12 @@ export class InventoryRepository implements IInventoryRepository {
     await this.ensureInventoryForAllVariants();
 
     const filter: any = {};
-    if (query.warehouseLocation) filter.warehouseLocation = query.warehouseLocation;
+    if (typeof query.warehouseLocation === 'string' && query.warehouseLocation.trim()) {
+      filter.warehouseLocation = query.warehouseLocation.trim();
+    }
 
-    const limit = parseInt(query.limit) || 10;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(500, Math.max(1, parseInt(query.limit, 10) || 10));
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([
@@ -204,8 +216,8 @@ export class InventoryRepository implements IInventoryRepository {
 
     const filter: any = { $expr: { $lte: ['$availableStock', '$lowStockThreshold'] } };
 
-    const limit = parseInt(query.limit) || 20;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(500, Math.max(1, parseInt(query.limit, 10) || 20));
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([

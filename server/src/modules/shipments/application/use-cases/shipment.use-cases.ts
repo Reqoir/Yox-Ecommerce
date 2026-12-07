@@ -877,7 +877,10 @@ export class UpdateShipmentStatusUseCase implements IUseCase<{ id: string; data:
     // Sync order status if matching
     const order = await this.orderRepo.findById(shipment.orderId);
     if (order) {
-      if (input.data.status === 'DELIVERED' && order.orderStatus !== 'DELIVERED') {
+      if (input.data.status === 'SHIPPED' && order.orderStatus !== 'SHIPPED' && order.orderStatus !== 'OUT_FOR_DELIVERY' && order.orderStatus !== 'DELIVERED') {
+        order.ship(shipment.trackingNumber || undefined, shipment.deliveryPartnerId || undefined);
+        await this.orderRepo.save(order);
+      } else if (input.data.status === 'DELIVERED' && order.orderStatus !== 'DELIVERED') {
         order.deliver();
         await this.orderRepo.save(order);
       } else if (input.data.status === 'OUT_FOR_DELIVERY' && order.orderStatus !== 'OUT_FOR_DELIVERY') {

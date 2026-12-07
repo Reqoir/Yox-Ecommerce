@@ -4,9 +4,34 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { HttpStatus } from '../../../../shared/constants/http-status.constants';
 import { ApiResponse } from '../../../../shared/utils/api-response.util';
+import { validateRequest } from '../../../../shared/utils/validation.helper';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
+
+const rejectReturnBodySchema = z.object({
+  reason: z.string().trim().min(1).max(500).optional(),
+  rejectionReason: z.string().trim().min(1).max(500).optional(),
+}).passthrough();
+
+const schedulePickupBodySchema = z.object({
+  pickupDate: z.string().optional(),
+  pickupTimeSlot: z.string().max(100).optional(),
+  pickupAgentName: z.string().max(100).optional(),
+  pickupAgentPhone: z.string().max(30).optional(),
+});
+
+const inspectReturnBodySchema = z.object({
+  inspectionResult: z.enum(['RESELLABLE', 'DAMAGED']),
+});
+
+const processReturnRefundBodySchema = z.object({
+  refundAmount: z.number().positive('Refund amount must be greater than 0').optional(),
+  refundMethod: z.string().max(100).optional(),
+  refundTransactionId: z.string().max(150).optional(),
+  notes: z.string().max(500).optional(),
+});
 import {
   CreateReturnUseCase,
   SubmitReturnShipmentUseCase,
@@ -113,8 +138,9 @@ export class ReturnController {
 
   rejectReturn = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const validBody = validateRequest(req, rejectReturnBodySchema as any, 'body') as any;
       const actor = req.user ? { id: req.user.id, role: req.user.role, email: req.user.email } : undefined;
-      const result = await this.rejectReturnUseCase.execute({ id: req.params.id as string, data: req.body, actor });
+      const result = await this.rejectReturnUseCase.execute({ id: req.params.id as string, data: validBody, actor });
       ApiResponse.success(res, result, 'Return rejected');
     } catch (error) {
       next(error);
@@ -123,7 +149,8 @@ export class ReturnController {
 
   schedulePickup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.scheduleReturnPickupUseCase.execute({ id: req.params.id as string, data: req.body });
+      const validBody = validateRequest(req, schedulePickupBodySchema as any, 'body') as any;
+      const result = await this.scheduleReturnPickupUseCase.execute({ id: req.params.id as string, data: validBody });
       ApiResponse.success(res, result, 'Return pickup scheduled');
     } catch (error) {
       next(error);
@@ -141,7 +168,8 @@ export class ReturnController {
 
   inspectReturn = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.inspectReturnUseCase.execute({ id: req.params.id as string, data: req.body });
+      const validBody = validateRequest(req, inspectReturnBodySchema as any, 'body') as any;
+      const result = await this.inspectReturnUseCase.execute({ id: req.params.id as string, data: validBody });
       ApiResponse.success(res, result, 'Return inspection recorded and inventory updated');
     } catch (error) {
       next(error);
@@ -150,7 +178,9 @@ export class ReturnController {
 
   processRefund = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.processRefundDirectUseCase.execute({ id: req.params.id as string, data: req.body });
+      const validBody = validateRequest(req, processReturnRefundBodySchema as any, 'body') as any;
+      const actor = req.user ? { id: req.user.id, role: req.user.role, email: req.user.email } : undefined;
+      const result = await this.processRefundDirectUseCase.execute({ id: req.params.id as string, data: validBody, actor });
       ApiResponse.success(res, result, 'Refund issued successfully');
     } catch (error) {
       next(error);

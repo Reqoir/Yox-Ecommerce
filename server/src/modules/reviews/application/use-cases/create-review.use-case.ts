@@ -10,6 +10,7 @@ import { Review } from '../../domain/entities/review.entity';
 import { OrderModel } from '../../../orders/infrastructure/models/order.model';
 import { ProductModel } from '../../../products/infrastructure/models/product.model';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
+import { ApiError } from '@shared/utils/api-error.util';
 
 export class CreateReviewUseCase {
   constructor(private reviewRepository: IReviewRepository) {}
@@ -18,7 +19,7 @@ export class CreateReviewUseCase {
     // 1. Check if the user has already reviewed this product
     const existingReview = await this.reviewRepository.findByUserIdAndProductId(dto.userId, dto.productId);
     if (existingReview) {
-      throw new Error('You have already reviewed this product');
+      throw ApiError.conflict('You have already reviewed this product');
     }
 
     // 2. Validate that the user actually purchased the product AND it was delivered
@@ -38,12 +39,12 @@ export class CreateReviewUseCase {
     }).lean();
 
     if (userOrders.length === 0) {
-      throw new Error('Only verified buyers who have purchased this product can write a review.');
+      throw ApiError.forbidden('Only verified buyers who have purchased this product can write a review.');
     }
 
     const hasDelivered = userOrders.some((o) => o.orderStatus === 'DELIVERED');
     if (!hasDelivered) {
-      throw new Error('You can review this product once your order has been delivered.');
+      throw ApiError.forbidden('You can review this product once your order has been delivered.');
     }
 
     // 3. Create the review

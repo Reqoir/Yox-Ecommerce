@@ -74,7 +74,7 @@ export class GetNotificationsUseCase
 export class MarkNotificationReadUseCase
   implements
     IUseCase<
-      { id: string; userId: string | null; isAdmin?: boolean },
+      { id: string; userId: string | null; isAdmin?: boolean; allowedTypes?: NotificationType[] },
       NotificationResponseDTO
     >
 {
@@ -84,14 +84,18 @@ export class MarkNotificationReadUseCase
     id: string;
     userId: string | null;
     isAdmin?: boolean;
+    allowedTypes?: NotificationType[];
   }): Promise<NotificationResponseDTO> {
     const notification = await this.notificationRepo.findById(input.id);
     if (!notification) throw new NotFoundError('Notification not found');
 
     // Security: regular users can only mark their own notifications as read;
-    // broadcast notifications (userId === null) require admin/staff context
+    // broadcast notifications (userId === null) require admin or permitted staff notification scope
+    const staffCanAccessBroadcast = Boolean(
+      input.allowedTypes && input.allowedTypes.includes(notification.type)
+    );
     if (notification.userId === null) {
-      if (!input.isAdmin) {
+      if (!input.isAdmin && !staffCanAccessBroadcast) {
         throw new ForbiddenError('Not authorised to mark this notification as read');
       }
     } else if (!input.userId || notification.userId !== input.userId) {
@@ -131,7 +135,7 @@ export class MarkManyNotificationsReadUseCase
 }
 
 export class DeleteNotificationUseCase
-  implements IUseCase<{ id: string; userId: string | null; isAdmin: boolean }, void>
+  implements IUseCase<{ id: string; userId: string | null; isAdmin: boolean; allowedTypes?: NotificationType[] }, void>
 {
   constructor(private readonly notificationRepo: INotificationRepository) {}
 
@@ -139,13 +143,17 @@ export class DeleteNotificationUseCase
     id: string;
     userId: string | null;
     isAdmin: boolean;
+    allowedTypes?: NotificationType[];
   }): Promise<void> {
     const notification = await this.notificationRepo.findById(input.id);
     if (!notification) throw new NotFoundError('Notification not found');
 
-    // Only the owner can delete user-specific notifications; only admins can delete broadcast (null) notifications
+    // Only the owner can delete user-specific notifications; broadcast (null) requires admin or matching staff permission scope
+    const staffCanAccessBroadcast = Boolean(
+      input.allowedTypes && input.allowedTypes.includes(notification.type)
+    );
     if (notification.userId === null) {
-      if (!input.isAdmin) {
+      if (!input.isAdmin && !staffCanAccessBroadcast) {
         throw new ForbiddenError('Not authorised to delete this notification');
       }
     } else if (!input.isAdmin && (!input.userId || notification.userId !== input.userId)) {

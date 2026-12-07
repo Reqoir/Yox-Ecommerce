@@ -69,7 +69,7 @@ router.use(requireAuth);
 
 // Admin / Staff endpoints (Must be declared BEFORE wildcard /:id routes)
 const adminPermission = requirePermission('manage_orders');
-const refundPermission = requirePermission(['manage_settings', 'view_reports']);
+const refundPermission = requirePermission(['manage_orders', 'manage_settings']);
 
 router.get('/admin/all', adminPermission, returnController.getAllReturns);
 router.patch('/admin/:id/approve', adminPermission, returnController.approveReturn);

@@ -1,17 +1,14 @@
 import { NextFunction, Request, Response } from 'express';
-import { v2 as cloudinary } from 'cloudinary';
+import { cloudinary, initCloudinary } from '../../../../core/infrastructure/config/cloudinary.config';
 import { ApiResponse } from '../../../../shared/utils/api-response.util';
 import { ApiError } from '../../../../shared/utils/api-error.util';
+import { logger } from '../../../../shared/logger/logger';
 import {
   buildCloudinaryUploadOptions,
   validateUploadedImageFile,
 } from '../../application/utils/upload-validation.util';
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+initCloudinary();
 
 export class UploadController {
   public uploadImage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -33,6 +30,7 @@ export class UploadController {
         next(error);
         return;
       }
+      logger.error({ err: error?.message }, 'Single image upload failed');
       next(ApiError.internal('Failed to upload image.'));
     }
   };
@@ -65,6 +63,7 @@ export class UploadController {
         next(error);
         return;
       }
+      logger.error({ err: error?.message }, 'Bulk image upload failed');
       next(ApiError.internal('Failed to upload images.'));
     }
   };

@@ -7,13 +7,14 @@ export const useProducts = () => {
 
   const productsQuery = useQuery({
     queryKey: ['products'],
-    queryFn: () => productApi.getAll({ limit: 500, all: 'true' }),
+    queryFn: () => productApi.getAll({ limit: 500, all: 'true', isActive: 'all' }),
   });
 
   const createProductMutation = useMutation({
     mutationFn: (data: CreateProductDTO) => productApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
       toast.success('Product created successfully');
     },
     onError: (error: any) => {
@@ -25,6 +26,7 @@ export const useProducts = () => {
     mutationFn: ({ id, data }: { id: string; data: UpdateProductDTO }) => productApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
       toast.success('Product updated successfully');
     },
     onError: (error: any) => {
@@ -36,6 +38,7 @@ export const useProducts = () => {
     mutationFn: (id: string) => productApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
       toast.success('Product deleted successfully');
     },
     onError: (error: any) => {

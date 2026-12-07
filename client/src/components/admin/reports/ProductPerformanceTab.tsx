@@ -123,10 +123,18 @@ export function ProductPerformanceTab({ data, loading }: ProductPerformanceTabPr
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={categoryBreakdown} margin={{ top: 10, right: 10, left: 10, bottom: 25 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                  <XAxis dataKey="categoryName" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `₹${v}`} />
-                  <Tooltip formatter={(val: any) => [`₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 'Revenue']} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-border" />
+                  <XAxis dataKey="categoryName" tick={{ fontSize: 11, fill: 'currentColor' }} className="text-muted-foreground" />
+                  <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} className="text-muted-foreground" tickFormatter={(v) => `₹${v}`} />
+                  <Tooltip
+                    formatter={(val: any) => [`₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 'Revenue']}
+                    contentStyle={{
+                      backgroundColor: 'var(--card)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--foreground)',
+                      borderRadius: '8px',
+                    }}
+                  />
                   <Bar dataKey="totalRevenue" radius={[6, 6, 0, 0]}>
                     {categoryBreakdown.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />

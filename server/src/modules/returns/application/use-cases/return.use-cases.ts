@@ -3,6 +3,7 @@
  * @layer Application › Use Cases
  */
 
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import {
@@ -530,7 +531,7 @@ export class ScheduleReturnPickupUseCase implements IUseCase<{ id: string; data:
 
   async execute(input: { id: string; data: SchedulePickupRequestDTO }): Promise<ReturnResponseDTO> {
     const returnEntity = await this.returnRepo.findById(input.id);
-    if (!returnEntity) throw new Error('Return record not found');
+    if (!returnEntity) throw new NotFoundError('Return record not found');
 
     const pickupDate = input.data?.pickupDate ? new Date(input.data.pickupDate) : new Date(Date.now() + 24 * 60 * 60 * 1000);
     returnEntity.schedulePickup({
@@ -549,7 +550,7 @@ export class ReceiveReturnUseCase implements IUseCase<string, ReturnResponseDTO>
 
   async execute(id: string): Promise<ReturnResponseDTO> {
     const returnEntity = await this.returnRepo.findById(id);
-    if (!returnEntity) throw new Error('Return record not found');
+    if (!returnEntity) throw new NotFoundError('Return record not found');
 
     returnEntity.markReceived();
     const saved = await this.returnRepo.save(returnEntity);
@@ -568,9 +569,14 @@ export class InspectReturnUseCase implements IUseCase<{ id: string; data: Inspec
 
   async execute(input: { id: string; data: InspectReturnRequestDTO }): Promise<ReturnResponseDTO> {
     const returnEntity = await this.returnRepo.findById(input.id);
-    if (!returnEntity) throw new Error('Return record not found');
+    if (!returnEntity) throw new NotFoundError('Return record not found');
 
-    returnEntity.inspect(input.data.inspectionResult);
+    const inspectionResult = input.data?.inspectionResult;
+    if (inspectionResult !== 'RESELLABLE' && inspectionResult !== 'DAMAGED') {
+      throw new ValidationError('inspectionResult must be either RESELLABLE or DAMAGED');
+    }
+
+    returnEntity.inspect(inspectionResult);
     const savedReturn = await this.returnRepo.save(returnEntity);
 
     // Order reference
@@ -651,7 +657,7 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
   async execute(input: { id: string; data?: ProcessRefundRequestDTO; actor?: { id?: string; role?: string; email?: string } }): Promise<ReturnResponseDTO> {
     const { id, data, actor } = input;
     const returnEntity = await this.returnRepo.findById(id);
-    if (!returnEntity) throw new Error('Return record not found');
+    if (!returnEntity) throw new NotFoundError('Return record not found');
 
     if (returnEntity.status === 'REFUNDED') {
       return mapToReturnResponseDTO(returnEntity);
@@ -688,7 +694,7 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
     let order = await this.orderRepo.findById(returnEntity.orderId);
     if (!order) order = await this.orderRepo.findByOrderNumber(returnEntity.orderId);
     if (!order) {
-      throw new Error('Associated order not found');
+      throw new NotFoundError('Associated order not found');
     }
 
     if (!['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PROCESSING'].includes(order.paymentStatus)) {
@@ -746,23 +752,69 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
     );
     let refundMethod = data?.refundMethod || (isOnlineOrder ? 'Razorpay / Original Payment Method' : 'Bank Transfer (NEFT/IMPS)');
 
-    // 5. Persist PROCESSING lock BEFORE calling external Razorpay API
-    let lockRefund: Refund | null = null;
-    if (this.refundRepo) {
-      if (existingReturnRefund) {
-        existingReturnRefund.markProcessing();
-        lockRefund = await this.refundRepo.save(existingReturnRefund);
-      } else {
-        const created = Refund.create({
-          paymentId: payment ? payment.id : null,
-          orderId: order.id,
+    // 5. Reserve atomic refund balance on Order + persist PROCESSING lock BEFORE calling external Razorpay API
+    const reservationKey = `return:${returnEntity.id}`;
+    let reservedOnOrder = false;
+    const fencingToken = crypto.randomUUID();
+    const hasAtomicReserve = typeof this.orderRepo.atomicReserveRefundAmount === 'function';
+    const isNewReservation = !existingReturnRefund || existingReturnRefund.status === 'FAILED';
+
+    if (hasAtomicReserve && isNewReservation) {
+      const reservedOk = await this.orderRepo.atomicReserveRefundAmount!(
+        order.id,
+        refundAmount,
+        {
+          reservationKey,
           returnId: returnEntity.id,
-          amount: refundAmount,
-          paymentMethod: refundMethod,
-          gatewayRefundId: null,
-          status: 'PROCESSING',
-        });
-        lockRefund = await this.refundRepo.save(created);
+          fencingToken,
+        }
+      );
+      if (!reservedOk) {
+        throw new ConflictError(
+          `Refund ₹${refundAmount} exceeds remaining refundable balance for this order or another refund is already locked`
+        );
+      }
+      reservedOnOrder = true;
+    }
+
+    let lockRefund: Refund | null = null;
+    try {
+      if (this.refundRepo) {
+        if (existingReturnRefund) {
+          existingReturnRefund.markProcessing();
+          lockRefund = await this.refundRepo.save(existingReturnRefund);
+        } else {
+          const created = Refund.create({
+            paymentId: payment ? payment.id : null,
+            orderId: order.id,
+            returnId: returnEntity.id,
+            amount: refundAmount,
+            paymentMethod: refundMethod,
+            gatewayRefundId: null,
+            status: 'PROCESSING',
+          });
+          lockRefund = await this.refundRepo.save(created);
+        }
+      }
+    } catch (persistErr) {
+      if (reservedOnOrder && typeof this.orderRepo.atomicReleaseRefundReservation === 'function') {
+        await this.orderRepo.atomicReleaseRefundReservation(order.id, refundAmount, reservationKey).catch(() => undefined);
+      }
+      throw persistErr;
+    }
+
+    if (reservedOnOrder && typeof this.orderRepo.atomicConfirmRefundReservation === 'function') {
+      const confirmed = await this.orderRepo.atomicConfirmRefundReservation(
+        order.id,
+        reservationKey,
+        fencingToken
+      );
+      if (!confirmed) {
+        if (lockRefund?.id && this.refundRepo) {
+          lockRefund.markFailed('Refund reservation lease expired before gateway submission');
+          await this.refundRepo.save(lockRefund).catch(() => undefined);
+        }
+        throw new ConflictError('Refund reservation lock expired before gateway submission. Please retry.');
       }
     }
 
@@ -777,10 +829,15 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
           lockRefund.markFailed('Missing valid captured Razorpay payment transaction ID');
           await this.refundRepo.save(lockRefund);
         }
+        if (reservedOnOrder && typeof this.orderRepo.atomicReleaseRefundReservation === 'function') {
+          await this.orderRepo.atomicReleaseRefundReservation(order.id, refundAmount, reservationKey).catch(() => undefined);
+        }
         throw new ValidationError('Cannot execute Razorpay refund without a valid captured payment ID');
       }
 
       try {
+        const receipt = `ret_${returnEntity.id.slice(-12)}`;
+        const idempotencyKey = `refund_idem_${lockRefund?.id || returnEntity.id}`;
         const rzRefund = await this.razorpayService.createRefund(
           razorpayPaymentId,
           Math.round(refundAmount * 100),
@@ -788,7 +845,9 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
             returnId: returnEntity.id,
             orderId: order.id,
             orderNumber: order.orderNumber,
-          }
+          },
+          receipt,
+          idempotencyKey
         );
         gatewayRefundId = rzRefund?.id || '';
         gatewayStatus = String(rzRefund?.status || 'processed').toLowerCase();
@@ -797,6 +856,9 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
         if (lockRefund && this.refundRepo) {
           lockRefund.markFailed(rzErr?.message || 'Razorpay refund API error');
           await this.refundRepo.save(lockRefund);
+        }
+        if (reservedOnOrder && typeof this.orderRepo.atomicReleaseRefundReservation === 'function') {
+          await this.orderRepo.atomicReleaseRefundReservation(order.id, refundAmount, reservationKey).catch(() => undefined);
         }
         throw new ApplicationError(
           `Razorpay refund failed: ${rzErr?.message || 'Gateway rejected refund request'}`,
@@ -808,6 +870,9 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
         if (lockRefund && this.refundRepo) {
           lockRefund.markFailed('Razorpay gateway returned failed refund status');
           await this.refundRepo.save(lockRefund);
+        }
+        if (reservedOnOrder && typeof this.orderRepo.atomicReleaseRefundReservation === 'function') {
+          await this.orderRepo.atomicReleaseRefundReservation(order.id, refundAmount, reservationKey).catch(() => undefined);
         }
         throw new ApplicationError(
           'Razorpay gateway failed to process refund',

@@ -271,8 +271,24 @@ export default function AdminCategoryPage() {
     return parent ? parent.name : 'Unknown';
   };
 
-  // Prevent selecting itself as parent
-  const availableParents = categories.filter((c: Category) => !editCategory || c.id !== editCategory.id);
+  // Prevent selecting self or any descendant as parent (blocks multi-hop cycles)
+  const excludedParentIds = (() => {
+    if (!editCategory) return new Set<string>();
+    const excluded = new Set<string>([editCategory.id]);
+    const queue = [editCategory.id];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      for (const cat of categories) {
+        if (cat.parentCategoryId === curr && !excluded.has(cat.id)) {
+          excluded.add(cat.id);
+          queue.push(cat.id);
+        }
+      }
+    }
+    return excluded;
+  })();
+
+  const availableParents = categories.filter((c: Category) => !excludedParentIds.has(c.id));
 
   const filteredCategories = categories.filter((category: Category) => {
     const matchesSearch =
@@ -548,8 +564,8 @@ export default function AdminCategoryPage() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0">
-              <div className="px-6 border-b shrink-0 bg-muted/20">
-                <TabsList className="w-full justify-start rounded-none border-b-0 bg-transparent p-0 gap-6">
+              <div className="px-6 border-b shrink-0 bg-muted/20 overflow-x-auto">
+                <TabsList className="w-max min-w-full justify-start rounded-none border-b-0 bg-transparent p-0 gap-4 sm:gap-6">
                   <TabsTrigger
                     value="general"
                     className="rounded-none border-b-2 border-transparent data-[state=active]:border-[#1A2E4C] data-[state=active]:text-[#1A2E4C] dark:data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-1 py-3 text-xs font-semibold"
@@ -591,7 +607,6 @@ export default function AdminCategoryPage() {
                         id="name"
                         value={formData.name}
                         onChange={(e) => handleNameChange(e.target.value)}
-                        required
                         placeholder="e.g. Men's Hoodies & Sweaters"
                         className="text-sm"
                       />
@@ -619,7 +634,6 @@ export default function AdminCategoryPage() {
                           setIsSlugManual(true);
                           setFormData({ ...formData, slug: e.target.value });
                         }}
-                        required
                         placeholder="e.g. mens-hoodies-sweaters"
                         className="text-sm font-mono"
                       />
@@ -994,10 +1008,10 @@ export default function AdminCategoryPage() {
                       /{viewCategory.slug}
                     </code>
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.2 text-[11px] font-medium ${
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         viewCategory.isActive
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-700'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-muted text-muted-foreground'
                       }`}
                     >
                       {viewCategory.isActive ? 'Active' : 'Draft'}

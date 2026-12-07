@@ -178,8 +178,8 @@ export class NotificationController {
     try {
       const { id } = req.params;
       const userId = req.user!.id;
-      const { isAdmin } = await this.resolveUserPermissions(req);
-      const result = await this.markReadUseCase.execute({ id, userId, isAdmin });
+      const { isAdmin, allowedTypes } = await this.resolveUserPermissions(req);
+      const result = await this.markReadUseCase.execute({ id, userId, isAdmin, allowedTypes });
       ApiResponse.success(res, result, 'Notification marked as read', HttpStatus.OK);
     } catch (error) {
       next(error);
@@ -245,8 +245,8 @@ export class NotificationController {
     try {
       const { id } = req.params;
       const userId = req.user!.id;
-      const { isAdmin } = await this.resolveUserPermissions(req);
-      await this.deleteUseCase.execute({ id, userId, isAdmin });
+      const { isAdmin, allowedTypes } = await this.resolveUserPermissions(req);
+      await this.deleteUseCase.execute({ id, userId, isAdmin, allowedTypes });
       ApiResponse.success(res, null, 'Notification deleted', HttpStatus.OK);
     } catch (error) {
       next(error);

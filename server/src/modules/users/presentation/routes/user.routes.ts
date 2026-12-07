@@ -68,12 +68,12 @@ router.get('/admin-phone-change/recovery-info', userController.getAdminPhoneReco
 
 // Admin / Staff routes
 router.get('/', requirePermission(['manage_users', 'view_staff', 'manage_staff']), userController.getAll);
-router.post('/', requirePermission(['manage_users', 'manage_staff']), userController.create);
+router.post('/', requirePermission(['manage_staff']), userController.create);
 router.get('/:id', requirePermission(['manage_users', 'manage_staff']), userController.getById);
-router.patch('/:id/role', requirePermission(['manage_roles', 'manage_staff', 'manage_users']), userController.updateRole);
-router.patch('/:id/password', requirePermission(['manage_roles', 'manage_staff', 'manage_users']), userController.resetPassword);
+router.patch('/:id/role', requirePermission(['manage_roles', 'manage_staff']), userController.updateRole);
+router.patch('/:id/password', requirePermission(['manage_roles', 'manage_staff']), userController.resetPassword);
 router.patch('/:id/status', requirePermission(['manage_users', 'manage_staff']), userController.updateStatus);
-router.patch('/:id/staff', requirePermission(['manage_roles', 'manage_staff', 'manage_users']), userController.updateStaff);
+router.patch('/:id/staff', requirePermission(['manage_roles', 'manage_staff']), userController.updateStaff);
 router.delete('/:id', requirePermission(['manage_users', 'manage_staff']), userController.delete);
 
 export default router;

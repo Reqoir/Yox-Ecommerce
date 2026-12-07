@@ -122,7 +122,10 @@ export class OrderRepository implements IOrderRepository {
   async findAllOrders(query: any = {}): Promise<{ data: Order[]; total: number }> {
     const filter: any = {};
     if (query.status && query.status !== 'ALL') {
-      filter.orderStatus = query.status.toUpperCase();
+      filter.orderStatus = String(query.status).toUpperCase();
+    }
+    if (query.paymentStatus && query.paymentStatus !== 'ALL') {
+      filter.paymentStatus = String(query.paymentStatus).toUpperCase();
     }
     if (query.userId) {
       filter.userId = query.userId;

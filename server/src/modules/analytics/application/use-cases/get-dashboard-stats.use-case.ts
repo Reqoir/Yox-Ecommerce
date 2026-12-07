@@ -29,21 +29,31 @@ export class GetDashboardStatsUseCase {
   async execute(): Promise<DashboardStats> {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-    // Resolve roles to accurately identify customers vs staff
+    // Resolve roles to accurately identify customers vs staff (exclude all non-CUSTOMER roles dynamically)
     const [customerRole, staffRoles] = await Promise.all([
       RoleModel.findOne({ name: 'CUSTOMER' }).lean(),
-      RoleModel.find({ name: { $in: ['ADMIN', 'SUPER_ADMIN', 'STAFF', 'MANAGER'] } }).lean(),
+      RoleModel.find({ name: { $ne: 'CUSTOMER' } }).lean(),
     ]);
 
-    const customerRoleIds = [customerRole?._id?.toString(), 'CUSTOMER_ROLE_ID', 'CUSTOMER', null, ''];
+    const customerRoleIds = [customerRole?._id?.toString(), 'CUSTOMER_ROLE_ID', 'CUSTOMER'].filter(Boolean);
     const staffRoleIds = staffRoles.map((r) => r._id.toString());
 
     const customerFilter: any = {
       $or: [
-        { roleId: { $in: customerRoleIds.filter(Boolean) } },
+        { roleId: { $in: customerRoleIds } },
         { roleId: { $nin: staffRoleIds } },
       ],
       deletedAt: null,
+    };
+
+    const validNonAbandonedFilter: any = {
+      $nor: [{ paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING' }],
+    };
+
+    const revenueEligibleFilter: any = {
+      orderStatus: { $nin: ['CANCELLED', 'RETURNED'] },
+      paymentStatus: { $nin: ['FAILED', 'REFUNDED'] },
+      ...validNonAbandonedFilter,
     };
 
     const [
@@ -55,14 +65,17 @@ export class GetDashboardStatsUseCase {
       statusAgg,
       recentOrderDocs,
     ] = await Promise.all([
-      // Sum totalAmount of non-cancelled orders
+      // Sum totalAmount of valid non-cancelled/non-returned/paid-or-cod orders
       OrderModel.aggregate([
-        { $match: { orderStatus: { $ne: 'CANCELLED' } } },
+        { $match: revenueEligibleFilter },
         { $group: { _id: null, totalRevenue: { $sum: '$totalAmount' } } },
       ]),
 
-      // Count non-cancelled orders
-      OrderModel.countDocuments({ orderStatus: { $ne: 'CANCELLED' } }),
+      // Count active placed orders (excluding cancelled and abandoned Razorpay sessions)
+      OrderModel.countDocuments({
+        orderStatus: { $ne: 'CANCELLED' },
+        ...validNonAbandonedFilter,
+      }),
 
       // Accurate customer count
       UserModel.countDocuments(customerFilter),
@@ -76,13 +89,14 @@ export class GetDashboardStatsUseCase {
       // Count active products
       ProductModel.countDocuments({ isActive: true }),
 
-      // Orders by status
+      // Orders by status (excluding abandoned unpaid Razorpay checkouts)
       OrderModel.aggregate([
+        { $match: validNonAbandonedFilter },
         { $group: { _id: '$orderStatus', count: { $sum: 1 } } },
       ]),
 
-      // 5 most recent orders
-      OrderModel.find()
+      // 5 most recent orders (excluding abandoned unpaid Razorpay checkouts)
+      OrderModel.find(validNonAbandonedFilter)
         .sort({ placedAt: -1, createdAt: -1 })
         .limit(5)
         .lean(),

@@ -3,6 +3,7 @@
  * @layer Infrastructure › Repositories
  */
 
+import { Types } from 'mongoose';
 import { IAuditLogRepository, AuditLogFilter, PaginatedAuditLogs } from '../../domain/repositories/audit-log.repository.interface';
 import { AuditLog } from '../../domain/entities/audit-log.entity';
 import { AuditLogModel, IAuditLogDocument } from '../models/audit-log.model';
@@ -89,6 +90,7 @@ export class AuditLogRepository implements IAuditLogRepository {
   }
 
   async findById(id: string): Promise<AuditLog | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
     const doc = await AuditLogModel.findById(id).exec();
     if (!doc) return null;
     return this.toDomain(doc);
@@ -96,7 +98,7 @@ export class AuditLogRepository implements IAuditLogRepository {
 
   async find(filter: AuditLogFilter): Promise<PaginatedAuditLogs> {
     const page = Math.max(1, filter.page || 1);
-    const limit = Math.max(1, Math.min(100, filter.limit || 20));
+    const limit = Math.max(1, Math.min(1000, filter.limit || 20));
     const skip = (page - 1) * limit;
 
     const query: any = {};
@@ -107,12 +109,20 @@ export class AuditLogRepository implements IAuditLogRepository {
     if (filter.resourceType) query.resourceType = filter.resourceType;
     if (filter.resourceId) query.resourceId = filter.resourceId;
 
-    const isValidDate = (d?: any) => d && typeof d === 'string' && d.trim() !== '' && !isNaN(new Date(d).getTime());
+    const isValidDate = (d?: any) =>
+      d && ((d instanceof Date && !isNaN(d.getTime())) || (typeof d === 'string' && d.trim() !== '' && !isNaN(new Date(d).getTime())));
 
     if (isValidDate(filter.dateFrom) || isValidDate(filter.dateTo)) {
       query.createdAt = {};
       if (isValidDate(filter.dateFrom)) query.createdAt.$gte = new Date(filter.dateFrom!);
-      if (isValidDate(filter.dateTo)) query.createdAt.$lte = new Date(filter.dateTo!);
+      if (isValidDate(filter.dateTo)) {
+        const rawDateTo: unknown = filter.dateTo;
+        const end = new Date(rawDateTo as string | Date);
+        if (typeof rawDateTo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDateTo.trim())) {
+          end.setUTCHours(23, 59, 59, 999);
+        }
+        query.createdAt.$lte = end;
+      }
     }
 
     if (filter.search && filter.search.trim() !== '') {

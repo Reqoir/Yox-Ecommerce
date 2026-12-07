@@ -24,6 +24,12 @@ export function DateRangePicker({
     onDateChange(format(start, 'yyyy-MM-dd'), format(end, 'yyyy-MM-dd'));
   };
 
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const activeDaysPreset =
+    endDate === todayStr
+      ? ([7, 30, 90, 365].find((d) => format(subDays(new Date(), d), 'yyyy-MM-dd') === startDate) ?? null)
+      : null;
+
   return (
     <div className="flex flex-wrap items-center gap-3 bg-card p-4 rounded-xl border shadow-sm">
       <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
@@ -32,34 +38,25 @@ export function DateRangePicker({
       </div>
 
       <div className="flex items-center gap-1.5 bg-muted/60 p-1 rounded-lg">
-        <button
-          type="button"
-          onClick={() => handlePreset(7)}
-          className="px-3 py-1 text-xs font-medium rounded-md hover:bg-background transition-all"
-        >
-          Last 7d
-        </button>
-        <button
-          type="button"
-          onClick={() => handlePreset(30)}
-          className="px-3 py-1 text-xs font-medium rounded-md bg-background shadow-xs transition-all"
-        >
-          Last 30d
-        </button>
-        <button
-          type="button"
-          onClick={() => handlePreset(90)}
-          className="px-3 py-1 text-xs font-medium rounded-md hover:bg-background transition-all"
-        >
-          Last 90d
-        </button>
-        <button
-          type="button"
-          onClick={() => handlePreset(365)}
-          className="px-3 py-1 text-xs font-medium rounded-md hover:bg-background transition-all"
-        >
-          1 Year
-        </button>
+        {[
+          { days: 7, label: 'Last 7d' },
+          { days: 30, label: 'Last 30d' },
+          { days: 90, label: 'Last 90d' },
+          { days: 365, label: '1 Year' },
+        ].map((preset) => (
+          <button
+            key={preset.days}
+            type="button"
+            onClick={() => handlePreset(preset.days)}
+            className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
+              activeDaysPreset === preset.days
+                ? 'bg-background text-foreground shadow-xs font-semibold'
+                : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
+            }`}
+          >
+            {preset.label}
+          </button>
+        ))}
       </div>
 
       <div className="flex items-center gap-2 text-sm ml-auto">

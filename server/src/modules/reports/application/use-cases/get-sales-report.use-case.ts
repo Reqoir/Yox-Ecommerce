@@ -8,8 +8,9 @@ export class GetSalesReportUseCase {
     endDate.setHours(23, 59, 59, 999);
     const groupBy = params.groupBy || 'day';
 
-    const dateMatch = {
+    const dateMatch: any = {
       createdAt: { $gte: startDate, $lte: endDate },
+      $nor: [{ paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING' }],
     };
 
     // 1. Overall Summary Aggregation
@@ -21,10 +22,15 @@ export class GetSalesReportUseCase {
           grossRevenue: { $sum: '$totalAmount' },
           netRevenue: {
             $sum: {
-              $cond: [{ $ne: ['$orderStatus', 'CANCELLED'] }, '$totalAmount', 0],
+              $cond: [{ $nin: ['$orderStatus', ['CANCELLED', 'RETURNED']] }, '$totalAmount', 0],
             },
           },
           totalOrders: { $sum: 1 },
+          netOrdersCount: {
+            $sum: {
+              $cond: [{ $nin: ['$orderStatus', ['CANCELLED', 'RETURNED']] }, 1, 0],
+            },
+          },
           totalTax: { $sum: '$tax' },
           totalShipping: { $sum: '$shippingCharge' },
           totalDiscounts: { $sum: '$discount' },
@@ -36,14 +42,15 @@ export class GetSalesReportUseCase {
       grossRevenue: 0,
       netRevenue: 0,
       totalOrders: 0,
+      netOrdersCount: 0,
       totalTax: 0,
       totalShipping: 0,
       totalDiscounts: 0,
     };
 
     const averageOrderValue =
-      summaryData.totalOrders > 0
-        ? Number((summaryData.netRevenue / summaryData.totalOrders).toFixed(2))
+      summaryData.netOrdersCount > 0
+        ? Number((summaryData.netRevenue / summaryData.netOrdersCount).toFixed(2))
         : 0;
 
     // 2. Order Status Breakdown
@@ -59,9 +66,9 @@ export class GetSalesReportUseCase {
       { $sort: { count: -1 } },
     ]);
 
-    // 3. Payment Method Breakdown
+    // 3. Payment Method Breakdown (exclude cancelled orders from revenue attribution)
     const paymentMethodBreakdown = await OrderModel.aggregate([
-      { $match: dateMatch },
+      { $match: { ...dateMatch, orderStatus: { $ne: 'CANCELLED' } } },
       {
         $group: {
           _id: '$paymentMethod',
@@ -84,12 +91,12 @@ export class GetSalesReportUseCase {
       {
         $match: {
           ...dateMatch,
-          orderStatus: { $ne: 'CANCELLED' },
+          orderStatus: { $nin: ['CANCELLED', 'RETURNED'] },
         },
       },
       {
         $group: {
-          _id: { $dateToString: { format: dateFormatStr, date: '$createdAt' } },
+          _id: { $dateToString: { format: dateFormatStr, date: '$createdAt', timezone: 'Asia/Kolkata' } },
           revenue: { $sum: '$totalAmount' },
           ordersCount: { $sum: 1 },
         },

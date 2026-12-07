@@ -76,7 +76,7 @@ router.patch('/:id/cancel', orderController.cancelOrder);
 
 // ── Admin-Only State Machine Routes ──────────────────────────────────────────
 const orderManagePermission = requirePermission('manage_orders');
-const financialPermission = requirePermission(['manage_settings', 'view_reports']);
+const financialPermission = requirePermission(['manage_orders', 'manage_settings']);
 
 router.patch('/:id/confirm', orderManagePermission, orderController.confirmOrder);
 router.patch('/:id/pack', orderManagePermission, orderController.packOrder);

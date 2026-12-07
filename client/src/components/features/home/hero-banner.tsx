@@ -405,19 +405,27 @@ export function HeroBanner({ initialConfig }: HeroBannerProps) {
                     )}
                   </Link>
 
-                  {/* Centered "Shop Now" Button: links directly to /shop (separate from slide image link) */}
-                  <div className="absolute bottom-8 sm:bottom-12 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+                  {/* Primary & optional Secondary CTA buttons driven by Admin Content Editor */}
+                  <div className="absolute bottom-8 sm:bottom-12 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-wrap items-center justify-center gap-3">
                     <Link
-                      href="/shop"
+                      href={slide.buttonLink || '/shop'}
                       className="inline-flex items-center gap-2.5 sm:gap-3 pl-5 pr-1.5 sm:pl-7 sm:pr-2.5 py-1.5 sm:py-2.5 rounded-none bg-white/95 hover:bg-white text-gray-950 shadow-[0_10px_35px_rgba(0,0,0,0.28)] backdrop-blur-md border border-white/80 transition-all duration-300 hover:scale-105 active:scale-95 group cursor-pointer"
                     >
                       <span className="text-[11px] sm:text-xs md:text-[13px] font-extrabold tracking-[0.2em] uppercase text-gray-950">
-                        Shop Now
+                        {slide.buttonText || 'Shop Now'}
                       </span>
                       <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-none bg-black text-white flex items-center justify-center transition-all duration-300 group-hover:bg-neutral-800 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shadow-xs shrink-0">
                         <ArrowUpRight size={13} strokeWidth={2.5} />
                       </span>
                     </Link>
+                    {slide.secondaryButtonText && slide.secondaryButtonLink && (
+                      <Link
+                        href={slide.secondaryButtonLink}
+                        className="inline-flex items-center gap-2 px-5 py-2 sm:py-2.5 rounded-none bg-black/70 hover:bg-black text-white border border-white/40 backdrop-blur-md text-[11px] sm:text-xs font-extrabold tracking-[0.15em] uppercase transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+                      >
+                        <span>{slide.secondaryButtonText}</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               );

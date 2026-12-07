@@ -55,10 +55,12 @@ export class UserRepository
 
     const filter: FilterQuery<IUserDocument> = search ? this.buildSearchFilter(search) : {};
 
+    const roleConstraints: FilterQuery<IUserDocument>[] = [];
+
     if (customerRoleIds && Array.isArray(customerRoleIds)) {
-      filter.roleId = { $in: customerRoleIds };
+      roleConstraints.push({ roleId: { $in: customerRoleIds } });
     } else if (excludeRoleIds && Array.isArray(excludeRoleIds)) {
-      filter.roleId = { $nin: excludeRoleIds };
+      roleConstraints.push({ roleId: { $nin: excludeRoleIds } });
     }
 
     if (query.deletedOnly === true || query.deletedOnly === 'true' || query.status === 'DELETED') {
@@ -70,8 +72,15 @@ export class UserRepository
     }
 
     if (roleId && roleId !== 'all') {
-      filter.roleId = roleId;
+      roleConstraints.push({ roleId: String(roleId) });
     }
+
+    if (roleConstraints.length === 1) {
+      Object.assign(filter, roleConstraints[0]);
+    } else if (roleConstraints.length > 1) {
+      filter.$and = [...(filter.$and || []), ...roleConstraints];
+    }
+
     if (status && status !== 'all' && status !== 'DELETED') {
       filter.status = status;
     }

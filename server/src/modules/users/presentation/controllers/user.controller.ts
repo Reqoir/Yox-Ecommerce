@@ -75,11 +75,7 @@ export class UserController {
             canManageUsers = true;
             level = Math.max(level, 90);
           } else {
-            if (
-              perms.includes('manage_staff') ||
-              perms.includes('manage_users') ||
-              perms.includes('manage_roles')
-            ) {
+            if (perms.includes('manage_staff') || perms.includes('manage_roles')) {
               canManageStaff = true;
             }
             if (perms.includes('manage_users')) {
@@ -248,6 +244,7 @@ export class UserController {
         userId: id,
         roleId: validBody.roleId,
         email: validBody.email,
+        password: validBody.password,
       });
 
       ApiResponse.success(res, result, 'User role updated successfully', HttpStatus.OK);
@@ -341,12 +338,19 @@ export class UserController {
     }
   };
 
+  private isTargetCustomer = async (targetUser: any): Promise<boolean> => {
+    if (!targetUser || !targetUser.roleId || !this.roleRepository) return false;
+    try {
+      const role = await this.roleRepository.findById(targetUser.roleId);
+      return !role || role.name.toUpperCase() === 'CUSTOMER';
+    } catch {
+      return false;
+    }
+  };
+
   public updateStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { canManageStaff, level: actorLevel, isSuperAdmin } = await this.getActorContext(req.user);
-      if (!canManageStaff) {
-        throw ApiError.forbidden('You do not have permission to change staff account status.');
-      }
+      const { canManageStaff, canManageUsers, level: actorLevel, isSuperAdmin } = await this.getActorContext(req.user);
 
       const { id } = req.params;
       const validBody = validateRequest(req, updateUserStatusSchema, 'body');
@@ -354,6 +358,14 @@ export class UserController {
       const targetUser = await this.userRepository?.findById(id);
       if (!targetUser) {
         throw new NotFoundError('User not found');
+      }
+
+      const targetIsCustomer = await this.isTargetCustomer(targetUser);
+      if (targetIsCustomer && !canManageUsers) {
+        throw ApiError.forbidden('You do not have permission to change customer account status.');
+      }
+      if (!targetIsCustomer && !canManageStaff) {
+        throw ApiError.forbidden('You do not have permission to change staff account status.');
       }
 
       if (targetUser.email && targetUser.email.toLowerCase() === 'admin@yox.com') {
@@ -367,16 +379,24 @@ export class UserController {
       const targetLevel = await this.getUserLevel(targetUser);
       if (actorLevel <= targetLevel) {
         throw ApiError.forbidden(
-          `Hierarchy Violation: Your role rank (Level ${actorLevel}) cannot suspend or activate a staff member with equal or higher rank (Level ${targetLevel}).`
+          `Hierarchy Violation: Your role rank (Level ${actorLevel}) cannot suspend or activate a user with equal or higher rank (Level ${targetLevel}).`
         );
       }
+
+      const actorPermissions = Array.isArray((req.user as any)?.permissions)
+        ? (req.user as any).permissions
+        : [
+            ...(canManageUsers ? ['manage_users'] : []),
+            ...(canManageStaff ? ['manage_staff'] : []),
+          ];
 
       const result = await this.updateUserStatusUseCase.execute({
         userId: id,
         status: validBody.status as any,
         actor: {
+          id: req.user?.id,
           isSuperAdmin,
-          permissions: (req.user as any)?.permissions || [],
+          permissions: actorPermissions,
         },
       });
 
@@ -388,16 +408,21 @@ export class UserController {
 
   public delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { canManageStaff, level: actorLevel } = await this.getActorContext(req.user);
-      if (!canManageStaff) {
-        throw ApiError.forbidden('You do not have permission to remove staff members.');
-      }
+      const { canManageStaff, canManageUsers, level: actorLevel } = await this.getActorContext(req.user);
 
       const { id } = req.params;
 
       const targetUser = await this.userRepository?.findById(id);
       if (!targetUser) {
         throw new NotFoundError('User not found');
+      }
+
+      const targetIsCustomer = await this.isTargetCustomer(targetUser);
+      if (targetIsCustomer && !canManageUsers) {
+        throw ApiError.forbidden('You do not have permission to remove customer accounts.');
+      }
+      if (!targetIsCustomer && !canManageStaff) {
+        throw ApiError.forbidden('You do not have permission to remove staff members.');
       }
 
       if (targetUser.email && targetUser.email.toLowerCase() === 'admin@yox.com') {
@@ -411,7 +436,7 @@ export class UserController {
       const targetLevel = await this.getUserLevel(targetUser);
       if (actorLevel <= targetLevel) {
         throw ApiError.forbidden(
-          `Hierarchy Violation: Your role rank (Level ${actorLevel}) cannot remove a staff member with equal or higher rank (Level ${targetLevel}).`
+          `Hierarchy Violation: Your role rank (Level ${actorLevel}) cannot remove a user with equal or higher rank (Level ${targetLevel}).`
         );
       }
 
@@ -547,9 +572,9 @@ export class UserController {
         userAgent: req.headers['user-agent'],
       });
 
-      // Refresh authentication cookies for the current session with new tokenVersion
+      // Refresh authentication cookies for the admin session with new tokenVersion
       if (result.accessToken && result.refreshToken) {
-        setAuthCookies(res, result.accessToken, result.refreshToken);
+        setAuthCookies(res, result.accessToken, result.refreshToken, 'admin');
       }
 
       ApiResponse.success(res, result, result.message, HttpStatus.OK);

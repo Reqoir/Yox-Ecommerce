@@ -9,25 +9,58 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '@shared/utils/jwt.helper';
 import { ApiError } from '@shared/utils/api-error.util';
-import { ACCESS_TOKEN_COOKIE } from '@shared/utils/cookie.helper';
+import {
+  ACCESS_TOKEN_COOKIE,
+  ADMIN_ACCESS_TOKEN_COOKIE,
+} from '@shared/utils/cookie.helper';
 import { logger } from '@shared/logger/logger';
 import { UserModel } from '../../../modules/users/infrastructure/models/user.model';
+import { RoleModel } from '../../../modules/roles/infrastructure/models/role.model';
 import { getRedisClient } from '../../../core/infrastructure/database/redis/client';
+
+async function resolveRolePermissions(roleId?: string | null): Promise<string[]> {
+  if (!roleId) return [];
+  const roleStr = String(roleId).trim();
+  const upper = roleStr.toUpperCase();
+  if (upper === 'ADMIN' || upper === 'SUPER_ADMIN') {
+    return ['*'];
+  }
+  if (!/^[0-9a-fA-F]{24}$/.test(roleStr)) {
+    return [];
+  }
+  try {
+    const roleDoc = await RoleModel.findById(roleStr).select('name permissions').lean();
+    if (!roleDoc) return [];
+    const roleName = String(roleDoc.name || '').toUpperCase();
+    if (roleName === 'ADMIN' || roleName === 'SUPER_ADMIN') {
+      return Array.from(new Set([...(roleDoc.permissions || []), '*']));
+    }
+    return Array.isArray(roleDoc.permissions) ? roleDoc.permissions : [];
+  } catch {
+    return [];
+  }
+}
 
 export const requireAuth = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
   try {
     let token: string | undefined;
 
+    const isAdminScope = String(req.headers['x-auth-scope'] || '').toLowerCase() === 'admin';
+
     // 1. Authorization Header (Bearer Token) takes top priority:
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       token = req.headers.authorization.split(' ')[1];
     }
-    // 2. Secure HttpOnly Cookie (Primary authentication for web app and SSE withCredentials)
-    else if (req.cookies && (req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'])) {
-      token = req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'];
+    // 2. Secure HttpOnly Cookie (Scoped by admin vs customer storefront)
+    if (!token && req.cookies) {
+      if (isAdminScope) {
+        token = req.cookies[ADMIN_ACCESS_TOKEN_COOKIE];
+      } else {
+        token = req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'];
+      }
     }
     // 3. Short-lived Single-Use SSE Ticket (For EventSource connections without exposing JWT in URLs)
-    else if (req.query && typeof req.query.ticket === 'string' && req.query.ticket.trim().length > 0) {
+    if (!token && req.query && typeof req.query.ticket === 'string' && req.query.ticket.trim().length > 0) {
       const ticket = req.query.ticket.trim();
       try {
         const redis = getRedisClient();
@@ -50,11 +83,13 @@ export const requireAuth = async (req: Request, _res: Response, next: NextFuncti
             userDoc.status !== 'SUSPENDED' &&
             userDoc.status !== 'INACTIVE'
           ) {
+            const permissions = await resolveRolePermissions(userDoc.roleId);
             req.user = {
               id: ticketUserId,
               email: userDoc.email || '',
               role: userDoc.roleId || '',
-            };
+              permissions,
+            } as any;
             return next();
           }
         }
@@ -96,12 +131,15 @@ export const requireAuth = async (req: Request, _res: Response, next: NextFuncti
       throw ApiError.unauthorized('Session has been revoked due to a password change or security update. Please log in again.');
     }
 
-    // 6. Attach user payload to request
+    // 6. Attach user payload (including resolved permissions) to request
+    const resolvedRole = userDoc.roleId || decoded.role;
+    const permissions = await resolveRolePermissions(resolvedRole);
     req.user = {
       id: decoded.sub,
       email: userDoc.email || decoded.email,
-      role: userDoc.roleId || decoded.role,
-    };
+      role: resolvedRole,
+      permissions,
+    } as any;
 
     next();
   } catch (error) {
@@ -113,10 +151,16 @@ export const optionalAuth = (req: Request, _res: Response, next: NextFunction): 
   try {
     let token: string | undefined;
 
+    const isAdminScope = String(req.headers['x-auth-scope'] || '').toLowerCase() === 'admin';
+
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       token = req.headers.authorization.split(' ')[1];
-    } else if (req.cookies && (req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'])) {
-      token = req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'];
+    } else if (req.cookies) {
+      if (isAdminScope) {
+        token = req.cookies[ADMIN_ACCESS_TOKEN_COOKIE];
+      } else if (req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken']) {
+        token = req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'];
+      }
     }
 
     if (!token) {

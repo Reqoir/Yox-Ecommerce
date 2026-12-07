@@ -814,7 +814,13 @@ export default function AdminContentPage() {
                       >
                         {/* Badge */}
                         {currentSlide?.badgeText && (
-                          <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-white/20 backdrop-blur-md border border-white/30 text-white mb-2 shadow-xs">
+                          <div
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-widest mb-2 shadow-xs ${
+                              currentSlide?.theme === 'light'
+                                ? 'bg-gray-900/90 text-white border border-gray-900/20'
+                                : 'bg-white/20 backdrop-blur-md border border-white/30 text-white'
+                            }`}
+                          >
                             <Sparkles className="h-3 w-3 text-amber-300" />
                             <span>{currentSlide.badgeText}</span>
                           </div>

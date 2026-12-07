@@ -19,7 +19,8 @@ import {
 } from '../../application/use-cases/offer.use-cases';
 import { ApiResponse } from '@shared/utils/api-response.util';
 import { HttpStatus } from '@shared/constants/http-status.constants';
-import { offerListQuerySchema } from '../../application/dtos/offer.dto';
+import { validateRequest } from '@shared/utils/validation.helper';
+import { offerListQuerySchema, createOfferSchema, updateOfferSchema } from '../../application/dtos/offer.dto';
 
 export class OfferController {
   constructor(
@@ -36,7 +37,8 @@ export class OfferController {
 
   public create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.createOfferUseCase.execute(req.body);
+      const validBody = validateRequest(req, createOfferSchema as any, 'body');
+      const result = await this.createOfferUseCase.execute(validBody as any);
       ApiResponse.success(res, result, 'Offer created successfully', HttpStatus.CREATED);
     } catch (error) {
       next(error);
@@ -46,7 +48,8 @@ export class OfferController {
   public update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { id } = req.params;
-      const result = await this.updateOfferUseCase.execute({ id, data: req.body });
+      const validBody = validateRequest(req, updateOfferSchema as any, 'body');
+      const result = await this.updateOfferUseCase.execute({ id, data: validBody as any });
       ApiResponse.success(res, result, 'Offer updated successfully', HttpStatus.OK);
     } catch (error) {
       next(error);
@@ -71,7 +74,7 @@ export class OfferController {
     try {
       const { id } = req.params;
       await this.deleteOfferUseCase.execute(id);
-      ApiResponse.success(res, null, 'Offer deleted successfully', HttpStatus.NO_CONTENT);
+      ApiResponse.success(res, null, 'Offer deleted successfully', HttpStatus.OK);
     } catch (error) {
       next(error);
     }

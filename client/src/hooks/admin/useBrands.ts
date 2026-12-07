@@ -7,7 +7,7 @@ export const useBrands = () => {
 
   const brandsQuery = useQuery({
     queryKey: ['brands'],
-    queryFn: brandApi.getAll,
+    queryFn: () => brandApi.getAll(),
   });
 
   const createBrandMutation = useMutation({

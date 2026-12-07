@@ -46,6 +46,6 @@ export const storeConfigSchema = z.object({
 
 export const updateSettingBodySchema = z.object({
   value: z.union([z.record(z.string(), z.any()), z.string(), z.number(), z.boolean(), z.array(z.any())], {
-    error: 'Setting value is required',
+    required_error: 'Setting value is required',
   }),
 });

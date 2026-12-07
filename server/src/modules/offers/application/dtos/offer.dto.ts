@@ -16,6 +16,72 @@ export const offerListQuerySchema = z.object({
 
 export type OfferListQueryDTO = z.infer<typeof offerListQuerySchema>;
 
+const safeHttpOrRelativeUrl = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(
+    (val) =>
+      val === '' ||
+      val.startsWith('https://') ||
+      val.startsWith('http://') ||
+      val.startsWith('/'),
+    'URL must be a valid http(s) URL or relative path'
+  );
+
+const offerBannerSchema = z.object({
+  imageUrl: safeHttpOrRelativeUrl,
+  mobileImageUrl: safeHttpOrRelativeUrl.optional().nullable(),
+  title: z.string().trim().max(200).optional().nullable(),
+  subtitle: z.string().trim().max(300).optional().nullable(),
+  ctaText: z.string().trim().max(80).optional().nullable(),
+  ctaLink: safeHttpOrRelativeUrl.optional().nullable(),
+  showOnHome: z.boolean().default(false),
+  position: z.enum(['HERO', 'BANNER_STRIP', 'EXCLUSIVE', 'POPUP']).default('HERO'),
+});
+
+const offerBaseSchema = z.object({
+  title: z.string().trim().min(2, 'Offer title must be at least 2 characters').max(200),
+  description: z.string().trim().max(1000).optional().nullable(),
+  code: z.string().trim().max(50).optional().nullable(),
+  offerType: z.enum(['PRODUCT', 'CATEGORY', 'BRAND', 'CELEBRATION', 'LIMITED_TIME']),
+  discountType: z.enum(['PERCENTAGE', 'FLAT']),
+  discountValue: z.coerce.number().finite().min(0, 'Discount value cannot be negative'),
+  minOrderValue: z.coerce.number().finite().min(0).optional().nullable(),
+  maxDiscountAmount: z.coerce.number().finite().min(0).optional().nullable(),
+  applicableProductIds: z.array(z.string()).optional(),
+  applicableCategoryIds: z.array(z.string()).optional(),
+  applicableBrandIds: z.array(z.string()).optional(),
+  isLimitedTime: z.boolean().optional(),
+  startDate: z.union([z.string(), z.date()]).optional().nullable(),
+  endDate: z.union([z.string(), z.date()]).optional().nullable(),
+  banner: offerBannerSchema.optional().nullable(),
+  badgeText: z.string().trim().max(50).optional().nullable(),
+  badgeColor: z.string().trim().max(50).optional().nullable(),
+  priority: z.coerce.number().int().min(0).max(10000).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const createOfferSchema = offerBaseSchema.superRefine((data, ctx) => {
+  if (data.discountType === 'PERCENTAGE' && data.discountValue > 100) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['discountValue'],
+      message: 'Percentage discount cannot exceed 100%',
+    });
+  }
+});
+
+export const updateOfferSchema = offerBaseSchema.partial().superRefine((data, ctx) => {
+  if (data.discountType === 'PERCENTAGE' && data.discountValue !== undefined && data.discountValue > 100) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['discountValue'],
+      message: 'Percentage discount cannot exceed 100%',
+    });
+  }
+});
+
 export interface CreateOfferRequestDTO {
   title: string;
   description?: string | null;

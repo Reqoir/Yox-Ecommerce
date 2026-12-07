@@ -74,6 +74,7 @@ export default function AdminReviewsPage() {
   const [activeSearch, setActiveSearch] = useState('');
   const [selectedReview, setSelectedReview] = useState<ReviewItem | null>(null);
   const [isActionLoading, setIsActionLoading] = useState<string | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   // Debounced search
   useEffect(() => {
@@ -255,15 +256,15 @@ export default function AdminReviewsPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-700">Pending</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Pending</span>
             <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500">
               <Clock size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-amber-700">{counts.pending}</span>
+            <span className="text-2xl font-black text-amber-700 dark:text-amber-400">{counts.pending}</span>
             {counts.pending > 0 && (
-              <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 animate-pulse">
+              <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 animate-pulse">
                 Needs Review
               </span>
             )}
@@ -280,13 +281,13 @@ export default function AdminReviewsPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Approved</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Approved</span>
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500">
               <ThumbsUp size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-700">{counts.approved}</span>
+            <span className="text-2xl font-black text-emerald-700 dark:text-emerald-400">{counts.approved}</span>
             <span className="text-xs text-muted-foreground font-medium">live on store</span>
           </div>
         </div>
@@ -301,13 +302,13 @@ export default function AdminReviewsPage() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-rose-700">Rejected</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">Rejected</span>
             <div className="w-8 h-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-500">
               <Ban size={16} />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-rose-700">{counts.rejected}</span>
+            <span className="text-2xl font-black text-rose-700 dark:text-rose-400">{counts.rejected}</span>
             <span className="text-xs text-muted-foreground font-medium">hidden from store</span>
           </div>
         </div>
@@ -339,7 +340,7 @@ export default function AdminReviewsPage() {
                 className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
                   isActive
                     ? 'bg-background text-foreground shadow-sm ring-1 ring-border'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-white/50'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
                 }`}
               >
                 <span>{tab}</span>
@@ -347,13 +348,13 @@ export default function AdminReviewsPage() {
                   className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${
                     isActive
                       ? tab === 'PENDING'
-                        ? 'bg-amber-100 text-amber-800'
+                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                         : tab === 'APPROVED'
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
                         : tab === 'REJECTED'
-                        ? 'bg-rose-100 text-rose-800'
+                        ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
                         : 'bg-muted-foreground/20 text-foreground'
-                      : 'bg-muted-foreground/20/60 text-muted-foreground'
+                      : 'bg-muted-foreground/15 text-muted-foreground'
                   }`}
                 >
                   {count}
@@ -500,16 +501,13 @@ export default function AdminReviewsPage() {
                       <td className="px-5 py-4 align-top">
                         <div className="flex items-start gap-3">
                           <div className="w-12 h-12 rounded-lg bg-muted border border-border overflow-hidden shrink-0 flex items-center justify-center shadow-xs">
-                            {prodImg ? (
+                            {prodImg && !brokenImages[review.id] ? (
                               <img
                                 src={prodImg}
                                 alt={prodName}
                                 className="w-full h-full object-cover"
-                                onError={(e) => {
-                                  // Fallback on broken image link
-                                  (e.target as HTMLElement).style.display = 'none';
-                                  (e.currentTarget.parentElement as HTMLElement).innerHTML =
-                                    '<div class="text-muted-foreground flex items-center justify-center w-full h-full"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>';
+                                onError={() => {
+                                  setBrokenImages((prev) => ({ ...prev, [review.id]: true }));
                                 }}
                               />
                             ) : (
@@ -632,7 +630,7 @@ export default function AdminReviewsPage() {
                             <button
                               onClick={() => handleUpdateStatus(review.id, 'APPROVED')}
                               disabled={isBusy}
-                              className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors disabled:opacity-50"
+                              className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors disabled:opacity-50"
                               title="Approve Review"
                             >
                               {isBusy ? (
@@ -648,7 +646,7 @@ export default function AdminReviewsPage() {
                             <button
                               onClick={() => handleUpdateStatus(review.id, 'REJECTED')}
                               disabled={isBusy}
-                              className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-50"
+                              className="p-1.5 text-rose-600 dark:text-rose-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-50"
                               title="Reject Review"
                             >
                               {isBusy ? (
@@ -663,7 +661,7 @@ export default function AdminReviewsPage() {
                           <button
                             onClick={() => handleDeleteReview(review)}
                             disabled={isBusy}
-                            className="p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-50"
+                            className="p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-50"
                             title="Delete Review Permanently"
                           >
                             <Trash2 size={16} />
@@ -830,7 +828,8 @@ export default function AdminReviewsPage() {
             <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
               <button
                 onClick={() => handleDeleteReview(selectedReview)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                disabled={isActionLoading === selectedReview.id}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-50"
               >
                 <Trash2 size={14} />
                 <span>Delete Review</span>
@@ -840,7 +839,8 @@ export default function AdminReviewsPage() {
                 {selectedReview.status !== 'APPROVED' && (
                   <button
                     onClick={() => handleUpdateStatus(selectedReview.id, 'APPROVED')}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors"
+                    disabled={isActionLoading === selectedReview.id}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors disabled:opacity-50"
                   >
                     <CheckCircle2 size={14} />
                     <span>Approve</span>
@@ -849,7 +849,8 @@ export default function AdminReviewsPage() {
                 {selectedReview.status !== 'REJECTED' && (
                   <button
                     onClick={() => handleUpdateStatus(selectedReview.id, 'REJECTED')}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors"
+                    disabled={isActionLoading === selectedReview.id}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors disabled:opacity-50"
                   >
                     <XCircle size={14} />
                     <span>Reject</span>

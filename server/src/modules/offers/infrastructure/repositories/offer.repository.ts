@@ -151,6 +151,12 @@ export class OfferRepository implements IOfferRepository {
   ): Promise<Offer[]> {
     const orConditions: any[] = [
       { applicableProductIds: productId },
+      // Include storewide offers with no explicit entity scoping
+      {
+        applicableProductIds: { $size: 0 },
+        applicableCategoryIds: { $size: 0 },
+        applicableBrandIds: { $size: 0 },
+      },
     ];
 
     if (categoryId) {
@@ -160,11 +166,12 @@ export class OfferRepository implements IOfferRepository {
       orConditions.push({ applicableBrandIds: brandId });
     }
 
+    const nowIso = now.toISOString();
     const filter = {
       isActive: true,
       $and: [
-        { $or: [{ startDate: null }, { startDate: { $lte: now } }] },
-        { $or: [{ endDate: null }, { endDate: { $gte: now } }] },
+        { $or: [{ startDate: null }, { startDate: { $lte: now } }, { startDate: { $lte: nowIso } }] },
+        { $or: [{ endDate: null }, { endDate: { $gte: now } }, { endDate: { $gte: nowIso } }] },
         { $or: orConditions },
       ],
     };

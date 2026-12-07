@@ -176,11 +176,11 @@ export default function AdminOffersPage() {
     return availableModalProducts.filter((p: any) => p.name.toLowerCase().includes(q));
   }, [availableModalProducts, modalProductSearch]);
 
-  // Fetch all offers
+  // Fetch all offers (request up to 100 so active list is not silently truncated at 50)
   const fetchOffers = async () => {
     try {
       setIsLoadingOffers(true);
-      const res = await offersApi.getAll();
+      const res = await offersApi.getAll({ limit: 100 });
       setOffers(res.data);
     } catch (error) {
       console.error('Failed to load offers:', error);
@@ -262,6 +262,14 @@ export default function AdminOffersPage() {
     setIsModalOpen(true);
   };
 
+  const toLocalDateTimeInput = (value?: string | Date | null) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const tzOffsetMs = d.getTimezoneOffset() * 60_000;
+    return new Date(d.getTime() - tzOffsetMs).toISOString().slice(0, 16);
+  };
+
   // Open modal for Edit
   const handleOpenEditModal = (offer: Offer) => {
     setEditingOfferId(offer.id);
@@ -277,8 +285,8 @@ export default function AdminOffersPage() {
     setSelectedCategoryIds(offer.applicableCategoryIds || []);
     setSelectedBrandIds(offer.applicableBrandIds || []);
     setIsLimitedTime(offer.isLimitedTime);
-    setStartDate(offer.startDate ? new Date(offer.startDate).toISOString().slice(0, 16) : '');
-    setEndDate(offer.endDate ? new Date(offer.endDate).toISOString().slice(0, 16) : '');
+    setStartDate(toLocalDateTimeInput(offer.startDate));
+    setEndDate(toLocalDateTimeInput(offer.endDate));
     setBadgeText(offer.badgeText || '');
     setBadgeColor(offer.badgeColor || '#DC2626');
     setPriority(offer.priority);
@@ -543,7 +551,7 @@ export default function AdminOffersPage() {
                     </div>
                   </CardContent>
                 </div>
-                <div className="px-4 py-3 bg-muted/30/75 border-t flex items-center justify-between">
+                <div className="px-4 py-3 bg-muted/40 border-t flex items-center justify-between">
                   <div className="h-6 w-16 bg-muted-foreground/20 rounded-md" />
                   <div className="flex items-center gap-1">
                     <div className="h-6 w-6 bg-muted-foreground/20 rounded-md" />
@@ -676,18 +684,22 @@ export default function AdminOffersPage() {
                     </div>
 
                     {/* Footer Actions */}
-                    <div className="px-4 py-3 bg-muted/30/75 border-t flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(offer.id)}
+                    <div className="px-4 py-3 bg-muted/40 border-t flex items-center justify-between">
+                      <div
                         className={`text-xs font-semibold px-2.5 py-1 rounded transition-colors cursor-pointer ${
                           offer.isActive
                             ? 'text-foreground hover:bg-muted-foreground/20'
-                            : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                            : 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
                         }`}
                       >
-                        {offer.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(offer.id)}
+                          className="cursor-pointer"
+                        >
+                          {offer.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
 
                       <div className="flex items-center gap-1">
                         <button
@@ -732,7 +744,7 @@ export default function AdminOffersPage() {
           <div className="bg-card text-foreground rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b bg-muted/30/80">
+            <div className="flex items-center justify-between px-6 py-4 border-b bg-muted/40">
               <div>
                 <h3 className="text-lg font-bold text-foreground">
                   {editingOfferId ? 'Edit Promotional Offer' : 'Create New Promotional Offer'}
@@ -766,11 +778,14 @@ export default function AdminOffersPage() {
                         onClick={() => {
                           setOfferType(t.type);
                           if (t.type === 'LIMITED_TIME') setIsLimitedTime(true);
+                          if (t.type !== 'CATEGORY') setSelectedCategoryIds([]);
+                          if (t.type !== 'BRAND') setSelectedBrandIds([]);
+                          if (t.type === 'CELEBRATION') setSelectedProductIds([]);
                         }}
                         className={`border rounded-lg p-3 cursor-pointer transition-all flex flex-col justify-between ${
                           isSelected
-                            ? 'border-[#1A2E4C] bg-[#1A2E4C]/5 ring-1 ring-[#1A2E4C]'
-                            : 'border-border hover:border-border bg-white'
+                            ? 'border-[#1A2E4C] dark:border-primary bg-[#1A2E4C]/5 dark:bg-primary/10 ring-1 ring-[#1A2E4C] dark:ring-primary'
+                            : 'border-border hover:border-primary/40 bg-card'
                         }`}
                       >
                         <div className="flex items-center gap-2 mb-1.5">

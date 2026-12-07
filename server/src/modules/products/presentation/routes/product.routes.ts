@@ -23,7 +23,7 @@ import {
 } from '../../application/use-cases/product.use-cases';
 import { requireAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
-import { cacheMiddleware, invalidateCache } from '../../../../presentation/http/middleware/cache.middleware';
+import { cacheMiddleware, invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 const router = Router();
 
@@ -61,18 +61,10 @@ router.get('/by-barcode/:barcode', productController.getByBarcode);
 // 5. Standard Product Details by ID or Slug (Cached for 10 minutes)
 router.get('/:id', cacheMiddleware(600, 'products'), productController.getById);
 
-// 6. Protected Admin Routes (Invalidates product cache upon mutation)
-router.post('/', requireAuth, requirePermission('manage_products'), async (req, res, next) => {
-  await invalidateCache('products:*');
-  return productController.create(req, res, next);
-});
-router.patch('/:id', requireAuth, requirePermission('manage_products'), async (req, res, next) => {
-  await invalidateCache('products:*');
-  return productController.update(req, res, next);
-});
-router.delete('/:id', requireAuth, requirePermission('manage_products'), async (req, res, next) => {
-  await invalidateCache('products:*');
-  return productController.delete(req, res, next);
-});
+// 6. Protected Admin Routes (Invalidates product cache ONLY AFTER 2xx DB commit)
+const invalidateProducts = invalidateCacheOnSuccess('products:*');
+router.post('/', requireAuth, requirePermission('manage_products'), invalidateProducts, productController.create);
+router.patch('/:id', requireAuth, requirePermission('manage_products'), invalidateProducts, productController.update);
+router.delete('/:id', requireAuth, requirePermission('manage_products'), invalidateProducts, productController.delete);
 
 export const productRoutes = router;

@@ -77,8 +77,10 @@ export class ProductRepository implements IProductRepository {
   async findAll(query: any): Promise<{ data: Product[]; total: number }> {
     const filter: any = {};
 
-    // 1. Active status (default: only active products for public requests, unless specified)
-    if (query.isActive !== undefined) {
+    // 1. Active status (default: only active products for public requests, unless specified or 'all')
+    if (query.isActive === 'all') {
+      // Admin listing explicitly requested both active and draft products
+    } else if (query.isActive !== undefined) {
       filter.isActive = query.isActive === true || query.isActive === 'true';
     } else {
       filter.isActive = true;
@@ -373,10 +375,16 @@ export class ProductRepository implements IProductRepository {
         const matchingDocs = await ProductModel.find(filter).select('_id').lean();
         const allowedSet = new Set(matchingDocs.map(d => d._id.toString()));
 
-        // Filter sorted IDs by active product filters
+        // Filter sorted IDs by active product filters, then append matching variantless products so none are silently dropped
         const filteredSortedIds = sortedVariantIds.filter(id => allowedSet.has(id.toString()));
-        const total = filteredSortedIds.length;
-        const pageIds = filteredSortedIds.slice(skip, skip + limit).map(id => new Types.ObjectId(id));
+        const pricedSet = new Set(filteredSortedIds.map(id => id.toString()));
+        const unpricedIds = matchingDocs
+          .map(d => d._id.toString())
+          .filter(id => !pricedSet.has(id));
+        const combinedSortedIds = [...filteredSortedIds, ...unpricedIds];
+
+        const total = combinedSortedIds.length;
+        const pageIds = combinedSortedIds.slice(skip, skip + limit).map(id => new Types.ObjectId(id));
 
         const docs = await ProductModel.find({ _id: { $in: pageIds } }).exec();
         const idOrder = new Map(pageIds.map((id, idx) => [id.toString(), idx]));
@@ -440,8 +448,12 @@ export class ProductRepository implements IProductRepository {
   async getFilterFacets(query: any = {}): Promise<any> {
     const baseFilter: any = { isActive: true };
 
-    if (query.categoryId) baseFilter.categoryId = query.categoryId;
-    if (query.brandId) baseFilter.brandId = query.brandId;
+    if (typeof query.categoryId === 'string' && Types.ObjectId.isValid(query.categoryId.trim())) {
+      baseFilter.categoryId = query.categoryId.trim();
+    }
+    if (typeof query.brandId === 'string' && Types.ObjectId.isValid(query.brandId.trim())) {
+      baseFilter.brandId = query.brandId.trim();
+    }
 
     // 1. Total active products
     const totalProducts = await ProductModel.countDocuments(baseFilter).exec();

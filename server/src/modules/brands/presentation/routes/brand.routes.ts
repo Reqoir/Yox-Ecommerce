@@ -34,7 +34,7 @@ const brandController = new BrandController(
   deleteBrandUseCase,
 );
 
-import { cacheMiddleware, invalidateCache } from '../../../../presentation/http/middleware/cache.middleware';
+import { cacheMiddleware, invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 /**
  * Public Routes (Cached in Redis for 10 minutes)
@@ -43,36 +43,11 @@ router.get('/', cacheMiddleware(600, 'brands'), brandController.getAll);
 router.get('/:id', cacheMiddleware(600, 'brands'), brandController.getById);
 
 /**
- * Protected Routes (Admin only, invalidates brands cache upon mutation)
+ * Protected Routes (Admin only, invalidates brands & products cache after DB commit)
  */
-router.post(
-  '/',
-  requireAuth,
-  requirePermission('manage_brands'),
-  async (req, res, next) => {
-    await invalidateCache('brands:*');
-    return brandController.create(req, res, next);
-  },
-);
-
-router.patch(
-  '/:id',
-  requireAuth,
-  requirePermission('manage_brands'),
-  async (req, res, next) => {
-    await invalidateCache('brands:*');
-    return brandController.update(req, res, next);
-  },
-);
-
-router.delete(
-  '/:id',
-  requireAuth,
-  requirePermission('manage_brands'),
-  async (req, res, next) => {
-    await invalidateCache('brands:*');
-    return brandController.delete(req, res, next);
-  },
-);
+const invalidateBrands = invalidateCacheOnSuccess('brands:*', 'products:*');
+router.post('/', requireAuth, requirePermission('manage_brands'), invalidateBrands, brandController.create);
+router.patch('/:id', requireAuth, requirePermission('manage_brands'), invalidateBrands, brandController.update);
+router.delete('/:id', requireAuth, requirePermission('manage_brands'), invalidateBrands, brandController.delete);
 
 export const brandRoutes = router;
