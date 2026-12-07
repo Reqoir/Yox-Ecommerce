@@ -24,6 +24,14 @@ import { Offer } from '../../../offers/domain/entities/offer.entity';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
 import { OrderModel } from '../../infrastructure/models/order.model';
 import { OrderItemSnapshot } from '../../domain/entities/order.entity';
+import {
+  calculateShippingCharge,
+  fromPaise,
+  normalizeShippingConfig,
+  toPaise,
+  type ShippingMode,
+  type ShippingRuleApplied,
+} from './shipping-pricing.service';
 
 export interface StoreCheckoutConfig {
   maintenanceMode: boolean;
@@ -31,6 +39,9 @@ export interface StoreCheckoutConfig {
   codMaxLimit: number;
   isTaxInclusive: boolean;
   taxRatePercent: number;
+  shippingMode: ShippingMode;
+  freeShippingThreshold: number;
+  standardShippingFee: number;
 }
 
 export interface PricedCheckoutInputItem {
@@ -45,20 +56,104 @@ export interface CheckoutPricingResult {
   items: OrderItemSnapshot[];
   subtotal: number;
   discount: number;
+  eligibleShippingSubtotal: number;
   shippingCharge: number;
   tax: number;
   totalAmount: number;
+  currency: string;
+  pricingCalculatedAt: string;
+  shippingConfigSnapshot: {
+    shippingMode: ShippingMode;
+    freeShippingThreshold: number;
+    standardShippingFee: number;
+    rule: ShippingRuleApplied;
+  };
   couponId: string | null;
   storeConfig: StoreCheckoutConfig;
 }
 
-const DEFAULT_STORE_CONFIG: StoreCheckoutConfig = {
+export const DEFAULT_STORE_CHECKOUT_CONFIG: StoreCheckoutConfig = {
   maintenanceMode: false,
   codEnabled: true,
   codMaxLimit: 5000,
   isTaxInclusive: true,
   taxRatePercent: 18,
+  shippingMode: 'FREE_ALL',
+  freeShippingThreshold: 0,
+  standardShippingFee: 0,
 };
+
+export async function loadStoreCheckoutConfig(
+  customLoader?: () => Promise<Partial<StoreCheckoutConfig>>
+): Promise<StoreCheckoutConfig> {
+  if (customLoader) {
+    const custom = await customLoader();
+    const shipping = normalizeShippingConfig({
+      shippingMode: custom.shippingMode,
+      freeShippingThreshold: custom.freeShippingThreshold ?? DEFAULT_STORE_CHECKOUT_CONFIG.freeShippingThreshold,
+      standardShippingFee: custom.standardShippingFee ?? DEFAULT_STORE_CHECKOUT_CONFIG.standardShippingFee,
+    });
+    return { ...DEFAULT_STORE_CHECKOUT_CONFIG, ...custom, ...shipping };
+  }
+  if (mongoose.connection.readyState !== 1) {
+    return { ...DEFAULT_STORE_CHECKOUT_CONFIG };
+  }
+  try {
+    const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
+    if (!storeSetting?.value) return { ...DEFAULT_STORE_CHECKOUT_CONFIG };
+    const shipping = normalizeShippingConfig({
+      shippingMode: storeSetting.value.shippingMode,
+      freeShippingThreshold: typeof storeSetting.value.freeShippingThreshold === 'number' ? storeSetting.value.freeShippingThreshold : 0,
+      standardShippingFee: typeof storeSetting.value.standardShippingFee === 'number' ? storeSetting.value.standardShippingFee : 0,
+    });
+    return {
+      maintenanceMode: Boolean(storeSetting.value.maintenanceMode),
+      codEnabled: typeof storeSetting.value.codEnabled === 'boolean' ? storeSetting.value.codEnabled : true,
+      codMaxLimit: typeof storeSetting.value.codMaxLimit === 'number' ? storeSetting.value.codMaxLimit : 5000,
+      isTaxInclusive: typeof storeSetting.value.isTaxInclusive === 'boolean' ? storeSetting.value.isTaxInclusive : true,
+      taxRatePercent: typeof storeSetting.value.taxRatePercent === 'number' ? storeSetting.value.taxRatePercent : 18,
+      ...shipping,
+    };
+  } catch {
+    return { ...DEFAULT_STORE_CHECKOUT_CONFIG };
+  }
+}
+
+export function computeAuthoritativeTotalsPaise(params: {
+  subtotalPaise: number;
+  discountPaise: number;
+  storeConfig: StoreCheckoutConfig;
+}) {
+  const subtotalPaise = Math.max(0, Math.round(params.subtotalPaise));
+  const discountPaise = Math.min(subtotalPaise, Math.max(0, Math.round(params.discountPaise)));
+  const eligibleSubtotalPaise = Math.max(0, subtotalPaise - discountPaise);
+  const eligibleShippingSubtotal = fromPaise(eligibleSubtotalPaise);
+
+  const shippingResult = calculateShippingCharge(eligibleShippingSubtotal, {
+    shippingMode: params.storeConfig.shippingMode,
+    freeShippingThreshold: params.storeConfig.freeShippingThreshold,
+    standardShippingFee: params.storeConfig.standardShippingFee,
+  });
+
+  const taxPaise = params.storeConfig.isTaxInclusive
+    ? 0
+    : Math.round((eligibleSubtotalPaise * params.storeConfig.taxRatePercent) / 100);
+  const totalAmountPaise = Math.max(0, eligibleSubtotalPaise + shippingResult.shippingChargePaise + taxPaise);
+
+  return {
+    subtotalPaise,
+    discountPaise,
+    eligibleSubtotalPaise,
+    taxPaise,
+    totalAmountPaise,
+    subtotal: fromPaise(subtotalPaise),
+    discount: fromPaise(discountPaise),
+    eligibleShippingSubtotal,
+    shippingResult,
+    tax: fromPaise(taxPaise),
+    totalAmount: fromPaise(totalAmountPaise),
+  };
+}
 
 /**
  * Mirrors the storefront offer engine (client `calculateBestOffer` and
@@ -181,26 +276,7 @@ export class CheckoutPricingService {
   }
 
   public async loadStoreConfig(): Promise<StoreCheckoutConfig> {
-    if (this.customGetStoreConfig) {
-      const custom = await this.customGetStoreConfig();
-      return { ...DEFAULT_STORE_CONFIG, ...custom };
-    }
-    if (mongoose.connection.readyState !== 1) {
-      return { ...DEFAULT_STORE_CONFIG };
-    }
-    try {
-      const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
-      if (!storeSetting?.value) return { ...DEFAULT_STORE_CONFIG };
-      return {
-        maintenanceMode: Boolean(storeSetting.value.maintenanceMode),
-        codEnabled: typeof storeSetting.value.codEnabled === 'boolean' ? storeSetting.value.codEnabled : true,
-        codMaxLimit: typeof storeSetting.value.codMaxLimit === 'number' ? storeSetting.value.codMaxLimit : 5000,
-        isTaxInclusive: typeof storeSetting.value.isTaxInclusive === 'boolean' ? storeSetting.value.isTaxInclusive : true,
-        taxRatePercent: typeof storeSetting.value.taxRatePercent === 'number' ? storeSetting.value.taxRatePercent : 18,
-      };
-    } catch {
-      return { ...DEFAULT_STORE_CONFIG };
-    }
+    return loadStoreCheckoutConfig(this.customGetStoreConfig);
   }
 
   public async calculateCheckoutPricing(input: {
@@ -409,22 +485,28 @@ export class CheckoutPricingService {
       }
     }
 
-    const discount = Number(Math.min(subtotal, automaticDiscount + couponDiscount).toFixed(2));
-
-    const shippingCharge = 0;
-    const taxableAmount = Math.max(0, subtotal - discount);
-    const tax = storeConfig.isTaxInclusive
-      ? 0
-      : Number(((taxableAmount * storeConfig.taxRatePercent) / 100).toFixed(2));
-    const totalAmount = Number(Math.max(0, taxableAmount + shippingCharge + tax).toFixed(2));
+    const totals = computeAuthoritativeTotalsPaise({
+      subtotalPaise: toPaise(subtotal),
+      discountPaise: toPaise(automaticDiscount + couponDiscount),
+      storeConfig,
+    });
 
     return {
       items: resolvedLines.map((l) => l.snapshot),
-      subtotal,
-      discount,
-      shippingCharge,
-      tax,
-      totalAmount,
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      eligibleShippingSubtotal: totals.eligibleShippingSubtotal,
+      shippingCharge: totals.shippingResult.shippingCharge,
+      tax: totals.tax,
+      totalAmount: totals.totalAmount,
+      currency: 'INR',
+      pricingCalculatedAt: new Date().toISOString(),
+      shippingConfigSnapshot: {
+        shippingMode: totals.shippingResult.shippingMode,
+        freeShippingThreshold: totals.shippingResult.freeShippingThreshold,
+        standardShippingFee: totals.shippingResult.standardShippingFee,
+        rule: totals.shippingResult.rule,
+      },
       couponId: validatedCouponId,
       storeConfig,
     };

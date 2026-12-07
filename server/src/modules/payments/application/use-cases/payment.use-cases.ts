@@ -24,6 +24,7 @@ import { IPaymentRepository } from '../../domain/repositories/payment.repository
 import { PaymentRepository } from '../../infrastructure/repositories/payment.repository';
 import { AtomicStockService } from '../../../inventory/application/services/atomic-stock.service';
 import { CheckoutPricingService } from '../../../orders/application/services/checkout-pricing.service';
+import { toPaise } from '../../../orders/application/services/shipping-pricing.service';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entity';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
@@ -47,6 +48,8 @@ export interface CreateRazorpayOrderInputDTO {
     quantity: number;
     price?: number;
   };
+  expectedTotalAmount?: number;
+  expectedShippingCharge?: number;
 }
 
 export interface CreateRazorpayOrderResponseDTO {
@@ -261,6 +264,17 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
       couponId: couponToApply,
     });
 
+    if (
+      (typeof input.expectedTotalAmount === 'number' &&
+        toPaise(input.expectedTotalAmount) !== toPaise(pricing.totalAmount)) ||
+      (typeof input.expectedShippingCharge === 'number' &&
+        toPaise(input.expectedShippingCharge) !== toPaise(pricing.shippingCharge))
+    ) {
+      throw new ConflictError(
+        'Order pricing or shipping charges have changed. Please review the updated total before placing your order.'
+      );
+    }
+
     if (pricing.totalAmount <= 0) {
       throw new ValidationError('Online payment order total must be greater than zero');
     }
@@ -301,6 +315,15 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
         notes: isDirectBuy ? 'DIRECT_BUY' : (notes || null),
         shippingAddress,
         items: pricing.items,
+        pricingSnapshot: {
+          eligibleShippingSubtotal: pricing.eligibleShippingSubtotal,
+          shippingMode: pricing.shippingConfigSnapshot.shippingMode,
+          freeShippingThreshold: pricing.shippingConfigSnapshot.freeShippingThreshold,
+          standardShippingFee: pricing.shippingConfigSnapshot.standardShippingFee,
+          shippingRule: pricing.shippingConfigSnapshot.rule,
+          currency: pricing.currency,
+          calculatedAt: new Date(pricing.pricingCalculatedAt),
+        },
       });
 
       savedOrder = await this.orderRepo.save(order);

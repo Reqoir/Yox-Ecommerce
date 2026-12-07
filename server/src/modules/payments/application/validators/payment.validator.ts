@@ -12,6 +12,8 @@ export const createRazorpayOrderSchema = z.object({
   couponId: z.string().trim().nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
   directBuyItem: directBuyItemSchema.optional(),
+  expectedTotalAmount: z.number().finite().min(0).optional(),
+  expectedShippingCharge: z.number().finite().min(0).optional(),
 });
 
 export const verifyRazorpayPaymentSchema = z.object({

@@ -43,6 +43,13 @@ export interface CartResponseDTO {
   totalAmount: number;
   couponId?: string | null;
   discountAmount?: number | null;
+  eligibleShippingSubtotal?: number;
+  shippingMode?: 'FREE_ALL' | 'FREE_ABOVE_THRESHOLD' | 'FLAT_FEE';
+  shippingFee?: number;
+  freeShippingThreshold?: number;
+  standardShippingFee?: number;
+  remainingForFreeShipping?: number;
+  taxAmount?: number;
   finalAmount: number;
   createdAt: Date;
   updatedAt: Date;

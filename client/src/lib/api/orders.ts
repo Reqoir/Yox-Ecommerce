@@ -89,6 +89,8 @@ export interface PlaceOrderPayload {
     quantity: number;
     price?: number;
   };
+  expectedTotalAmount?: number;
+  expectedShippingCharge?: number;
 }
 
 export interface PaginatedOrdersResponse {

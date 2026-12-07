@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { settingsApi, StoreConfig, DEFAULT_STORE_CONFIG } from '@/api/admin/settings';
+import { settingsApi, StoreConfig, DEFAULT_STORE_CONFIG, resolveShippingMode } from '@/api/admin/settings';
 
 interface StoreSettingsState {
   config: StoreConfig;
@@ -40,7 +40,11 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
         set({ isLoading: true });
         try {
           const fresh = await settingsApi.getStoreConfig();
-          const merged = { ...DEFAULT_STORE_CONFIG, ...fresh };
+          const merged = {
+            ...DEFAULT_STORE_CONFIG,
+            ...fresh,
+            shippingMode: resolveShippingMode(fresh),
+          };
           set({
             config: merged,
             hasLoaded: true,
@@ -59,7 +63,11 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
         set({ isSaving: true });
         try {
           const updated = await settingsApi.updateStoreConfig(partial);
-          const merged = { ...DEFAULT_STORE_CONFIG, ...updated };
+          const merged = {
+            ...DEFAULT_STORE_CONFIG,
+            ...updated,
+            shippingMode: resolveShippingMode(updated),
+          };
           set({
             config: merged,
             hasLoaded: true,
@@ -87,21 +95,35 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
       },
 
       getShippingFee: (subtotal: number) => {
-        const { freeShippingThreshold, standardShippingFee } = get().config;
-        if (!standardShippingFee || freeShippingThreshold <= 0 || subtotal >= freeShippingThreshold) {
+        const cfg = get().config;
+        const mode = resolveShippingMode(cfg);
+        const { freeShippingThreshold, standardShippingFee } = cfg;
+        if (mode === 'FREE_ALL' || !standardShippingFee || standardShippingFee <= 0) {
+          return 0;
+        }
+        if (mode === 'FLAT_FEE') {
+          return standardShippingFee;
+        }
+        if (freeShippingThreshold <= 0 || subtotal >= freeShippingThreshold) {
           return 0;
         }
         return standardShippingFee;
       },
 
       getRemainingForFreeShipping: (subtotal: number) => {
-        const { freeShippingThreshold } = get().config;
+        const cfg = get().config;
+        const mode = resolveShippingMode(cfg);
+        if (mode !== 'FREE_ABOVE_THRESHOLD') return 0;
+        const { freeShippingThreshold } = cfg;
         if (!freeShippingThreshold || freeShippingThreshold <= 0) return 0;
         return Math.max(0, freeShippingThreshold - subtotal);
       },
 
       getFreeShippingPercentage: (subtotal: number) => {
-        const { freeShippingThreshold } = get().config;
+        const cfg = get().config;
+        const mode = resolveShippingMode(cfg);
+        if (mode !== 'FREE_ABOVE_THRESHOLD') return mode === 'FREE_ALL' ? 100 : 0;
+        const { freeShippingThreshold } = cfg;
         if (!freeShippingThreshold || freeShippingThreshold <= 0) return 100;
         return Math.min(100, Math.max(0, Math.round((subtotal / freeShippingThreshold) * 100)));
       },

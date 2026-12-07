@@ -59,6 +59,14 @@ export interface IOrderDocument extends Document {
   shiprocketShipmentId?: number | string | null;
   labelUrl?: string | null;
   invoiceUrl?: string | null;
+  pricingSnapshot?: {
+    eligibleShippingSubtotal: number;
+    freeShippingThreshold: number;
+    standardShippingFee: number;
+    shippingRule: string;
+    currency: string;
+    calculatedAt: Date;
+  } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -109,15 +117,15 @@ const shippingAddressSchema = new Schema(
 
 const orderSchema = new Schema<IOrderDocument>(
   {
-    orderNumber: { type: String, required: true, unique: true, index: true },
-    userId: { type: String, required: true },
-    couponId: { type: String, default: null },
+    orderNumber: { type: String, required: true, unique: true, index: true, immutable: true },
+    userId: { type: String, required: true, immutable: true },
+    couponId: { type: String, default: null, immutable: true },
     paymentId: { type: String, default: null },
-    subtotal: { type: Number, required: true, default: 0 },
-    discount: { type: Number, required: true, default: 0 },
-    shippingCharge: { type: Number, required: true, default: 0 },
-    tax: { type: Number, required: true, default: 0 },
-    totalAmount: { type: Number, required: true, default: 0 },
+    subtotal: { type: Number, required: true, default: 0, immutable: true },
+    discount: { type: Number, required: true, default: 0, immutable: true },
+    shippingCharge: { type: Number, required: true, default: 0, immutable: true },
+    tax: { type: Number, required: true, default: 0, immutable: true },
+    totalAmount: { type: Number, required: true, default: 0, immutable: true },
     refundedAmount: { type: Number, required: true, default: 0, min: 0 },
     reservedRefundAmount: { type: Number, required: true, default: 0, min: 0 },
     activeRefundReservations: {
@@ -138,12 +146,12 @@ const orderSchema = new Schema<IOrderDocument>(
       ],
       default: [],
     },
-    paymentMethod: { type: String, required: true },
+    paymentMethod: { type: String, required: true, immutable: true },
     paymentStatus: { type: String, required: true, index: true },
     orderStatus: { type: String, required: true, index: true },
     notes: { type: String, default: null },
     shippingAddress: { type: shippingAddressSchema, required: true },
-    items: { type: [orderItemSchema], required: true },
+    items: { type: [orderItemSchema], required: true, immutable: true },
     placedAt: { type: Date, default: Date.now },
     confirmedAt: { type: Date, default: null },
     packedAt: { type: Date, default: null },
@@ -159,6 +167,22 @@ const orderSchema = new Schema<IOrderDocument>(
     shiprocketShipmentId: { type: Schema.Types.Mixed, default: null },
     labelUrl: { type: String, default: null },
     invoiceUrl: { type: String, default: null },
+    pricingSnapshot: {
+      type: new Schema(
+        {
+          eligibleShippingSubtotal: { type: Number, required: true },
+          shippingMode: { type: String, default: null },
+          freeShippingThreshold: { type: Number, required: true },
+          standardShippingFee: { type: Number, required: true },
+          shippingRule: { type: String, required: true },
+          currency: { type: String, default: 'INR' },
+          calculatedAt: { type: Date, default: Date.now },
+        },
+        { _id: false }
+      ),
+      default: null,
+      immutable: true,
+    },
   },
   {
     ...(baseSchemaOptions as any),

@@ -9,24 +9,34 @@ import { IUseCase } from '../../../../core/application/use-cases/base.use-case.i
 import { ICartRepository } from '../../domain/repositories/cart.repository.interface';
 import { IProductVariantRepository } from '../../../products/domain/repositories/product-variant.repository.interface';
 import { IProductRepository } from '../../../products/domain/repositories/product.repository.interface';
+import { IOfferRepository } from '../../../offers/domain/repositories/offer.repository.interface';
 import { Cart } from '../../domain/entities/cart.entity';
 import { AddCartItemDTO, UpdateCartItemDTO, CartResponseDTO, CartItemResponseDTO } from '../dtos/cart.dto';
 import {
+  computeAuthoritativeTotalsPaise,
   loadActiveOffersSafe,
+  loadStoreCheckoutConfig,
   resolveAutomaticOfferDiscount,
+  type StoreCheckoutConfig,
 } from '../../../orders/application/services/checkout-pricing.service';
+import {
+  fromPaise,
+  toPaise,
+} from '../../../orders/application/services/shipping-pricing.service';
 
 // --- Mappers ---
 async function mapToCartResponseDTO(
   cart: Cart,
   variantRepo?: IProductVariantRepository,
   productRepo?: IProductRepository,
-  cartRepo?: ICartRepository
+  cartRepo?: ICartRepository,
+  offerRepo?: IOfferRepository,
+  getStoreConfig?: () => Promise<Partial<StoreCheckoutConfig>>
 ): Promise<CartResponseDTO> {
   const enrichedItems: CartItemResponseDTO[] = [];
   const orphanVariantIds: string[] = [];
   // Live offers so the cart shows the same price as product pages and checkout
-  const activeOffers = variantRepo && productRepo && cart.items.length > 0 ? await loadActiveOffersSafe() : [];
+  const activeOffers = variantRepo && productRepo && cart.items.length > 0 ? await loadActiveOffersSafe(offerRepo) : [];
 
   for (const item of cart.items) {
     let productId: string | undefined;
@@ -120,8 +130,41 @@ async function mapToCartResponseDTO(
   }
 
   // Totals reflect live prices of the items actually returned
-  const liveTotal = Number(enrichedItems.reduce((sum, i) => sum + i.subtotal, 0).toFixed(2));
-  const liveDiscount = Math.min(liveTotal, Math.max(0, cart.discountAmount || 0));
+  const liveTotalPaise = toPaise(enrichedItems.reduce((sum, i) => sum + i.subtotal, 0));
+  const liveDiscountPaise = Math.min(liveTotalPaise, Math.max(0, toPaise(cart.discountAmount || 0)));
+  const liveTotal = fromPaise(liveTotalPaise);
+  const liveDiscount = fromPaise(liveDiscountPaise);
+
+  const storeConfig = await loadStoreCheckoutConfig(getStoreConfig);
+
+  if (enrichedItems.length === 0) {
+    return {
+      id: cart.id,
+      userId: cart.userId,
+      items: enrichedItems,
+      totalItems: 0,
+      totalAmount: 0,
+      couponId: cart.couponId,
+      discountAmount: 0,
+      eligibleShippingSubtotal: 0,
+      shippingMode: storeConfig.shippingMode,
+      shippingFee: 0,
+      freeShippingThreshold: storeConfig.freeShippingThreshold,
+      standardShippingFee: storeConfig.standardShippingFee,
+      remainingForFreeShipping:
+        storeConfig.shippingMode === 'FREE_ABOVE_THRESHOLD' ? storeConfig.freeShippingThreshold : 0,
+      taxAmount: 0,
+      finalAmount: 0,
+      createdAt: cart.createdAt,
+      updatedAt: cart.updatedAt,
+    };
+  }
+
+  const totals = computeAuthoritativeTotalsPaise({
+    subtotalPaise: liveTotalPaise,
+    discountPaise: liveDiscountPaise,
+    storeConfig,
+  });
 
   return {
     id: cart.id,
@@ -131,7 +174,14 @@ async function mapToCartResponseDTO(
     totalAmount: liveTotal,
     couponId: cart.couponId,
     discountAmount: liveDiscount,
-    finalAmount: Number(Math.max(0, liveTotal - liveDiscount).toFixed(2)),
+    eligibleShippingSubtotal: totals.eligibleShippingSubtotal,
+    shippingMode: totals.shippingResult.shippingMode,
+    shippingFee: totals.shippingResult.shippingCharge,
+    freeShippingThreshold: totals.shippingResult.freeShippingThreshold,
+    standardShippingFee: totals.shippingResult.standardShippingFee,
+    remainingForFreeShipping: totals.shippingResult.remainingForFreeShipping,
+    taxAmount: totals.tax,
+    finalAmount: totals.totalAmount,
     createdAt: cart.createdAt,
     updatedAt: cart.updatedAt,
   };
@@ -141,8 +191,10 @@ export class GetCartUseCase implements IUseCase<string, CartResponseDTO> {
   constructor(
     private readonly cartRepo: ICartRepository,
     private readonly variantRepo?: IProductVariantRepository,
-    private readonly productRepo?: IProductRepository
-  ) {}
+    private readonly productRepo?: IProductRepository,
+    private readonly offerRepo?: IOfferRepository,
+    private readonly getStoreConfig?: () => Promise<Partial<StoreCheckoutConfig>>
+  ) { }
 
   async execute(userId: string): Promise<CartResponseDTO> {
     let cart = await this.cartRepo.findByUserId(userId);
@@ -150,7 +202,14 @@ export class GetCartUseCase implements IUseCase<string, CartResponseDTO> {
       cart = Cart.create({ userId, items: [] });
       cart = await this.cartRepo.save(cart);
     }
-    return mapToCartResponseDTO(cart, this.variantRepo, this.productRepo, this.cartRepo);
+    return mapToCartResponseDTO(
+      cart,
+      this.variantRepo,
+      this.productRepo,
+      this.cartRepo,
+      this.offerRepo,
+      this.getStoreConfig
+    );
   }
 }
 
@@ -159,7 +218,7 @@ export class AddItemToCartUseCase implements IUseCase<{ userId: string; data: Ad
     private readonly cartRepo: ICartRepository,
     private readonly variantRepo: IProductVariantRepository,
     private readonly productRepo?: IProductRepository
-  ) {}
+  ) { }
 
   async execute(input: { userId: string; data: AddCartItemDTO }): Promise<CartResponseDTO> {
     const variant = await this.variantRepo.findById(input.data.variantId);
@@ -195,7 +254,7 @@ export class UpdateCartItemUseCase implements IUseCase<{ userId: string; variant
     private readonly cartRepo: ICartRepository,
     private readonly variantRepo?: IProductVariantRepository,
     private readonly productRepo?: IProductRepository
-  ) {}
+  ) { }
 
   async execute(input: { userId: string; variantId: string; data: UpdateCartItemDTO }): Promise<CartResponseDTO> {
     let cart = await this.cartRepo.findByUserId(input.userId);
@@ -224,7 +283,7 @@ export class RemoveCartItemUseCase implements IUseCase<{ userId: string; variant
     private readonly cartRepo: ICartRepository,
     private readonly variantRepo?: IProductVariantRepository,
     private readonly productRepo?: IProductRepository
-  ) {}
+  ) { }
 
   async execute(input: { userId: string; variantId: string }): Promise<CartResponseDTO> {
     let cart = await this.cartRepo.findByUserId(input.userId);
@@ -246,7 +305,7 @@ export class ClearCartUseCase implements IUseCase<string, CartResponseDTO> {
     private readonly cartRepo: ICartRepository,
     private readonly variantRepo?: IProductVariantRepository,
     private readonly productRepo?: IProductRepository
-  ) {}
+  ) { }
 
   async execute(userId: string): Promise<CartResponseDTO> {
     let cart = await this.cartRepo.findByUserId(userId);

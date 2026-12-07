@@ -22,7 +22,7 @@ export function CheckoutSummaryPanel() {
   const isFromCart = searchParams?.get('fromCart') === '1' || searchParams?.get('cart') === '1';
 
   const { items: cartItems, getSubtotal, getSavingsTotal, getItemCount, clearCart } = useCartStore();
-  const { config } = useStoreSettingsStore();
+  const { config, getShippingFee } = useStoreSettingsStore();
   const {
     addresses,
     selectedAddressId,
@@ -86,6 +86,7 @@ export function CheckoutSummaryPanel() {
     data: quote,
     isFetching: isQuoteLoading,
     error: quoteError,
+    refetch: refetchQuote,
   } = useQuery({
     queryKey: ['checkout-quote', ...quoteKey],
     queryFn: () =>
@@ -104,12 +105,13 @@ export function CheckoutSummaryPanel() {
       'Unable to verify current prices. Please refresh.'
     : null;
 
-  // Prefer server figures; fall back to the bag's own figures while loading
+  // Prefer server figures; fall back to the bag's own figures + store shipping rule while loading
+  const fallbackShipping = itemCount > 0 ? getShippingFee(subtotal) : 0;
   const mrpTotal = quote ? quote.subtotal : subtotal + savings;
   const discountTotal = quote ? quote.discount : savings;
   const taxAmount = quote ? quote.tax : 0;
-  const shippingFee = quote ? quote.shippingCharge : 0;
-  const grandTotal = quote ? quote.totalAmount : subtotal;
+  const shippingFee = quote ? quote.shippingCharge : fallbackShipping;
+  const grandTotal = quote ? quote.totalAmount : subtotal + fallbackShipping;
   const displayItemCount = quote ? quote.totalItems : itemCount;
   const formatRs = (n: number) =>
     n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -184,6 +186,7 @@ export function CheckoutSummaryPanel() {
           shippingAddress: shippingAddressSnapshot,
           addressId: selectedAddress.id,
           directBuyItem: directBuyPayload,
+          ...(quote ? { expectedTotalAmount: quote.totalAmount, expectedShippingCharge: quote.shippingCharge } : {}),
         });
 
         // 2. Configure and Open Razorpay Checkout Popup
@@ -311,6 +314,9 @@ export function CheckoutSummaryPanel() {
         setIsProcessing(false);
         setIsLoadingOverlay(false);
         console.error('Razorpay initialization failed:', error);
+        if (error?.response?.status === 409) {
+          refetchQuote();
+        }
         const msg = error?.response?.data?.message || error?.message || 'Failed to initialize payment. Please try again.';
         toast.error(msg);
       }
@@ -327,6 +333,7 @@ export function CheckoutSummaryPanel() {
         shippingAddress: shippingAddressSnapshot,
         paymentMethod: paymentMethod,
         directBuyItem: directBuyPayload,
+        ...(quote ? { expectedTotalAmount: quote.totalAmount, expectedShippingCharge: quote.shippingCharge } : {}),
       };
 
       const order = await ordersApi.placeOrder(orderPayload);
@@ -364,6 +371,9 @@ export function CheckoutSummaryPanel() {
     } catch (error: any) {
       setIsLoadingOverlay(false);
       console.error('Order placement failed:', error);
+      if (error?.response?.status === 409) {
+        refetchQuote();
+      }
       const msg = error?.response?.data?.message || error?.response?.data?.error || 'Failed to complete order placement. Please check your login status or try again.';
       toast.error(msg);
     } finally {

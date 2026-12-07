@@ -60,6 +60,7 @@ export class OrderRepository implements IOrderRepository {
       shiprocketShipmentId: data.shiprocketShipmentId,
       labelUrl: data.labelUrl,
       invoiceUrl: data.invoiceUrl,
+      pricingSnapshot: data.pricingSnapshot ?? null,
       createdAt: data.createdAt || new Date(),
       updatedAt: data.updatedAt || new Date(),
     });
@@ -71,7 +72,23 @@ export class OrderRepository implements IOrderRepository {
 
     let doc: IOrderDocument | null = null;
     if (id && Types.ObjectId.isValid(id)) {
-      doc = await OrderModel.findByIdAndUpdate(id, rest, { new: true }).exec();
+      // Defense-in-depth: strip immutable financial/origin fields on existing order updates
+      // so ordinary status, fulfillment, tracking, and payment updates can never overwrite them.
+      const {
+        orderNumber: _orderNumber,
+        userId: _userId,
+        couponId: _couponId,
+        subtotal: _subtotal,
+        discount: _discount,
+        shippingCharge: _shippingCharge,
+        tax: _tax,
+        totalAmount: _totalAmount,
+        paymentMethod: _paymentMethod,
+        items: _items,
+        pricingSnapshot: _pricingSnapshot,
+        ...mutableFields
+      } = rest;
+      doc = await OrderModel.findByIdAndUpdate(id, { $set: mutableFields }, { new: true }).exec();
       if (!doc) throw new Error('Order not found in database');
     } else {
       const created = new OrderModel(rest);

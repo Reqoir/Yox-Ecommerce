@@ -4,6 +4,11 @@
  */
 
 import { z } from 'zod';
+import {
+  MAX_FREE_SHIPPING_THRESHOLD_INR,
+  MAX_STANDARD_SHIPPING_FEE_INR,
+  SHIPPING_MODES,
+} from '../../../orders/application/services/shipping-pricing.service';
 
 export const storeConfigSchema = z.object({
   storeName: z.string().min(1, 'Store name cannot be empty').max(100).optional(),
@@ -15,8 +20,9 @@ export const storeConfigSchema = z.object({
   currencySymbol: z.string().max(10).optional(),
 
   // Shipping & Delivery
-  freeShippingThreshold: z.number().min(0, 'Free shipping threshold must be >= 0').optional(),
-  standardShippingFee: z.number().min(0, 'Standard shipping fee must be >= 0').optional(),
+  shippingMode: z.enum(SHIPPING_MODES).optional(),
+  freeShippingThreshold: z.number().finite('Free shipping threshold must be a finite number').min(0, 'Free shipping threshold must be >= 0').max(MAX_FREE_SHIPPING_THRESHOLD_INR).optional(),
+  standardShippingFee: z.number().finite('Standard shipping fee must be a finite number').min(0, 'Standard shipping fee must be >= 0').max(MAX_STANDARD_SHIPPING_FEE_INR).optional(),
   estimatedDeliveryDaysMin: z.number().int().min(0).max(60).optional(),
   estimatedDeliveryDaysMax: z.number().int().min(0).max(60).optional(),
   deliveryPartner: z.string().max(100).optional(),
@@ -46,7 +52,19 @@ export const storeConfigSchema = z.object({
   // Maintenance Mode
   maintenanceMode: z.boolean().optional(),
   maintenanceNotice: z.string().max(500).optional(),
-}).strict();
+}).strict().superRefine((val, ctx) => {
+  if (
+    val.shippingMode === 'FREE_ABOVE_THRESHOLD' &&
+    typeof val.freeShippingThreshold === 'number' &&
+    val.freeShippingThreshold <= 0
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['freeShippingThreshold'],
+      message: 'Free shipping threshold must be greater than 0 when shippingMode is FREE_ABOVE_THRESHOLD',
+    });
+  }
+});
 
 export const updateSettingBodySchema = z.object({
   value: z.union([z.record(z.string(), z.any()), z.string(), z.number(), z.boolean(), z.array(z.any())], {

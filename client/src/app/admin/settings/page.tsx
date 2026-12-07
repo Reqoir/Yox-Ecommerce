@@ -42,7 +42,7 @@ import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { AdminChangePasswordCard } from '@/components/admin/AdminChangePasswordCard';
 import { AdminCredentialsCard } from '@/components/admin/AdminCredentialsCard';
-import { StoreConfig, DEFAULT_STORE_CONFIG } from '@/api/admin/settings';
+import { StoreConfig, DEFAULT_STORE_CONFIG, resolveShippingMode, type ShippingMode } from '@/api/admin/settings';
 import { offersApi, Offer } from '@/api/admin/offers';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -126,7 +126,7 @@ export default function AdminSettingsPage() {
     if (!a || !b) return a === b;
     const keys: (keyof StoreConfig)[] = [
       'storeName', 'tagline', 'supportEmail', 'supportPhone', 'storeAddress',
-      'currency', 'currencySymbol', 'freeShippingThreshold', 'standardShippingFee',
+      'currency', 'currencySymbol', 'shippingMode', 'freeShippingThreshold', 'standardShippingFee',
       'estimatedDeliveryDaysMin', 'estimatedDeliveryDaysMax', 'deliveryPartner',
       'codEnabled', 'codMaxLimit', 'taxRatePercent', 'isTaxInclusive',
       'returnsEnabled', 'returnWindowDays', 'minEvidencePhotos', 'returnPolicyNotice',
@@ -211,9 +211,26 @@ export default function AdminSettingsPage() {
   };
 
   // Preview computations
+  const activeShippingMode = resolveShippingMode(formData);
   const previewSampleSubtotal = 499;
-  const previewFreeRemaining = Math.max(0, formData.freeShippingThreshold - previewSampleSubtotal);
-  const previewProgress = Math.min(100, Math.round((previewSampleSubtotal / (formData.freeShippingThreshold || 1)) * 100));
+  const previewFreeRemaining =
+    activeShippingMode === 'FREE_ABOVE_THRESHOLD' && formData.freeShippingThreshold > 0
+      ? Math.max(0, formData.freeShippingThreshold - previewSampleSubtotal)
+      : 0;
+  const previewProgress =
+    activeShippingMode === 'FREE_ABOVE_THRESHOLD' && formData.freeShippingThreshold > 0
+      ? Math.min(100, Math.round((previewSampleSubtotal / formData.freeShippingThreshold) * 100))
+      : activeShippingMode === 'FREE_ALL'
+        ? 100
+        : 0;
+  const previewShippingFee =
+    activeShippingMode === 'FREE_ALL' || formData.standardShippingFee <= 0
+      ? 0
+      : activeShippingMode === 'FLAT_FEE'
+        ? formData.standardShippingFee
+        : previewFreeRemaining === 0
+          ? 0
+          : formData.standardShippingFee;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12 max-w-[1400px]">
@@ -554,66 +571,121 @@ export default function AdminSettingsPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-foreground">
-                        Free Shipping Threshold ({formData.currencySymbol})
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">
-                          {formData.currencySymbol}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={10}
-                          value={formData.freeShippingThreshold}
-                          onChange={(e) => handleChange('freeShippingThreshold', Number(e.target.value) || 0)}
-                          className="w-full pl-8 pr-4 py-2.5 text-sm bg-card border rounded-xl font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                        />
-                      </div>
-                      {/* Preset Buttons */}
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <span className="text-[10px] text-muted-foreground font-semibold">Presets:</span>
-                        {[499, 699, 899, 999, 1499].map((amt) => (
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-foreground block">
+                      Shipping Mode
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          {
+                            mode: 'FREE_ALL',
+                            title: 'Free Shipping on All Orders',
+                            desc: 'Shipping is always ₹0 regardless of order value.',
+                          },
+                          {
+                            mode: 'FREE_ABOVE_THRESHOLD',
+                            title: 'Free Shipping Above Threshold',
+                            desc: 'Charge delivery fee below threshold; free at or above it.',
+                          },
+                          {
+                            mode: 'FLAT_FEE',
+                            title: 'Flat Delivery Fee',
+                            desc: 'Charge the standard delivery fee on every order.',
+                          },
+                        ] as { mode: ShippingMode; title: string; desc: string }[]
+                      ).map((opt) => {
+                        const isSelected = activeShippingMode === opt.mode;
+                        return (
                           <button
-                            key={amt}
+                            key={opt.mode}
                             type="button"
-                            onClick={() => handleChange('freeShippingThreshold', amt)}
-                            className={`text-[10px] px-2 py-0.5 rounded-md font-mono transition-colors ${
-                              formData.freeShippingThreshold === amt
-                                ? 'bg-primary text-primary-foreground font-bold'
-                                : 'bg-muted hover:bg-muted/80 text-foreground'
+                            onClick={() => {
+                              handleChange('shippingMode', opt.mode);
+                              if (opt.mode === 'FREE_ABOVE_THRESHOLD' && formData.freeShippingThreshold <= 0) {
+                                handleChange('freeShippingThreshold', 699);
+                              }
+                            }}
+                            className={`text-left p-3 rounded-xl border transition-all ${
+                              isSelected
+                                ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                                : 'border-border bg-card hover:bg-muted/40'
                             }`}
                           >
-                            ₹{amt}
+                            <div className="text-xs font-bold text-foreground">{opt.title}</div>
+                            <div className="text-[11px] text-muted-foreground mt-0.5">{opt.desc}</div>
                           </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-foreground">
-                        Standard Delivery Charge ({formData.currencySymbol})
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">
-                          {formData.currencySymbol}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={5}
-                          value={formData.standardShippingFee}
-                          onChange={(e) => handleChange('standardShippingFee', Number(e.target.value) || 0)}
-                          className="w-full pl-8 pr-4 py-2.5 text-sm bg-card border rounded-xl font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                        />
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Charged on orders whose subtotal is below the Free Shipping threshold.
-                      </p>
+                        );
+                      })}
                     </div>
                   </div>
+
+                  {activeShippingMode !== 'FREE_ALL' && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {activeShippingMode === 'FREE_ABOVE_THRESHOLD' && (
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-foreground">
+                            Free Shipping Threshold ({formData.currencySymbol})
+                          </label>
+                          <div className="relative">
+                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">
+                              {formData.currencySymbol}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={10}
+                              value={formData.freeShippingThreshold}
+                              onChange={(e) => handleChange('freeShippingThreshold', Number(e.target.value) || 0)}
+                              className="w-full pl-8 pr-4 py-2.5 text-sm bg-card border rounded-xl font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            />
+                          </div>
+                          {/* Preset Buttons */}
+                          <div className="flex items-center gap-1.5 pt-1">
+                            <span className="text-[10px] text-muted-foreground font-semibold">Presets:</span>
+                            {[499, 699, 899, 999, 1499].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => handleChange('freeShippingThreshold', amt)}
+                                className={`text-[10px] px-2 py-0.5 rounded-md font-mono transition-colors ${
+                                  formData.freeShippingThreshold === amt
+                                    ? 'bg-primary text-primary-foreground font-bold'
+                                    : 'bg-muted hover:bg-muted/80 text-foreground'
+                                }`}
+                              >
+                                ₹{amt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-foreground">
+                          Standard Delivery Charge ({formData.currencySymbol})
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">
+                            {formData.currencySymbol}
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={5}
+                            value={formData.standardShippingFee}
+                            onChange={(e) => handleChange('standardShippingFee', Number(e.target.value) || 0)}
+                            className="w-full pl-8 pr-4 py-2.5 text-sm bg-card border rounded-xl font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                          />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {activeShippingMode === 'FLAT_FEE'
+                            ? 'Charged on every order regardless of subtotal.'
+                            : 'Charged on orders whose subtotal is below the Free Shipping threshold.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="p-3.5 rounded-xl bg-muted/40 border text-xs text-muted-foreground space-y-1">
                     <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -621,7 +693,13 @@ export default function AdminSettingsPage() {
                       <span>Live Customer Impact</span>
                     </div>
                     <p>
-                      When customer bag is below <strong>{formData.currencySymbol}{formData.freeShippingThreshold}</strong>, Cart and Checkout will automatically display a progress bar and add <strong>{formData.currencySymbol}{formData.standardShippingFee}</strong> delivery fee.
+                      {activeShippingMode === 'FREE_ALL' ? (
+                        <>All orders receive <strong>100% Free Shipping</strong> nationwide (₹0 delivery charge).</>
+                      ) : activeShippingMode === 'FLAT_FEE' ? (
+                        <>Every order will be charged a flat <strong>{formData.currencySymbol}{formData.standardShippingFee}</strong> delivery fee.</>
+                      ) : (
+                        <>When customer bag is below <strong>{formData.currencySymbol}{formData.freeShippingThreshold}</strong>, Cart and Checkout will automatically display a progress bar and add <strong>{formData.currencySymbol}{formData.standardShippingFee}</strong> delivery fee.</>
+                      )}
                     </p>
                   </div>
                 </CardContent>
@@ -1556,9 +1634,11 @@ export default function AdminSettingsPage() {
                     <div className="flex items-center gap-1 text-emerald-400 font-semibold truncate shrink-0">
                       <Truck size={12} className="shrink-0" />
                       <span>
-                        {formData.freeShippingThreshold > 0 && formData.standardShippingFee > 0
+                        {activeShippingMode === 'FREE_ABOVE_THRESHOLD' && formData.freeShippingThreshold > 0 && formData.standardShippingFee > 0
                           ? `Free Over ${formData.currencySymbol || '₹'}${formData.freeShippingThreshold}`
-                          : 'Free Shipping Nationwide'}
+                          : activeShippingMode === 'FLAT_FEE' && formData.standardShippingFee > 0
+                            ? `Flat ${formData.currencySymbol || '₹'}${formData.standardShippingFee} Delivery`
+                            : 'Free Shipping Nationwide'}
                       </span>
                     </div>
                     <span className="text-amber-300 font-bold truncate text-[11px]">
@@ -1604,7 +1684,7 @@ export default function AdminSettingsPage() {
                   <div className="flex justify-between text-[11px] text-muted-foreground pt-1 border-t">
                     <span>Estimated Shipping Fee:</span>
                     <span className="font-bold text-foreground">
-                      {previewFreeRemaining === 0 ? 'FREE' : `₹${formData.standardShippingFee}`}
+                      {previewShippingFee === 0 ? 'FREE' : `₹${previewShippingFee}`}
                     </span>
                   </div>
                 </div>

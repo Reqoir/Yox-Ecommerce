@@ -4,6 +4,7 @@ import { ProductModel } from '../../../products/infrastructure/models/product.mo
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
 import { updateSettingBodySchema, storeConfigSchema } from '../validators/settings.validator';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
+import { resolveShippingMode } from '../../../orders/application/services/shipping-pricing.service';
 
 const roleRepository = new RoleRepository();
 
@@ -42,6 +43,7 @@ export const DEFAULT_STORE_CONFIG = {
   currencySymbol: "₹",
 
   // Shipping & Delivery (100% Free Shipping nationwide on all orders)
+  shippingMode: 'FREE_ALL' as const,
   freeShippingThreshold: 0,
   standardShippingFee: 0,
   estimatedDeliveryDaysMin: 2,
@@ -105,7 +107,12 @@ export class SettingsController {
       }
 
       if (key === 'store_config') {
-        const merged = { ...DEFAULT_STORE_CONFIG, ...(setting.value || {}) };
+        const rawValue = setting.value || {};
+        const merged = {
+          ...DEFAULT_STORE_CONFIG,
+          ...rawValue,
+          shippingMode: resolveShippingMode(rawValue),
+        };
         res.status(200).json({ success: true, data: merged });
         return;
       }

@@ -3,7 +3,7 @@
  * @layer Application › DTOs
  */
 
-import { OrderItemSnapshot, ShippingAddressSnapshot } from '../../domain/entities/order.entity';
+import { OrderItemSnapshot, OrderPricingSnapshot, ShippingAddressSnapshot } from '../../domain/entities/order.entity';
 
 export interface DirectBuyItemDTO {
   variantId: string;
@@ -19,6 +19,8 @@ export interface PlaceOrderRequestDTO {
   couponId?: string;
   notes?: string;
   directBuyItem?: DirectBuyItemDTO;
+  expectedTotalAmount?: number;
+  expectedShippingCharge?: number;
 }
 
 export interface CancelOrderRequestDTO {
@@ -79,6 +81,7 @@ export interface OrderResponseDTO {
   shiprocketShipmentId?: number | string | null;
   labelUrl?: string | null;
   invoiceUrl?: string | null;
+  pricingSnapshot?: OrderPricingSnapshot | null;
   estimatedDeliveryDate?: Date | null;
   customer?: {
     id: string;

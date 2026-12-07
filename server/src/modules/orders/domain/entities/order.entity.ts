@@ -55,6 +55,16 @@ export interface RefundBankDetails {
   bankName?: string | null;
 }
 
+export interface OrderPricingSnapshot {
+  eligibleShippingSubtotal: number;
+  shippingMode?: string;
+  freeShippingThreshold: number;
+  standardShippingFee: number;
+  shippingRule: string;
+  currency: string;
+  calculatedAt: Date | string;
+}
+
 export interface OrderProps extends EntityProps {
   orderNumber: string;
   userId: string;
@@ -86,6 +96,7 @@ export interface OrderProps extends EntityProps {
   shiprocketShipmentId?: number | string | null;
   labelUrl?: string | null;
   invoiceUrl?: string | null;
+  pricingSnapshot?: OrderPricingSnapshot | null;
 }
 
 export class Order extends BaseEntity<OrderProps> {
@@ -95,6 +106,7 @@ export class Order extends BaseEntity<OrderProps> {
       shippingAddress: { ...props.shippingAddress },
       items: props.items ? props.items.map(item => ({ ...item })) : [],
       cancellationBankDetails: props.cancellationBankDetails ? { ...props.cancellationBankDetails } : null,
+      pricingSnapshot: props.pricingSnapshot ? Object.freeze({ ...props.pricingSnapshot }) : null,
     });
   }
 
@@ -128,6 +140,9 @@ export class Order extends BaseEntity<OrderProps> {
   get shiprocketShipmentId(): number | string | null | undefined { return this._props.shiprocketShipmentId; }
   get labelUrl(): string | null | undefined { return this._props.labelUrl; }
   get invoiceUrl(): string | null | undefined { return this._props.invoiceUrl; }
+  get pricingSnapshot(): OrderPricingSnapshot | null | undefined {
+    return this._props.pricingSnapshot ? Object.freeze({ ...this._props.pricingSnapshot }) : this._props.pricingSnapshot;
+  }
 
   public attachShiprocket(details: {
     shiprocketOrderId: number | string;

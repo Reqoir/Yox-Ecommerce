@@ -113,15 +113,25 @@ export function TopBar() {
   const currencySymbol = config.currencySymbol || '₹';
   const threshold = Number(config.freeShippingThreshold) || 0;
   const standardFee = Number(config.standardShippingFee) || 0;
+  const shippingMode =
+    config.shippingMode === 'FREE_ALL' || config.shippingMode === 'FREE_ABOVE_THRESHOLD' || config.shippingMode === 'FLAT_FEE'
+      ? config.shippingMode
+      : threshold > 0 && standardFee > 0
+        ? 'FREE_ABOVE_THRESHOLD'
+        : 'FREE_ALL';
   const shippingLabel = !hasLoaded
     ? 'Fast Nationwide Delivery'
-    : threshold > 0 && standardFee > 0
-      ? `Free Shipping on Orders Above ${currencySymbol}${threshold.toLocaleString('en-IN')}`
-      : 'Free Shipping Nationwide';
+    : shippingMode === 'FLAT_FEE' && standardFee > 0
+      ? `Flat ${currencySymbol}${standardFee.toLocaleString('en-IN')} Delivery`
+      : shippingMode === 'FREE_ABOVE_THRESHOLD' && threshold > 0 && standardFee > 0
+        ? `Free Shipping on Orders Above ${currencySymbol}${threshold.toLocaleString('en-IN')}`
+        : 'Free Shipping Nationwide';
   const shippingTitle =
-    hasLoaded && threshold > 0 && standardFee > 0
+    hasLoaded && shippingMode === 'FREE_ABOVE_THRESHOLD' && threshold > 0 && standardFee > 0
       ? `Free delivery on orders ${currencySymbol}${threshold.toLocaleString('en-IN')} or more. Standard delivery fee: ${currencySymbol}${standardFee.toLocaleString('en-IN')}.`
-      : undefined;
+      : hasLoaded && shippingMode === 'FLAT_FEE' && standardFee > 0
+        ? `Standard flat delivery fee: ${currencySymbol}${standardFee.toLocaleString('en-IN')} per order.`
+        : undefined;
 
   return (
     <>

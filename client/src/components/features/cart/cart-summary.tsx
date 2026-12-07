@@ -9,13 +9,19 @@ import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
-import { DEFAULT_STORE_CONFIG } from '@/api/admin/settings';
+import { resolveShippingMode } from '@/api/admin/settings';
 
 export function CartSummary() {
   const router = useRouter();
   const { isAuthenticated, user } = useAuthStore();
   const { getSubtotal, getSavingsTotal, getItemCount } = useCartStore();
-  const { config } = useStoreSettingsStore();
+  const { config, hasLoaded, fetchSettings, getShippingFee, getRemainingForFreeShipping, getFreeShippingPercentage } = useStoreSettingsStore();
+
+  React.useEffect(() => {
+    if (!hasLoaded) {
+      fetchSettings();
+    }
+  }, [hasLoaded, fetchSettings]);
 
   const userRole = (user as any)?.role || user?.roleId || '';
   const userRoleUpper = typeof userRole === 'string' ? userRole.toUpperCase() : '';
@@ -26,8 +32,15 @@ export function CartSummary() {
   const savings = getSavingsTotal();
   const itemCount = getItemCount();
 
-  // 100% Free Shipping nationwide on all orders
-  const shippingFee = 0;
+  const shippingMode = resolveShippingMode(config);
+  const shippingFee = itemCount > 0 ? getShippingFee(subtotal) : 0;
+  const remainingForFreeShipping = itemCount > 0 ? getRemainingForFreeShipping(subtotal) : (config.freeShippingThreshold || 0);
+  const freeShippingPct = itemCount > 0 ? getFreeShippingPercentage(subtotal) : 0;
+  const hasThresholdRule =
+    shippingMode === 'FREE_ABOVE_THRESHOLD' &&
+    (config.freeShippingThreshold || 0) > 0 &&
+    (config.standardShippingFee || 0) > 0;
+  const isFlatFeeRule = shippingMode === 'FLAT_FEE' && (config.standardShippingFee || 0) > 0;
 
   const { setDirectBuyItem } = useCheckoutStore();
 
@@ -62,12 +75,30 @@ export function CartSummary() {
         </span>
       </h3>
 
-      {/* Free Shipping Guarantee Indicator */}
-      <div className="bg-emerald-50/70 border border-emerald-100 rounded-sm p-3 mb-4 sm:mb-5">
+      {/* Free Shipping Eligibility Indicator */}
+      <div className="bg-emerald-50/70 border border-emerald-100 rounded-sm p-3 mb-4 sm:mb-5 space-y-2">
         <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
           <Truck size={15} className="text-emerald-600 shrink-0" />
-          <span>Complimentary 100% FREE Delivery nationwide</span>
+          {hasThresholdRule && remainingForFreeShipping > 0 ? (
+            <span>
+              Add ₹{formatRs(remainingForFreeShipping)} more for FREE Delivery (Standard fee: ₹{formatRs(config.standardShippingFee)})
+            </span>
+          ) : hasThresholdRule ? (
+            <span>You qualify for FREE Delivery!</span>
+          ) : isFlatFeeRule ? (
+            <span>Flat Delivery Fee: ₹{formatRs(config.standardShippingFee)}</span>
+          ) : (
+            <span>Complimentary FREE Delivery nationwide</span>
+          )}
         </div>
+        {hasThresholdRule && (
+          <div className="w-full bg-emerald-100 h-1.5 rounded-full overflow-hidden">
+            <div
+              className="bg-emerald-600 h-full transition-all duration-300"
+              style={{ width: `${freeShippingPct}%` }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Pricing Breakdown */}

@@ -5,6 +5,8 @@ export interface AnnouncementItem {
   link: string;
 }
 
+export type ShippingMode = 'FREE_ALL' | 'FREE_ABOVE_THRESHOLD' | 'FLAT_FEE';
+
 export interface StoreConfig {
   // General Store Info & Branding
   storeName: string;
@@ -16,6 +18,7 @@ export interface StoreConfig {
   currencySymbol: string;
 
   // Shipping & Delivery Rules
+  shippingMode?: ShippingMode;
   freeShippingThreshold: number;
   standardShippingFee: number;
   estimatedDeliveryDaysMin: number;
@@ -55,6 +58,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   currency: "INR",
   currencySymbol: "₹",
 
+  shippingMode: 'FREE_ALL',
   freeShippingThreshold: 0,
   standardShippingFee: 0,
   estimatedDeliveryDaysMin: 2,
@@ -80,6 +84,19 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   maintenanceMode: false,
   maintenanceNotice: "Store maintenance in progress. We will be back online shortly."
 };
+
+export function resolveShippingMode(config?: Partial<StoreConfig> | null): ShippingMode {
+  if (
+    config?.shippingMode === 'FREE_ALL' ||
+    config?.shippingMode === 'FREE_ABOVE_THRESHOLD' ||
+    config?.shippingMode === 'FLAT_FEE'
+  ) {
+    return config.shippingMode;
+  }
+  const threshold = Number(config?.freeShippingThreshold) || 0;
+  const fee = Number(config?.standardShippingFee) || 0;
+  return threshold > 0 && fee > 0 ? 'FREE_ABOVE_THRESHOLD' : 'FREE_ALL';
+}
 
 export function announcementItems(config: Pick<StoreConfig, 'announcements' | 'announcementText' | 'announcementLink'>): AnnouncementItem[] {
   const listed = (config.announcements || [])

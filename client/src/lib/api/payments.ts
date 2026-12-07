@@ -11,6 +11,8 @@ export interface CreateRazorpayOrderRequest {
     quantity: number;
     price?: number;
   };
+  expectedTotalAmount?: number;
+  expectedShippingCharge?: number;
 }
 
 export interface CreateRazorpayOrderResponse {

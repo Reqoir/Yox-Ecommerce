@@ -93,6 +93,8 @@ export class PaymentController {
         couponId: parsed.couponId ?? undefined,
         notes: parsed.notes ?? undefined,
         directBuyItem: parsed.directBuyItem,
+        expectedTotalAmount: parsed.expectedTotalAmount,
+        expectedShippingCharge: parsed.expectedShippingCharge,
       });
 
       ApiResponse.success(res, orderData, 'Razorpay order created successfully', HttpStatus.CREATED);

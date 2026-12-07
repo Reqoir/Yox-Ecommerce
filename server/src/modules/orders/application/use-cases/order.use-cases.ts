@@ -25,6 +25,7 @@ import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entit
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import { AtomicStockService } from '../../../inventory/application/services/atomic-stock.service';
 import { CheckoutPricingService } from '../services/checkout-pricing.service';
+import { toPaise } from '../services/shipping-pricing.service';
 import {
   PlaceOrderRequestDTO,
   CancelOrderRequestDTO,
@@ -76,6 +77,7 @@ export function mapToOrderResponseDTO(order: Order): OrderResponseDTO {
     shiprocketShipmentId: order.shiprocketShipmentId,
     labelUrl: order.labelUrl,
     invoiceUrl: order.invoiceUrl,
+    pricingSnapshot: order.pricingSnapshot ?? null,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
   };
@@ -180,6 +182,17 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
       couponId: couponToApply,
     });
 
+    if (
+      (typeof data.expectedTotalAmount === 'number' &&
+        toPaise(data.expectedTotalAmount) !== toPaise(pricing.totalAmount)) ||
+      (typeof data.expectedShippingCharge === 'number' &&
+        toPaise(data.expectedShippingCharge) !== toPaise(pricing.shippingCharge))
+    ) {
+      throw new ConflictError(
+        'Order pricing or shipping charges have changed. Please review the updated total before placing your order.'
+      );
+    }
+
     if (!pricing.storeConfig.codEnabled) {
       throw new ValidationError('Cash on Delivery is currently unavailable. Please select an online payment method.');
     }
@@ -224,6 +237,15 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
         notes: data.notes,
         shippingAddress,
         items: pricing.items,
+        pricingSnapshot: {
+          eligibleShippingSubtotal: pricing.eligibleShippingSubtotal,
+          shippingMode: pricing.shippingConfigSnapshot.shippingMode,
+          freeShippingThreshold: pricing.shippingConfigSnapshot.freeShippingThreshold,
+          standardShippingFee: pricing.shippingConfigSnapshot.standardShippingFee,
+          shippingRule: pricing.shippingConfigSnapshot.rule,
+          currency: pricing.currency,
+          calculatedAt: new Date(pricing.pricingCalculatedAt),
+        },
       });
 
       savedOrder = await this.orderRepo.save(order);

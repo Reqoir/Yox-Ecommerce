@@ -5,25 +5,32 @@
  * Use case to compute and retrieve the current checkout summary based on a user's cart.
  */
 
-import mongoose from 'mongoose';
 import { IUseCase } from '../../../../core/application/use-cases/base.use-case.interface';
 import { ICartRepository } from '../../../cart/domain/repositories/cart.repository.interface';
 import { IProductVariantRepository } from '../../../products/domain/repositories/product-variant.repository.interface';
 import { IProductRepository } from '../../../products/domain/repositories/product.repository.interface';
+import { IOfferRepository } from '../../../offers/domain/repositories/offer.repository.interface';
 import { CheckoutSummaryResponseDTO } from '../dtos/checkout.dto';
 import { CartItemResponseDTO } from '../../../cart/application/dtos/cart.dto';
-import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
 import {
+  computeAuthoritativeTotalsPaise,
   loadActiveOffersSafe,
+  loadStoreCheckoutConfig,
   resolveAutomaticOfferDiscount,
+  type StoreCheckoutConfig,
 } from '../../../orders/application/services/checkout-pricing.service';
+import {
+  toPaise,
+} from '../../../orders/application/services/shipping-pricing.service';
 
 export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSummaryResponseDTO> {
   constructor(
     private readonly cartRepo: ICartRepository,
     private readonly variantRepo?: IProductVariantRepository,
-    private readonly productRepo?: IProductRepository
-  ) {}
+    private readonly productRepo?: IProductRepository,
+    private readonly offerRepo?: IOfferRepository,
+    private readonly getStoreConfig?: () => Promise<Partial<StoreCheckoutConfig>>
+  ) { }
 
   async execute(userId: string): Promise<CheckoutSummaryResponseDTO> {
     const cart = await this.cartRepo.findByUserId(userId);
@@ -33,7 +40,7 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
     }
 
     const enrichedItems: CartItemResponseDTO[] = [];
-    const activeOffers = this.variantRepo && this.productRepo ? await loadActiveOffersSafe() : [];
+    const activeOffers = this.variantRepo && this.productRepo ? await loadActiveOffersSafe(this.offerRepo) : [];
     let automaticDiscount = 0;
     for (const item of cart.items) {
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
@@ -104,48 +111,28 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
       });
     }
 
-    const subtotal = Number(
-      enrichedItems.reduce((sum, i) => sum + i.subtotal, 0).toFixed(2)
+    const subtotalPaise = toPaise(enrichedItems.reduce((sum, i) => sum + i.subtotal, 0));
+    const discountPaise = Math.min(
+      subtotalPaise,
+      Math.max(0, toPaise((cart.discountAmount || 0) + automaticDiscount))
     );
-    const discountAmount = Number(
-      Math.min(subtotal, Math.max(0, cart.discountAmount || 0) + automaticDiscount).toFixed(2)
-    );
 
-    // Dynamic store configuration (100% Free Shipping nationwide on all orders)
-    let isTaxInclusive = true;
-    let taxRatePercent = 18;
-
-    if (mongoose.connection.readyState === 1) {
-      try {
-        const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
-        if (storeSetting?.value) {
-          if (typeof storeSetting.value.isTaxInclusive === 'boolean') {
-            isTaxInclusive = storeSetting.value.isTaxInclusive;
-          }
-          if (typeof storeSetting.value.taxRatePercent === 'number') {
-            taxRatePercent = storeSetting.value.taxRatePercent;
-          }
-        }
-      } catch {}
-    }
-
-    // Zero shipping charges across all orders nationwide
-    const shippingAmount = 0;
-
-    const taxableAmount = Math.max(0, subtotal - discountAmount);
-    const taxAmount = isTaxInclusive ? 0 : parseFloat(((taxableAmount * taxRatePercent) / 100).toFixed(2));
-
-    const total = parseFloat((taxableAmount + shippingAmount + taxAmount).toFixed(2));
+    const storeConfig = await loadStoreCheckoutConfig(this.getStoreConfig);
+    const totals = computeAuthoritativeTotalsPaise({
+      subtotalPaise,
+      discountPaise,
+      storeConfig,
+    });
 
     return {
       cartId: cart.id,
       items: enrichedItems,
       totalItems: cart.totalItems,
-      subtotal,
-      discountAmount,
-      shippingAmount,
-      taxAmount,
-      total,
+      subtotal: totals.subtotal,
+      discountAmount: totals.discount,
+      shippingAmount: totals.shippingResult.shippingCharge,
+      taxAmount: totals.tax,
+      total: totals.totalAmount,
     };
   }
 }
