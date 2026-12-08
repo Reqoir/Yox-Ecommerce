@@ -14,6 +14,7 @@ import { Cart } from '../../domain/entities/cart.entity';
 import { AddCartItemDTO, UpdateCartItemDTO, CartResponseDTO, CartItemResponseDTO } from '../dtos/cart.dto';
 import {
   computeAuthoritativeTotalsPaise,
+  allocateLineDiscountsPaise,
   loadActiveOffersSafe,
   loadStoreCheckoutConfig,
   resolveAutomaticOfferDiscount,
@@ -47,6 +48,7 @@ async function mapToCartResponseDTO(
     let size: string | undefined;
     let stock: number | undefined;
     let comparePrice: number | null | undefined;
+    let taxRatePercent: number | null = null;
     // Default to the stored price; replaced by the live catalog/offer price below
     let unitPrice = item.price;
 
@@ -66,6 +68,7 @@ async function mapToCartResponseDTO(
             if (product && product.isActive) {
               name = product.name;
               slug = product.slug;
+              taxRatePercent = typeof product.taxRatePercent === 'number' ? product.taxRatePercent : null;
               if (!image && product.thumbnail) {
                 image = product.thumbnail;
               }
@@ -118,6 +121,7 @@ async function mapToCartResponseDTO(
       comparePrice: comparePrice && comparePrice > unitPrice ? comparePrice : null,
       quantity: item.quantity,
       subtotal: Number((unitPrice * item.quantity).toFixed(2)),
+      taxRatePercent,
     });
   }
 
@@ -163,10 +167,17 @@ async function mapToCartResponseDTO(
     };
   }
 
+  const itemSubtotalsPaise = enrichedItems.map((item) => toPaise(item.subtotal));
+  const lineDiscountsPaise = allocateLineDiscountsPaise(itemSubtotalsPaise, liveDiscountPaise);
   const totals = computeAuthoritativeTotalsPaise({
     subtotalPaise: liveTotalPaise,
     discountPaise: liveDiscountPaise,
     storeConfig,
+    taxableItems: enrichedItems.map((item, index) => ({
+      subtotalPaise: itemSubtotalsPaise[index],
+      discountPaise: lineDiscountsPaise[index],
+      taxRatePercent: item.taxRatePercent,
+    })),
   });
 
   return {

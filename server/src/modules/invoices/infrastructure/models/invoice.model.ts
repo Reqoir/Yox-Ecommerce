@@ -105,6 +105,7 @@ export interface IInvoiceDocument extends Document {
   };
   terms: string;
   pdfChecksum?: string | null;
+  pdfData?: Buffer | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -168,6 +169,7 @@ const invoiceSchema = new Schema<IInvoiceDocument>(
     summary: { type: Schema.Types.Mixed, required: true },
     terms: { type: String, default: '' },
     pdfChecksum: { type: String, default: null },
+    pdfData: { type: Buffer, default: null, select: false },
   },
   { timestamps: true }
 );

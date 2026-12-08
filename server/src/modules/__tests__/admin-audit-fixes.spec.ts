@@ -956,6 +956,9 @@ describe('Admin Audit Regression Suite', () => {
       jest.spyOn(sr, 'printInvoice').mockResolvedValue(null);
       jest.spyOn(NotificationService.getInstance(), 'notify').mockResolvedValue(undefined as any);
       jest.spyOn(AuditLogService, 'getInstance').mockReturnValue(null);
+      const { InvoiceService } = await import('../invoices/application/services/invoice.service');
+      jest.spyOn(InvoiceService, 'getExistingInvoice').mockResolvedValue({ invoiceNumber: 'YOX-2026-27-000001' } as any);
+      jest.spyOn(InvoiceService, 'issueCreditNoteForOrder').mockResolvedValue({ invoiceNumber: 'YOX-CN-2026-27-000001' } as any);
 
       const confirmUseCase = new ConfirmOrderUseCase(
         {
@@ -1110,6 +1113,9 @@ describe('Admin Audit Regression Suite', () => {
 
       jest.spyOn(NotificationService.getInstance(), 'notify').mockResolvedValue(undefined as any);
       jest.spyOn(AuditLogService, 'getInstance').mockReturnValue(null);
+      const { InvoiceService } = await import('../invoices/application/services/invoice.service');
+      jest.spyOn(InvoiceService, 'getExistingInvoice').mockResolvedValue({ invoiceNumber: 'YOX-2026-27-000001' } as any);
+      jest.spyOn(InvoiceService, 'issueCreditNoteForOrder').mockResolvedValue({ invoiceNumber: 'YOX-CN-2026-27-000001' } as any);
 
       const completeSpy = jest.fn().mockResolvedValue(undefined);
       const returnRepo: any = {

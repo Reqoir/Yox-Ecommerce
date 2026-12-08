@@ -9,6 +9,7 @@ import {
   MAX_STANDARD_SHIPPING_FEE_INR,
   SHIPPING_MODES,
 } from '../../../orders/application/services/shipping-pricing.service';
+import { getIndianStateCodeByName, hasValidGstinChecksum, isKnownIndianStateCode } from '../../../invoices/application/services/indian-states.util';
 
 export const storeConfigSchema = z.object({
   storeName: z.string().min(1, 'Store name cannot be empty').max(100).optional(),
@@ -21,6 +22,9 @@ export const storeConfigSchema = z.object({
       (v) => v === '' || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(v),
       { message: 'Invalid 15-character Indian GSTIN format' }
     )
+    .refine((v) => v === '' || hasValidGstinChecksum(v), {
+      message: 'GSTIN check character does not match the entered number',
+    })
     .optional(),
   pan: z
     .string()
@@ -106,6 +110,39 @@ export const storeConfigSchema = z.object({
   maintenanceMode: z.boolean().optional(),
   maintenanceNotice: z.string().max(500).optional(),
 }).strict().superRefine((val, ctx) => {
+  const gstin = val.gstin?.trim().toUpperCase();
+  const pan = val.pan?.trim().toUpperCase();
+  const sellerStateCode = val.sellerStateCode?.trim();
+
+  if (gstin && pan && gstin.slice(2, 12) !== pan) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['pan'],
+      message: 'PAN must match the PAN embedded in the GSTIN',
+    });
+  }
+  if (gstin && sellerStateCode && gstin.slice(0, 2) !== sellerStateCode) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['sellerStateCode'],
+      message: 'Seller state code must match the first two characters of the GSTIN',
+    });
+  }
+  if (sellerStateCode && !isKnownIndianStateCode(sellerStateCode)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['sellerStateCode'],
+      message: 'Seller state code must identify a supported Indian state or union territory',
+    });
+  }
+  const stateCodeForName = getIndianStateCodeByName(val.sellerState);
+  if (sellerStateCode && stateCodeForName && sellerStateCode !== stateCodeForName) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['sellerStateCode'],
+      message: 'Seller state code does not match the configured seller state',
+    });
+  }
   if (
     val.shippingMode === 'FREE_ABOVE_THRESHOLD' &&
     typeof val.freeShippingThreshold === 'number' &&

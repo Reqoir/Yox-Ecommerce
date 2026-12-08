@@ -67,7 +67,7 @@ router.post('/register', authLimiter, authController.register);
 router.post('/login', authLimiter, authController.login);
 router.post('/login-phone', authLimiter, authController.loginWithPhone);
 router.post('/login-phone-select', authLimiter, authController.selectPhoneAccount);
-router.post('/refresh', authController.refreshToken);
+router.post('/refresh', authLimiter, authController.refreshToken);
 router.post('/forgot-password', authLimiter, authController.forgotPassword);
 router.post('/reset-password', authLimiter, authController.resetPassword);
 router.post('/reset-password-phone-verify', authLimiter, authController.resetPasswordPhoneVerify);

@@ -134,7 +134,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   tagline: "Elevate Your Style with Premium Contemporary Apparel",
   supportEmail: "support@yox.com",
   supportPhone: "+91 98765 43210",
-  storeAddress: "YOX Fashion House, BKC, Bandra East, Mumbai, Maharashtra 400051",
+  storeAddress: "",
   currency: "INR",
   currencySymbol: "₹",
 
@@ -217,6 +217,11 @@ export const settingsApi = {
 
   getStoreConfig: async (): Promise<StoreConfig> => {
     const response = await apiClient.get<{ success: boolean; data: StoreConfig }>('/settings/store_config');
+    return response.data?.data ?? DEFAULT_STORE_CONFIG;
+  },
+
+  getAdminStoreConfig: async (): Promise<StoreConfig> => {
+    const response = await apiClient.get<{ success: boolean; data: StoreConfig }>('/settings/store-config/admin');
     return response.data?.data ?? DEFAULT_STORE_CONFIG;
   },
 

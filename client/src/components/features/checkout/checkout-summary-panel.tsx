@@ -108,6 +108,11 @@ export function CheckoutSummaryPanel() {
   // Prefer server figures; fall back to the bag's own figures + store shipping/tax rules while loading
   const fallbackShipping = itemCount > 0 ? getShippingFee(subtotal) : 0;
   const taxRatePercent = quote?.taxRatePercent ?? (Number(config.taxRatePercent) || 0);
+  const quoteTaxRates = quote?.items
+    .map((item) => item.taxRatePercent ?? quote.taxRatePercent ?? 0)
+    .filter((rate, index, rates) => rates.indexOf(rate) === index) ?? [];
+  const hasMixedTaxRates = quoteTaxRates.length > 1;
+  const taxRateLabel = hasMixedTaxRates ? 'varies by product' : `${quoteTaxRates[0] ?? taxRatePercent}%`;
   const isTaxInclusive = quote ? quote.isTaxInclusive : Boolean(config.isTaxInclusive);
   const fallbackTax = isTaxInclusive
     ? 0
@@ -442,12 +447,12 @@ export function CheckoutSummaryPanel() {
 
         {!isTaxInclusive && taxAmount > 0 ? (
           <div className="flex justify-between text-gray-600">
-            <span>GST ({taxRatePercent}%)</span>
+            <span>GST ({taxRateLabel})</span>
             <span className="font-bold text-gray-900">₹{formatRs(taxAmount)}</span>
           </div>
-        ) : isTaxInclusive && taxRatePercent > 0 ? (
+        ) : isTaxInclusive && includedTaxAmount > 0 ? (
           <div className="flex justify-between text-gray-500">
-            <span>GST included ({taxRatePercent}%)</span>
+            <span>GST included ({taxRateLabel})</span>
             <span className="font-semibold text-gray-700">₹{formatRs(includedTaxAmount)}</span>
           </div>
         ) : null}
@@ -469,8 +474,8 @@ export function CheckoutSummaryPanel() {
               {isQuoteLoading
                 ? 'Verifying latest prices…'
                 : !isTaxInclusive && taxAmount > 0
-                  ? `Includes ${taxRatePercent}% GST (₹${formatRs(taxAmount)})`
-                  : `Inclusive of ${taxRatePercent}% GST`}
+                  ? `Includes GST (₹${formatRs(taxAmount)})`
+                  : 'GST included in product prices'}
             </p>
           </div>
         </div>

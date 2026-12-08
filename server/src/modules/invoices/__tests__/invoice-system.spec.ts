@@ -85,10 +85,6 @@ describe('Centralized YOX Tax Invoice, GST & Security Suite', () => {
     });
 
     it('calculates tax-exclusive inter-state IGST with multi-rate items, discount allocation, and shipping', () => {
-      const productMetaById = new Map([
-        ['p1', { hsnCode: '6205', taxRatePercent: 5 }],
-        ['p2', { hsnCode: '6203', taxRatePercent: 12 }],
-      ]);
       // p1: 1000 - 100 = 900 + 5% (45) = 945
       // p2: 2000 - 200 = 1800 + 12% (216) = 2016
       // shipping: 99 -> total = 945 + 2016 + 99 = 3060
@@ -101,10 +97,9 @@ describe('Centralized YOX Tax Invoice, GST & Security Suite', () => {
         isTaxInclusive: false,
         defaultTaxRatePercent: 18,
         supplyType: 'INTER_STATE',
-        productMetaById,
         items: [
-          { productId: 'p1', variantId: 'v1', productName: 'Cotton Tee', sku: 'T1', quantity: 1, unitPrice: 1000, subtotal: 1000 },
-          { productId: 'p2', variantId: 'v2', productName: 'Chino Trouser', sku: 'C1', quantity: 1, unitPrice: 2000, subtotal: 2000 },
+          { productId: 'p1', variantId: 'v1', productName: 'Cotton Tee', sku: 'T1', hsnCode: '6205', taxRatePercent: 5, quantity: 1, unitPrice: 1000, discount: 100, subtotal: 1000 },
+          { productId: 'p2', variantId: 'v2', productName: 'Chino Trouser', sku: 'C1', hsnCode: '6203', taxRatePercent: 12, quantity: 1, unitPrice: 2000, discount: 200, subtotal: 2000 },
         ],
       });
 
@@ -170,6 +165,76 @@ describe('Centralized YOX Tax Invoice, GST & Security Suite', () => {
       expect(result.invoiceNumber).toBe('YOX-2026-27-000001');
       expect(result.sellerSnapshot.legalName).toBe('OLD LEGAL NAME');
       expect(counterSpy).not.toHaveBeenCalled();
+    });
+
+    it('issues from product and seller snapshots, and requires a configured legal name/address', async () => {
+      const orderId = '507f1f77bcf86cd799439012';
+      const order = {
+        id: orderId,
+        orderNumber: 'YOX-1002',
+        userId: 'cust-1',
+        orderStatus: 'CONFIRMED',
+        paymentMethod: 'RAZORPAY',
+        paymentStatus: 'PAID',
+        subtotal: 1000,
+        discount: 100,
+        shippingCharge: 0,
+        tax: 45,
+        totalAmount: 945,
+        shippingAddress: {
+          fullName: 'Customer', phone: '9876543210', streetAddress: 'Road', city: 'Mumbai',
+          state: 'Maharashtra', country: 'India', postalCode: '400001',
+        },
+        pricingSnapshot: { taxRatePercent: 18, isTaxInclusive: false },
+        items: [{
+          productId: 'product-1', variantId: 'variant-1', productName: 'Cotton Tee', sku: 'TEE-1',
+          quantity: 1, unitPrice: 1000, discount: 100, subtotal: 1000, hsnCode: '6205', taxRatePercent: 5,
+        }],
+      };
+      jest.spyOn(OrderRepository.prototype, 'findById').mockResolvedValue(order as any);
+      jest.spyOn(InvoiceModel, 'findOne').mockReturnValue({
+        lean: jest.fn().mockResolvedValue(null),
+      } as any);
+      jest.spyOn(SettingsModel, 'findOne').mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          value: {
+            legalName: 'YOX Fashion Private Limited',
+            storeName: 'YOX',
+            storeAddress: 'Kannur, Kerala',
+            sellerState: 'Kerala',
+            sellerStateCode: '32',
+            invoicePrefix: 'YFX',
+            invoiceTerms: 'Saved terms',
+            taxRatePercent: 18,
+            isTaxInclusive: true,
+          },
+        }),
+      } as any);
+      jest.spyOn(InvoiceCounterModel, 'findOneAndUpdate').mockResolvedValue({ seq: 4 } as any);
+      let createdPayload: any;
+      jest.spyOn(InvoiceModel, 'create').mockImplementation(async (payload: any) => {
+        createdPayload = payload;
+        return { toObject: () => ({ ...payload, _id: 'invoice-2' }) } as any;
+      });
+      jest.spyOn(AuditLogService, 'getInstance').mockReturnValue({
+        recordCritical: jest.fn(async () => ({})),
+      } as any);
+
+      const created = await InvoiceService.getOrIssueInvoiceForOrder(orderId, { isAdmin: true });
+      expect(createdPayload.invoiceNumber).toMatch(/^YFX-\d{4}-\d{2}-000004$/);
+      expect(createdPayload.sellerSnapshot.legalName).toBe('YOX Fashion Private Limited');
+      expect(createdPayload.terms).toBe('Saved terms');
+      expect(createdPayload.lineItems[0]).toEqual(expect.objectContaining({ hsnCode: '6205', gstRatePercent: 5, igstPaise: 4500 }));
+      expect(created.invoiceNumber).toMatch(/^YFX-\d{4}-\d{2}-000004$/);
+
+      jest.restoreAllMocks();
+      jest.spyOn(OrderRepository.prototype, 'findById').mockResolvedValue(order as any);
+      jest.spyOn(InvoiceModel, 'findOne').mockReturnValue({ lean: jest.fn().mockResolvedValue(null) } as any);
+      jest.spyOn(SettingsModel, 'findOne').mockReturnValue({
+        lean: jest.fn().mockResolvedValue({ value: { storeName: 'YOX', storeAddress: 'old default address' } }),
+      } as any);
+      await expect(InvoiceService.getOrIssueInvoiceForOrder(orderId, { isAdmin: true }))
+        .rejects.toThrow(/legal company name and registered business address/i);
     });
   });
 
@@ -322,6 +387,11 @@ describe('Centralized YOX Tax Invoice, GST & Security Suite', () => {
           summary: { subtotalPaise: 199900, discountPaise: 0, shippingTaxablePaise: 0, shippingTotalPaise: 0, totalTaxablePaise: 169407, totalCgstPaise: 15246, totalSgstPaise: 15247, totalIgstPaise: 0, totalTaxPaise: 30493, roundingAdjustmentPaise: 0, grandTotalPaise: 199900, amountInWords: 'One Thousand Nine Hundred Ninety Nine Rupees Only' },
           terms: 'Computer-generated tax invoice.',
           pdfChecksum: 'abc',
+        }),
+      } as any);
+      jest.spyOn(InvoiceModel, 'findById').mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue({ pdfData: Buffer.from('%PDF-test-artifact'), pdfChecksum: null }),
         }),
       } as any);
 

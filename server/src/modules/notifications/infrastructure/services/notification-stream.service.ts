@@ -251,5 +251,8 @@ export class NotificationStreamService {
         // Polling error silently handled
       }
     }, 2_500);
+    if (typeof this.pollInterval.unref === 'function') {
+      this.pollInterval.unref();
+    }
   }
 }

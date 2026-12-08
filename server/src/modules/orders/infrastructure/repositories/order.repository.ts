@@ -43,6 +43,8 @@ export class OrderRepository implements IOrderRepository {
         discount: item.discount,
         subtotal: item.subtotal,
         weight: item.weight ?? null,
+        hsnCode: item.hsnCode ?? null,
+        taxRatePercent: item.taxRatePercent ?? null,
         imageUrl: item.imageUrl || item.image || null,
       })) : [],
       placedAt: data.placedAt || data.createdAt || new Date(),
@@ -293,7 +295,7 @@ export class OrderRepository implements IOrderRepository {
 
     const filter: any = {
       _id: orderId,
-      paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] },
+      paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PROCESSING'] },
       $expr: {
         $lte: [
           {
@@ -343,7 +345,7 @@ export class OrderRepository implements IOrderRepository {
       const refreshed = await OrderModel.findOneAndUpdate(
         {
           _id: orderId,
-          paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] },
+          paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PROCESSING'] },
           activeRefundReservations: {
             $elemMatch: {
               reservationKey,

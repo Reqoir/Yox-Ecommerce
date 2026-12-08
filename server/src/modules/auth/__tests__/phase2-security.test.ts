@@ -26,7 +26,7 @@ import { User, UserStatus } from '../../users/domain/entities/user.entity';
 import { IUserRepository } from '../../users/domain/repositories/user.repository.interface';
 import { ForgotPasswordUseCase } from '../application/use-cases/forgot-password.use-case';
 import { ResetPasswordUseCase } from '../application/use-cases/reset-password.use-case';
-import { LoginPhoneUseCase } from '../application/use-cases/login-phone.use-case';
+import { LoginPhoneUseCase, storeSelectionTokenJti } from '../application/use-cases/login-phone.use-case';
 import { LoginPhoneSelectUseCase } from '../application/use-cases/login-phone-select.use-case';
 import { UpdateUserRoleUseCase } from '../../users/application/use-cases/update-user-role.use-case';
 import { UpdateUserStatusUseCase } from '../../users/application/use-cases/update-user-status.use-case';
@@ -644,9 +644,12 @@ describe('Phase 2 Security Remediation Test Suite', () => {
         updatedAt: new Date(),
       });
 
+      const jti = 'test-jti-privileged-select';
+      await storeSelectionTokenJti(jti, 300);
       const selectionToken = signAccessToken({
         phone: '9876543210',
         purpose: 'phone_account_selection',
+        jti,
         candidateIds: ['admin_user_select'],
       });
 

@@ -8,6 +8,7 @@ import { updateSettingBodySchema, storeConfigSchema } from '../validators/settin
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { resolveShippingMode } from '../../../orders/application/services/shipping-pricing.service';
 import { WarehouseService } from '../../application/services/warehouse.service';
+import { getIndianStateCodeByName, isKnownIndianStateCode } from '../../../invoices/application/services/indian-states.util';
 
 const roleRepository = new RoleRepository();
 
@@ -28,11 +29,22 @@ const SENSITIVE_STORE_CONFIG_KEYS = new Set([
   'apiSecret',
 ]);
 
+const PUBLIC_STORE_CONFIG_KEYS = new Set([
+  'storeName', 'tagline', 'supportEmail', 'supportPhone', 'storeAddress',
+  'currency', 'currencySymbol', 'shippingMode', 'freeShippingThreshold',
+  'standardShippingFee', 'estimatedDeliveryDaysMin', 'estimatedDeliveryDaysMax',
+  'deliveryPartner', 'codEnabled', 'codMaxLimit', 'taxRatePercent', 'isTaxInclusive',
+  'returnsEnabled', 'returnWindowDays', 'minEvidencePhotos', 'returnPolicyNotice',
+  'returnUsePrimaryWarehouse', 'returnPickupAddress', 'announcementEnabled',
+  'announcementText', 'announcementLink', 'announcementBgColor', 'announcements',
+  'maintenanceMode', 'maintenanceNotice',
+]);
+
 export function sanitizeStoreConfigForResponse(raw: Record<string, any> | null | undefined): Record<string, any> {
   const safe: Record<string, any> = {};
   if (raw && typeof raw === 'object') {
     for (const [k, v] of Object.entries(raw)) {
-      if (!SENSITIVE_STORE_CONFIG_KEYS.has(k)) {
+      if (PUBLIC_STORE_CONFIG_KEYS.has(k) && !SENSITIVE_STORE_CONFIG_KEYS.has(k)) {
         safe[k] = v;
       }
     }
@@ -42,6 +54,16 @@ export function sanitizeStoreConfigForResponse(raw: Record<string, any> | null |
     ...safe,
     shippingMode: resolveShippingMode(safe),
   };
+}
+
+export function sanitizeStoreConfigForAdmin(raw: Record<string, any> | null | undefined): Record<string, any> {
+  const safe: Record<string, any> = {};
+  if (raw && typeof raw === 'object') {
+    for (const [key, value] of Object.entries(raw)) {
+      if (!SENSITIVE_STORE_CONFIG_KEYS.has(key)) safe[key] = value;
+    }
+  }
+  return { ...DEFAULT_STORE_CONFIG, ...safe, shippingMode: resolveShippingMode(safe) };
 }
 
 const checkHasManageSettings = async (user: any): Promise<boolean> => {
@@ -76,7 +98,7 @@ export const DEFAULT_STORE_CONFIG = {
   tagline: "Elevate Your Style with Premium Contemporary Apparel",
   supportEmail: "support@yox.com",
   supportPhone: "+91 98765 43210",
-  storeAddress: "YOX Fashion House, BKC, Bandra East, Mumbai, Maharashtra 400051",
+  storeAddress: "",
   currency: "INR",
   currencySymbol: "₹",
 
@@ -139,7 +161,7 @@ export class SettingsController {
 
       if (!setting) {
         if (key === 'store_config') {
-          res.status(200).json({ success: true, data: DEFAULT_STORE_CONFIG });
+          res.status(200).json({ success: true, data: sanitizeStoreConfigForResponse(DEFAULT_STORE_CONFIG) });
           return;
         }
         res.status(200).json({ success: true, data: null });
@@ -231,7 +253,7 @@ export class SettingsController {
 
       const { value } = bodyParse.data;
 
-      let finalValue = value;
+      let finalValue: any = value;
       let previousSafeValue: any = null;
       if (key === 'store_config') {
         const configParse = storeConfigSchema.safeParse(value);
@@ -255,6 +277,46 @@ export class SettingsController {
           ...(existing?.value || {}),
           ...configParse.data,
         };
+
+        const gstin = String(finalValue.gstin || '').trim().toUpperCase();
+        const pan = String(finalValue.pan || '').trim().toUpperCase();
+        const sellerStateCode = String(finalValue.sellerStateCode || '').trim();
+        if (gstin && pan && gstin.slice(2, 12) !== pan) {
+          res.status(400).json({
+            success: false,
+            message: 'Invalid store configuration parameters',
+            errors: [{ field: 'pan', message: 'PAN must match the PAN embedded in the GSTIN' }],
+          });
+          return;
+        }
+        finalValue.gstin = gstin;
+        finalValue.pan = pan;
+        finalValue.sellerStateCode = sellerStateCode;
+        const stateCodeForName = getIndianStateCodeByName(finalValue.sellerState);
+        if (sellerStateCode && !isKnownIndianStateCode(sellerStateCode)) {
+          res.status(400).json({
+            success: false,
+            message: 'Invalid store configuration parameters',
+            errors: [{ field: 'sellerStateCode', message: 'Seller state code must identify a supported Indian state or union territory' }],
+          });
+          return;
+        }
+        if (sellerStateCode && stateCodeForName && sellerStateCode !== stateCodeForName) {
+          res.status(400).json({
+            success: false,
+            message: 'Invalid store configuration parameters',
+            errors: [{ field: 'sellerStateCode', message: 'Seller state code does not match the configured seller state' }],
+          });
+          return;
+        }
+        if (gstin && sellerStateCode && gstin.slice(0, 2) !== sellerStateCode) {
+          res.status(400).json({
+            success: false,
+            message: 'Invalid store configuration parameters',
+            errors: [{ field: 'sellerStateCode', message: 'Seller state code must match the first two characters of the GSTIN' }],
+          });
+          return;
+        }
       } else {
         const existing = await SettingsModel.findOne({ key }).lean();
         previousSafeValue = existing?.value ?? null;
@@ -266,7 +328,8 @@ export class SettingsController {
         { new: true, upsert: true }
       );
 
-      const responseValue = key === 'store_config' ? sanitizeStoreConfigForResponse(setting.value) : setting.value;
+      const responseValue = key === 'store_config' ? sanitizeStoreConfigForAdmin(setting.value) : setting.value;
+      const auditResponseValue = key === 'store_config' ? sanitizeStoreConfigForResponse(setting.value) : responseValue;
 
       // Record critical audit log for security settings modification (never log secret fields)
       try {
@@ -280,7 +343,7 @@ export class SettingsController {
             description: `Updated configuration settings for: ${key}`,
             before: key === 'store_config' ? previousSafeValue : undefined,
             after: key === 'store_config'
-              ? responseValue
+              ? auditResponseValue
               : {
                 key,
                 updatedFields: typeof finalValue === 'object' && finalValue !== null ? Object.keys(finalValue) : [key],
@@ -295,6 +358,20 @@ export class SettingsController {
       res.status(200).json({ success: true, data: responseValue });
     } catch {
       res.status(500).json({ success: false, message: 'Failed to update setting' });
+    }
+  }
+
+  public async getAdminStoreConfig(_req: Request, res: Response): Promise<void> {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Pragma', 'no-cache');
+    try {
+      const setting = await SettingsModel.findOne({ key: 'store_config' }).lean();
+      res.status(200).json({
+        success: true,
+        data: sanitizeStoreConfigForAdmin(setting?.value || DEFAULT_STORE_CONFIG),
+      });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to retrieve store configuration' });
     }
   }
 

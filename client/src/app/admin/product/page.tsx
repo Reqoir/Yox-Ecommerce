@@ -21,7 +21,6 @@ import {
   Sparkles,
   Layers,
   Images,
-  ExternalLink,
   GripVertical,
   ArrowLeft,
   ArrowRight,
@@ -182,6 +181,8 @@ export default function AdminProductPage() {
     sizeAndFit: '',
     materialAndCare: '',
     specifications: [] as { label: string; value: string }[],
+    hsnCode: '',
+    taxRatePercent: null as number | null,
     thumbnail: '',
     isFeatured: false,
     isActive: true,
@@ -389,6 +390,8 @@ export default function AdminProductPage() {
           label: row.label || '',
           value: row.value || '',
         })),
+        hsnCode: fullProduct.hsnCode || '',
+        taxRatePercent: typeof fullProduct.taxRatePercent === 'number' ? fullProduct.taxRatePercent : null,
         thumbnail: fullProduct.thumbnail || '',
         isFeatured: fullProduct.isFeatured,
         isActive: fullProduct.isActive,
@@ -618,6 +621,8 @@ export default function AdminProductPage() {
       specifications: formData.specifications
         .map((row) => ({ label: row.label.trim(), value: row.value.trim() }))
         .filter((row) => row.label && row.value),
+      hsnCode: formData.hsnCode.trim() || null,
+      taxRatePercent: formData.taxRatePercent,
       seoTitle: formData.seoTitle?.trim() || null,
       seoDescription: formData.seoDescription?.trim() || null,
       isFeatured: formData.isFeatured,
@@ -1541,6 +1546,44 @@ export default function AdminProductPage() {
                   </div>
 
                   {/* Optional Descriptions */}
+                  <div className="rounded-xl border bg-muted/15 p-4 space-y-3">
+                    <div>
+                      <h3 className="text-sm font-semibold">Invoice tax details</h3>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Leave the GST rate blank to use the store default. These values are saved with new orders.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="hsnCode">HSN code</Label>
+                        <Input
+                          id="hsnCode"
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={formData.hsnCode}
+                          onChange={(e) => setFormData({ ...formData, hsnCode: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                          placeholder="4 to 8 digits"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="taxRatePercent">Product GST rate (%)</Label>
+                        <Input
+                          id="taxRatePercent"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          value={formData.taxRatePercent ?? ''}
+                          onChange={(e) => setFormData({
+                            ...formData,
+                            taxRatePercent: e.target.value === '' ? null : Number(e.target.value),
+                          })}
+                          placeholder="Use store default"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="grid gap-2">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="shortDescription">Short Description <span className="text-xs text-muted-foreground font-normal">(Optional)</span></Label>

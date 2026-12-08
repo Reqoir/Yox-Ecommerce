@@ -14,6 +14,7 @@ import { CheckoutSummaryResponseDTO } from '../dtos/checkout.dto';
 import { CartItemResponseDTO } from '../../../cart/application/dtos/cart.dto';
 import {
   computeAuthoritativeTotalsPaise,
+  allocateLineDiscountsPaise,
   loadActiveOffersSafe,
   loadStoreCheckoutConfig,
   resolveAutomaticOfferDiscount,
@@ -41,7 +42,7 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
 
     const enrichedItems: CartItemResponseDTO[] = [];
     const activeOffers = this.variantRepo && this.productRepo ? await loadActiveOffersSafe(this.offerRepo) : [];
-    let automaticDiscount = 0;
+    const automaticDiscountsPaise: number[] = [];
     for (const item of cart.items) {
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
         throw new Error('Cart item quantity must be a positive integer');
@@ -55,6 +56,8 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
       let size: string | undefined;
       let stock: number | undefined;
       let comparePrice: number | null | undefined;
+      let taxRatePercent: number | null = null;
+      let automaticDiscountPaise = 0;
       // SEC-CRIT-002: Prefer live database variant price whenever variantRepo is available
       let authoritativePrice = item.price;
 
@@ -80,12 +83,14 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
                 if (!image && product.thumbnail) {
                   image = product.thumbnail;
                 }
+                taxRatePercent = typeof product.taxRatePercent === 'number' ? product.taxRatePercent : null;
                 const auto = resolveAutomaticOfferDiscount(
                   authoritativePrice,
                   { productId: variant.productId, categoryId: product.categoryId, brandId: product.brandId },
                   activeOffers
                 );
-                automaticDiscount += auto.unitDiscount * item.quantity;
+                const lineGross = Number((authoritativePrice * item.quantity).toFixed(2));
+                automaticDiscountPaise = toPaise(Math.min(lineGross, auto.unitDiscount * item.quantity));
               }
             }
           }
@@ -95,6 +100,8 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
       }
 
       const lineSubtotal = Number((authoritativePrice * item.quantity).toFixed(2));
+      automaticDiscountPaise = Math.min(toPaise(lineSubtotal), automaticDiscountPaise);
+      automaticDiscountsPaise.push(automaticDiscountPaise);
       enrichedItems.push({
         variantId: item.variantId,
         productId,
@@ -108,20 +115,34 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
         comparePrice,
         quantity: item.quantity,
         subtotal: lineSubtotal,
+        taxRatePercent,
       });
     }
 
-    const subtotalPaise = toPaise(enrichedItems.reduce((sum, i) => sum + i.subtotal, 0));
-    const discountPaise = Math.min(
-      subtotalPaise,
-      Math.max(0, toPaise((cart.discountAmount || 0) + automaticDiscount))
+    const itemSubtotalsPaise = enrichedItems.map((item) => toPaise(item.subtotal));
+    const subtotalPaise = itemSubtotalsPaise.reduce((sum, value) => sum + value, 0);
+    const lineEligibleAfterAutomaticDiscount = itemSubtotalsPaise.map((subtotal, index) =>
+      Math.max(0, subtotal - (automaticDiscountsPaise[index] || 0))
     );
+    const automaticDiscountTotalPaise = automaticDiscountsPaise.reduce((sum, value) => sum + value, 0);
+    const couponDiscountPaise = Math.min(
+      lineEligibleAfterAutomaticDiscount.reduce((sum, value) => sum + value, 0),
+      Math.max(0, toPaise(cart.discountAmount || 0))
+    );
+    const couponDiscountsPaise = allocateLineDiscountsPaise(lineEligibleAfterAutomaticDiscount, couponDiscountPaise);
+    const lineDiscountsPaise = automaticDiscountsPaise.map((amount, index) => amount + (couponDiscountsPaise[index] || 0));
+    const discountPaise = Math.min(subtotalPaise, automaticDiscountTotalPaise + couponDiscountPaise);
 
     const storeConfig = await loadStoreCheckoutConfig(this.getStoreConfig);
     const totals = computeAuthoritativeTotalsPaise({
       subtotalPaise,
       discountPaise,
       storeConfig,
+      taxableItems: enrichedItems.map((item, index) => ({
+        subtotalPaise: itemSubtotalsPaise[index],
+        discountPaise: lineDiscountsPaise[index],
+        taxRatePercent: item.taxRatePercent,
+      })),
     });
 
     return {

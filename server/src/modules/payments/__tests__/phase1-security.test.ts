@@ -21,7 +21,16 @@ jest.mock('../../audit-logs/application/services/audit-log.service', () => ({
   AuditLogService: {
     getInstance: jest.fn(() => ({
       record: jest.fn(async () => null),
+      recordCritical: jest.fn(async () => null),
     })),
+  },
+}));
+
+jest.mock('../../invoices/application/services/invoice.service', () => ({
+  InvoiceService: {
+    getExistingInvoice: jest.fn(async () => null),
+    getOrIssueInvoiceForOrder: jest.fn(async () => null),
+    issueCreditNoteForOrder: jest.fn(async () => null),
   },
 }));
 import { Order } from '../../orders/domain/entities/order.entity';
@@ -1355,7 +1364,7 @@ describe('Phase 1: Payment & Financial Security Remediation Suite', () => {
 
     const mockRzpService: any = {
       createRefund: jest.fn(async () => {
-        throw new Error('Gateway 500 timeout');
+        throw new Error('Gateway rejected refund: bad request');
       }),
     };
 

@@ -41,7 +41,7 @@ const bootstrap = async (): Promise<void> => {
   const app = createApp();
 
   // ── 5. Start HTTP server ──────────────────────────────────────────────────
-  const server = app.listen(env.PORT, () => {
+  const server = app.listen(env.PORT, '127.0.0.1', () => {
     logger.info(
       {
         port: env.PORT,

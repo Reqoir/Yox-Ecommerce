@@ -57,6 +57,33 @@ const CODE_TO_STATE_NAME: Record<string, string> = Object.values(STATE_NAME_TO_C
   },
   {} as Record<string, string>
 );
+CODE_TO_STATE_NAME['97'] = 'Other Territory';
+
+const GSTIN_CHECKSUM_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+export function hasValidGstinChecksum(gstin?: string | null): boolean {
+  const value = typeof gstin === 'string' ? gstin.trim().toUpperCase() : '';
+  if (!/^[0-9A-Z]{15}$/.test(value)) return false;
+
+  let sum = 0;
+  for (let index = 0; index < 14; index += 1) {
+    const valueAtIndex = GSTIN_CHECKSUM_ALPHABET.indexOf(value[index]);
+    if (valueAtIndex < 0) return false;
+    const product = valueAtIndex * (index % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+
+  return GSTIN_CHECKSUM_ALPHABET[(36 - (sum % 36)) % 36] === value[14];
+}
+
+export function getIndianStateCodeByName(stateName?: string | null): string | null {
+  if (typeof stateName !== 'string' || !stateName.trim()) return null;
+  return STATE_NAME_TO_CODE[stateName.trim().toLowerCase()]?.code || null;
+}
+
+export function isKnownIndianStateCode(stateCode?: string | null): boolean {
+  return typeof stateCode === 'string' && Boolean(CODE_TO_STATE_NAME[stateCode.trim()]);
+}
 
 export function resolveStateAndCode(
   stateName?: string | null,

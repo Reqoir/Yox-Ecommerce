@@ -2,6 +2,15 @@ import { ProcessRefundUseCase } from '../application/use-cases/refund.use-cases'
 import { Return } from '../../returns/domain/entities/return.entity';
 import { Payment, Refund } from '../domain/entities/payment.entity';
 
+jest.mock('../../invoices/application/services/invoice.service', () => ({
+  InvoiceService: {
+    getExistingInvoice: jest.fn(async () => ({ invoiceNumber: 'YOX-2026-27-000001' })),
+    getOrIssueInvoiceForOrder: jest.fn(async () => ({ invoiceNumber: 'YOX-2026-27-000001' })),
+    issueCreditNoteForOrder: jest.fn(async () => ({ invoiceNumber: 'YOX-CN-2026-27-000001' })),
+  },
+}));
+import { InvoiceService } from '../../invoices/application/services/invoice.service';
+
 describe('Refund Use Case Unit Tests', () => {
   let mockRefundRepo: any;
   let mockPaymentRepo: any;
@@ -117,5 +126,10 @@ describe('Refund Use Case Unit Tests', () => {
     expect(result.status).toBe('COMPLETED');
     expect(result.gatewayRefundId).toBe('rfnd_gateway_001');
     expect(mockReturnRepo.save).toHaveBeenCalled();
+    expect(InvoiceService.issueCreditNoteForOrder).toHaveBeenCalledWith('ord-100', expect.objectContaining({
+      refundId: expect.any(String),
+      refundAmountRupees: 750,
+      returnedItem: { variantId: 'v-100', quantity: 1 },
+    }));
   });
 });

@@ -8,6 +8,14 @@ import { RazorpayService } from '../infrastructure/services/razorpay.service';
 import { Refund } from '../domain/entities/payment.entity';
 import { ApplicationError, ConflictError } from '@core/application/errors/application.error';
 
+jest.mock('../../invoices/application/services/invoice.service', () => ({
+  InvoiceService: {
+    getExistingInvoice: jest.fn(async () => ({ invoiceNumber: 'YOX-2026-27-000001' })),
+    getOrIssueInvoiceForOrder: jest.fn(async () => ({ invoiceNumber: 'YOX-2026-27-000001' })),
+    issueCreditNoteForOrder: jest.fn(async () => ({ invoiceNumber: 'YOX-CN-2026-27-000001' })),
+  },
+}));
+
 describe('Refund Crash-Consistency & Gateway Reconciliation (Failure Points A–F)', () => {
   let mockRefundRepo: any;
   let mockPaymentRepo: any;

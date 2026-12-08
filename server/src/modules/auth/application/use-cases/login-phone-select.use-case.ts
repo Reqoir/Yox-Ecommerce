@@ -11,6 +11,7 @@ import { IUserRepository } from '../../../users/domain/repositories/user.reposit
 import { IRoleRepository } from '../../../roles/domain/repositories/role.repository.interface';
 import { LoginPhoneSelectRequestDTO, SingleAccountLoginResponseDTO } from '../dtos/login-phone.dto';
 import { verifyAccessToken, signAccessToken, signRefreshToken } from '@shared/utils/jwt.helper';
+import { consumeSelectionTokenJti } from './login-phone.use-case';
 
 export class LoginPhoneSelectUseCase {
   constructor(
@@ -31,8 +32,19 @@ export class LoginPhoneSelectUseCase {
       throw ApiError.unauthorized('Account selection session has expired. Please verify your mobile number again.');
     }
 
-    if (payload.purpose !== 'phone_account_selection' || !Array.isArray(payload.candidateIds)) {
+    if (
+      payload.purpose !== 'phone_account_selection' ||
+      !Array.isArray(payload.candidateIds) ||
+      typeof payload.jti !== 'string' ||
+      !payload.jti.trim()
+    ) {
       throw ApiError.unauthorized('Invalid selection session. Please try again.');
+    }
+
+    // 1b. Atomically consume single-use selection jti
+    const consumed = await consumeSelectionTokenJti(payload.jti);
+    if (!consumed) {
+      throw ApiError.unauthorized('Account selection session has already been used or expired. Please verify your mobile number again.');
     }
 
     // 2. Validate that the selected userId was part of the verified candidates

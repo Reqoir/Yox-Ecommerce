@@ -78,7 +78,7 @@ export function Footer() {
     {
       city: "Mumbai (Flagship Experience Store)",
       mall: "YOX Fashion House, BKC",
-      address: config.storeAddress || "Plot C-59, G Block, Bandra Kurla Complex, Bandra East, Mumbai, Maharashtra 400051",
+      address: config.storeAddress || '',
       phone: config.supportPhone || "+91 98765 43210",
       hours: "10:30 AM – 9:30 PM (All 7 Days)",
     },

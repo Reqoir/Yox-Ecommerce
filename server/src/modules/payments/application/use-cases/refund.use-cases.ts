@@ -20,6 +20,7 @@ import { RazorpayService } from '../../infrastructure/services/razorpay.service'
 import { ProcessRefundRequestDTO, RefundResponseDTO } from '../dtos/payment.dto';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { logger } from '@shared/logger/logger';
+import { InvoiceService } from '../../../invoices/application/services/invoice.service';
 import {
   calculateReturnRefundAmount,
   findOrderItem,
@@ -807,6 +808,58 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
       );
     }
 
+    let creditNoteNumber: string | null = null;
+    try {
+      const existingInvoice = await InvoiceService.getExistingInvoice(
+        order.id,
+        { isAdmin: true },
+        'TAX_INVOICE'
+      );
+      if (!existingInvoice) {
+        await InvoiceService.getOrIssueInvoiceForOrder(order.id, { isAdmin: true });
+      }
+
+      const returnedItem = returnEntity
+        ? findOrderItem(order.items, returnEntity.orderItemId)
+        : undefined;
+      if (returnEntity && !returnedItem?.variantId) {
+        throw new Error('Returned order item could not be matched to the saved order snapshot.');
+      }
+      const creditNote = await InvoiceService.issueCreditNoteForOrder(order.id, {
+        refundId: refund.id,
+        refundAmountRupees: finalRefundAmount,
+        reason: returnEntity?.reason || 'Refund processed',
+        ...(returnEntity && returnedItem?.variantId
+          ? { returnedItem: { variantId: returnedItem.variantId, quantity: returnEntity.quantity } }
+          : {}),
+      });
+      creditNoteNumber = creditNote?.invoiceNumber || null;
+    } catch (creditNoteError: any) {
+      logger.error(
+        {
+          err: creditNoteError?.message,
+          refundId: refund.id,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          gatewayRefundId,
+        },
+        '[CRITICAL FINANCIAL FOLLOW-UP] Refund completed, but its credit note could not be issued.'
+      );
+      try {
+        await AuditLogService.getInstance()?.recordCritical({
+          actorId: 'ADMIN',
+          actorRole: 'ADMIN',
+          action: 'REFUND_CREDIT_NOTE_FAILED',
+          resourceType: 'Payment',
+          resourceId: refund.id,
+          description: `Refund ${refund.id} completed, but its credit note could not be issued.`,
+          metadata: { orderId: order.id, gatewayRefundId, amount: finalRefundAmount, error: creditNoteError?.message },
+        });
+      } catch (auditErr: any) {
+        logger.error({ err: auditErr?.message, refundId: refund.id }, '[CRITICAL AUDIT RECOVERY] Failed to persist credit note recovery event.');
+      }
+    }
+
     // 8. Record critical financial audit log
     // Safe failure handling: If the audit log fails to persist after the gateway and database mutations succeed,
     // we log an emergency recovery alert with all transaction IDs rather than throwing 500,
@@ -829,6 +882,7 @@ export class ProcessRefundUseCase implements IUseCase<ProcessRefundRequestDTO | 
           refundId: refund.id,
           gatewayRefundId,
           amount: finalRefundAmount,
+          creditNoteNumber,
           orderId: order.id,
           orderNumber: order.orderNumber,
           paymentStatus: order.paymentStatus,

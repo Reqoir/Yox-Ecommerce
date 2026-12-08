@@ -4,7 +4,7 @@ import React, { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { SafeImage } from '@/components/ui/safe-image';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import {
   Package,
@@ -18,7 +18,6 @@ import {
   Loader2,
   FileText,
   X,
-  Check,
 } from 'lucide-react';
 import { ordersApi, BackendOrder } from '@/lib/api/orders';
 import { useCheckoutStore } from '@/store/useCheckoutStore';
@@ -28,7 +27,6 @@ import { invoicesApi } from '@/lib/api/invoices';
 import { toast } from 'sonner';
 
 function OrderSuccessContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const orderIdParam = searchParams?.get('orderId') || searchParams?.get('orderNumber') || '';
 
@@ -121,6 +119,16 @@ function OrderSuccessContent() {
   const isOnlinePayment = paymentMethod === 'RAZORPAY';
   const paymentStatus = order?.paymentStatus || (isOnlinePayment ? 'PAID' : 'PENDING');
   const items = order?.items || [];
+  const orderTaxRates = items
+    .map((item) => item.taxRatePercent ?? order?.pricingSnapshot?.taxRatePercent)
+    .filter((rate): rate is number => typeof rate === 'number')
+    .filter((rate, index, rates) => rates.indexOf(rate) === index);
+  const orderTaxRateLabel = orderTaxRates.length > 1
+    ? 'varies by product'
+    : orderTaxRates.length === 1
+      ? `${orderTaxRates[0]}%`
+      : '';
+  const hasTaxIncludedInOrder = orderTaxRates.some((rate) => rate > 0);
   const address = order?.shippingAddress;
 
   // Delivery estimation (prioritizes live Shiprocket delivery date)
@@ -333,14 +341,14 @@ function OrderSuccessContent() {
               {(order?.tax ?? 0) > 0 && (
                 <div className="flex justify-between">
                   <span>
-                    GST{order?.pricingSnapshot?.taxRatePercent != null ? ` (${order.pricingSnapshot.taxRatePercent}%)` : ''}
+                    GST{orderTaxRateLabel ? ` (${orderTaxRateLabel})` : ''}
                   </span>
                   <span className="font-bold text-gray-900">₹{order?.tax}</span>
                 </div>
               )}
-              {(order?.tax ?? 0) === 0 && order?.pricingSnapshot?.isTaxInclusive && (order?.pricingSnapshot?.taxRatePercent ?? 0) > 0 && (
+              {(order?.tax ?? 0) === 0 && order?.pricingSnapshot?.isTaxInclusive && hasTaxIncludedInOrder && (
                 <div className="flex justify-between text-gray-500">
-                  <span>GST included ({order.pricingSnapshot.taxRatePercent}%)</span>
+                  <span>GST included in product prices</span>
                   <span className="font-medium text-gray-700">Included in price</span>
                 </div>
               )}
@@ -421,7 +429,7 @@ function OrderSuccessContent() {
       <div className="hidden print:block w-full">
         <PrintableInvoice
           order={order}
-          mode={paymentStatus === 'PAID' ? 'TAX_INVOICE' : 'ORDER_CONFIRMATION'}
+          mode="ORDER_CONFIRMATION"
           fallbackOrderNumber={orderNumber}
           fallbackTotal={totalAmount}
           fallbackPaymentMethod={paymentMethod}

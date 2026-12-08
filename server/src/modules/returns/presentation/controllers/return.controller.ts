@@ -189,7 +189,29 @@ export class ReturnController {
 
   getAllReturns = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.getAllReturnsUseCase.execute(req.query);
+      const querySchema = z.object({
+        page: z.coerce.number().int().min(1).max(10000).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        status: z
+          .enum([
+            'REQUESTED',
+            'APPROVED',
+            'REJECTED',
+            'PICKUP_SCHEDULED',
+            'PICKED_UP',
+            'RECEIVED',
+            'INSPECTED',
+            'REFUND_INITIATED',
+            'REFUNDED',
+            'COMPLETED',
+            'CANCELLED',
+          ])
+          .optional(),
+        userId: z.string().trim().regex(/^[0-9a-fA-F]{24}$/).optional(),
+        orderId: z.string().trim().regex(/^[0-9a-fA-F]{24}$/).optional(),
+      });
+      const validQuery = validateRequest(req, querySchema, 'query');
+      const result = await this.getAllReturnsUseCase.execute(validQuery);
       ApiResponse.success(res, result, 'Returns list retrieved');
     } catch (error) {
       next(error);

@@ -155,17 +155,29 @@ export function calculateInvoiceAmounts(input: InvoiceCalcInput): InvoiceCalcOut
   });
   const totalRawSubtotal = rawItemSubtotals.reduce((s, v) => s + v, 0);
 
-  // Allocate order discount proportionally in integer paise so sum equals orderDiscountPaise
+  // Prefer the per-line discounts captured at checkout. Their allocation is
+  // financially significant when the invoice contains products with different GST rates.
+  const snapshotDiscounts = items.map((item) =>
+    typeof item.discount === 'number' && Number.isFinite(item.discount)
+      ? Math.max(0, toPaise(item.discount))
+      : null
+  );
+  const snapshotDiscountTotal = snapshotDiscounts.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const hasCompleteDiscountSnapshot = snapshotDiscounts.every((value) => value !== null);
+  const discountsMatchOrder = hasCompleteDiscountSnapshot && Math.abs(snapshotDiscountTotal - orderDiscountPaise) <= 1;
+
   let remainingDiscount = orderDiscountPaise;
-  const allocatedDiscounts = rawItemSubtotals.map((sub, idx) => {
-    if (orderDiscountPaise <= 0 || totalRawSubtotal <= 0) return 0;
-    if (idx === rawItemSubtotals.length - 1) {
-      return Math.min(sub, Math.max(0, remainingDiscount));
-    }
-    const share = Math.min(sub, Math.round((orderDiscountPaise * sub) / totalRawSubtotal));
-    remainingDiscount -= share;
-    return share;
-  });
+  const allocatedDiscounts = discountsMatchOrder
+    ? snapshotDiscounts.map((value) => value ?? 0)
+    : rawItemSubtotals.map((sub, idx) => {
+        if (orderDiscountPaise <= 0 || totalRawSubtotal <= 0) return 0;
+        if (idx === rawItemSubtotals.length - 1) {
+          return Math.min(sub, Math.max(0, remainingDiscount));
+        }
+        const share = Math.min(sub, Math.round((orderDiscountPaise * sub) / totalRawSubtotal));
+        remainingDiscount -= share;
+        return share;
+      });
 
   let totalTaxablePaise = 0;
   let totalCgstPaise = 0;

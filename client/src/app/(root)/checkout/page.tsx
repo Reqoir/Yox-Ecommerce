@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AddressSection } from '@/components/features/checkout/address-section';
@@ -25,6 +25,17 @@ function CheckoutContent() {
   const { isAuthenticated, user } = useAuthStore();
   const { config, fetchSettings, hasLoaded } = useStoreSettingsStore();
   const [checkingSettings, setCheckingSettings] = useState(!hasLoaded);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+
+  useEffect(() => {
+    if (mounted && !isAuthenticated) {
+      router.replace('/login?redirect=/checkout');
+    }
+  }, [mounted, isAuthenticated, router]);
 
   useEffect(() => {
     fetchSettings(true).finally(() => {
@@ -45,6 +56,15 @@ function CheckoutContent() {
   const userRoleUpper = typeof userRole === 'string' ? userRole.toUpperCase() : '';
   const isAdmin = userRoleUpper.includes('ADMIN') || (user?.permissions || []).includes('*');
   const isMaintenance = Boolean(config.maintenanceMode);
+
+  if (!mounted || !isAuthenticated) {
+    return (
+      <main className="w-full bg-slate-50 min-h-[70vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+        <p className="text-xs text-gray-500 font-medium tracking-wide">Redirecting to login...</p>
+      </main>
+    );
+  }
 
   if (checkingSettings && !hasLoaded) {
     return (

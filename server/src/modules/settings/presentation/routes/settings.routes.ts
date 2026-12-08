@@ -32,14 +32,15 @@ const settingsAuthGuard = async (req: Request, res: Response, next: NextFunction
 /**
  * Cache Guard:
  * - If the requested key is public:
- *   Execute Redis cacheMiddleware(600, 'settings').
+ *   Execute Redis cacheMiddleware(600, 'settings:v2') so cached responses from
+ *   the earlier, broader store_config projection cannot be served.
  * - If the key is NOT public:
  *   Never perform a shared cache lookup or write! Set 'Cache-Control: no-store, private'.
  */
 const settingsCacheMiddleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const { key } = req.params;
   if (PUBLIC_SETTINGS_KEYS.has(key)) {
-    await cacheMiddleware(600, 'settings')(req, res, next);
+    await cacheMiddleware(600, 'settings:v2')(req, res, next);
     return;
   }
   res.setHeader('Cache-Control', 'no-store, private');
@@ -48,6 +49,13 @@ const settingsCacheMiddleware = async (req: Request, res: Response, next: NextFu
 };
 
 // Admin-only Shiprocket configuration status (never returns credentials; never cached)
+router.get(
+  '/store-config/admin',
+  requireAuth,
+  requirePermission('manage_settings'),
+  controller.getAdminStoreConfig.bind(controller)
+);
+
 router.get(
   '/shiprocket-status',
   requireAuth,

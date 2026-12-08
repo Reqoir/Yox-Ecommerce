@@ -5,19 +5,20 @@
  */
 
 import mongoose from 'mongoose';
+import { createHash } from 'node:crypto';
 import { ForbiddenError } from '@core/application/errors/application.error';
 import { NotFoundError } from '@core/domain/errors/not-found.error';
 import { ValidationError } from '@core/domain/errors/validation.error';
 import { OrderRepository } from '../../../orders/infrastructure/repositories/order.repository';
 import { UserModel } from '../../../users/infrastructure/models/user.model';
-import { ProductModel } from '../../../products/infrastructure/models/product.model';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
 import { DEFAULT_STORE_CONFIG } from '../../../settings/presentation/controllers/settings.controller';
-import { InvoiceModel, IInvoiceDocument, InvoiceDocumentType } from '../../infrastructure/models/invoice.model';
+import { InvoiceModel, IInvoiceDocument, IInvoiceLineItem, InvoiceDocumentType } from '../../infrastructure/models/invoice.model';
 import { InvoiceCounterModel } from '../../infrastructure/models/invoice-counter.model';
 import { determinePlaceOfSupply, resolveStateAndCode } from './indian-states.util';
 import { calculateInvoiceAmounts } from './invoice-calculation.service';
 import { InvoicePdfService } from './invoice-pdf.service';
+import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 
 export function getIndianFinancialYear(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -136,11 +137,11 @@ export class InvoiceService {
     const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
     const cfg = { ...DEFAULT_STORE_CONFIG, ...(storeSetting?.value || {}) } as any;
 
-    const legalName = String(cfg.legalName || cfg.storeName || '').trim();
-    const sellerAddress = String(cfg.storeAddress || '').trim();
+    const legalName = String(storeSetting?.value?.legalName || '').trim();
+    const sellerAddress = String(storeSetting?.value?.storeAddress || '').trim();
     if (!legalName || !sellerAddress) {
       throw new ValidationError(
-        'Store business identity (name and registered address) must be configured in Store Settings before issuing a tax invoice.'
+        'Legal company name and registered business address must be configured in Store Settings before issuing a tax invoice.'
       );
     }
 
@@ -152,23 +153,6 @@ export class InvoiceService {
     });
 
     const shippingLoc = resolveStateAndCode(order.shippingAddress?.state);
-
-    // Resolve product HSN / per-product GST overrides if available
-    const productIds = Array.from(
-      new Set((order.items || []).map((i) => i.productId).filter((id) => /^[0-9a-fA-F]{24}$/.test(String(id))))
-    );
-    const productMetaById = new Map<string, { hsnCode?: string | null; taxRatePercent?: number | null }>();
-    if (productIds.length > 0 && mongoose.connection.readyState === 1) {
-      const products = await ProductModel.find({ _id: { $in: productIds } })
-        .select('_id hsnCode taxRatePercent')
-        .lean();
-      for (const p of products as any[]) {
-        productMetaById.set(p._id.toString(), {
-          hsnCode: p.hsnCode || null,
-          taxRatePercent: typeof p.taxRatePercent === 'number' ? p.taxRatePercent : null,
-        });
-      }
-    }
 
     // Resolve buyer email
     let buyerEmail: string | null = null;
@@ -196,7 +180,6 @@ export class InvoiceService {
       isTaxInclusive,
       defaultTaxRatePercent: defaultTaxRate,
       supplyType: pos.supplyType,
-      productMetaById,
     });
 
     const issuedAt = new Date();
@@ -270,7 +253,21 @@ export class InvoiceService {
         terms: String(cfg.invoiceTerms || DEFAULT_STORE_CONFIG.invoiceTerms),
       });
 
-      return created.toObject() as IInvoiceDocument;
+      const invoice = created.toObject() as IInvoiceDocument;
+      try {
+        await AuditLogService.getInstance()?.recordCritical({
+          actorId: actor.userId || 'SYSTEM',
+          actorRole: actor.isAdmin ? 'ADMIN' : actor.userId ? 'CUSTOMER' : 'SYSTEM',
+          action: 'TAX_INVOICE_ISSUED',
+          resourceType: 'Invoice',
+          resourceId: invoice.invoiceNumber,
+          description: `Issued Tax Invoice ${invoice.invoiceNumber} for order ${invoice.orderNumber}`,
+          after: { orderId: invoice.orderId, invoiceNumber: invoice.invoiceNumber, issuedAt },
+        });
+      } catch (auditError: any) {
+        console.error('[InvoiceAudit] Failed to record tax invoice issuance:', auditError?.message);
+      }
+      return invoice;
     } catch (err: any) {
       // Concurrency protection: if another request just created the invoice for this order, return it
       if (err?.code === 11000) {
@@ -298,21 +295,45 @@ export class InvoiceService {
       throw new NotFoundError('Requested invoice document has not been issued for this order.');
     }
 
-    const { buffer, checksumSha256 } = await InvoicePdfService.generatePdfBuffer(invoice);
-
-    if (!invoice.pdfChecksum) {
-      await InvoiceModel.updateOne(
-        { _id: invoice._id, pdfChecksum: null },
-        { $set: { pdfChecksum: checksumSha256 } }
-      ).catch(() => {});
+    const persisted = await InvoiceModel.findById(invoice._id).select('+pdfData').lean();
+    const storedPdf = persisted?.pdfData
+      ? Buffer.isBuffer(persisted.pdfData)
+        ? persisted.pdfData
+        : Buffer.from((persisted.pdfData as any).buffer || persisted.pdfData)
+      : null;
+    if (storedPdf) {
+      const actualChecksum = createHash('sha256').update(storedPdf).digest('hex');
+      if (persisted?.pdfChecksum && persisted.pdfChecksum !== actualChecksum) {
+        throw new ValidationError('Stored invoice PDF failed its integrity check. Contact support.');
+      }
+      return { invoice, buffer: storedPdf };
     }
 
-    return { invoice, buffer };
+    const generated = await InvoicePdfService.generatePdfBuffer(invoice);
+    await InvoiceModel.updateOne(
+      { _id: invoice._id, $or: [{ pdfData: null }, { pdfData: { $exists: false } }] },
+      { $set: { pdfData: generated.buffer, pdfChecksum: generated.checksumSha256 } }
+    ).catch(() => {});
+    const winner = await InvoiceModel.findById(invoice._id).select('+pdfData').lean();
+    const winnerBytes = winner?.pdfData
+      ? Buffer.isBuffer(winner.pdfData)
+        ? winner.pdfData
+        : Buffer.from((winner.pdfData as any).buffer || winner.pdfData)
+      : generated.buffer;
+    if (winner?.pdfChecksum && createHash('sha256').update(winnerBytes).digest('hex') !== winner.pdfChecksum) {
+      throw new ValidationError('Stored invoice PDF failed its integrity check. Contact support.');
+    }
+    return { invoice, buffer: winnerBytes };
   }
 
   public static async issueCreditNoteForOrder(
     orderId: string,
-    options: { refundId?: string; refundAmountRupees?: number; reason?: string } = {}
+    options: {
+      refundId?: string;
+      refundAmountRupees?: number;
+      reason?: string;
+      returnedItem?: { variantId: string; quantity: number };
+    } = {}
   ): Promise<IInvoiceDocument | null> {
     const parent = await InvoiceModel.findOne({ orderId, documentType: 'TAX_INVOICE' });
     if (!parent) return null;
@@ -326,10 +347,21 @@ export class InvoiceService {
     if (existingCn) return existingCn as unknown as IInvoiceDocument;
 
     const parentTotalPaise = Number(parent.summary?.grandTotalPaise || 0);
-    const requestedPaise =
-      typeof options.refundAmountRupees === 'number' && options.refundAmountRupees > 0
-        ? Math.min(parentTotalPaise, Math.round(options.refundAmountRupees * 100))
-        : parentTotalPaise;
+    if (parentTotalPaise <= 0) {
+      throw new ValidationError('Cannot issue a credit note for an invoice with no refundable total.');
+    }
+    if (
+      options.refundAmountRupees !== undefined &&
+      (!Number.isFinite(options.refundAmountRupees) || options.refundAmountRupees <= 0)
+    ) {
+      throw new ValidationError('Credit note amount must be a positive number.');
+    }
+    const requestedPaise = options.refundAmountRupees === undefined
+      ? parentTotalPaise
+      : Math.round(options.refundAmountRupees * 100);
+    if (requestedPaise > parentTotalPaise) {
+      throw new ValidationError('Credit note amount cannot exceed the original Tax Invoice total.');
+    }
 
     // Atomically reserve refundable balance on a dedicated ledger key so concurrent partial refunds cannot exceed parentTotalPaise
     const ledgerKey = `CN_RESERVED:${parent.invoiceNumber}`;
@@ -349,58 +381,98 @@ export class InvoiceService {
       );
     }
 
-    const ratio = parentTotalPaise > 0 ? requestedPaise / parentTotalPaise : 1;
-    const scalePaise = (p: number) => Math.round((p || 0) * ratio);
-
-    const cnLineItems = (parent.lineItems || []).map((item) => {
-      const taxableValuePaise = scalePaise(item.taxableValuePaise);
-      const cgstPaise = scalePaise(item.cgstPaise);
-      const sgstPaise = scalePaise(item.sgstPaise);
-      const igstPaise = scalePaise(item.igstPaise);
-      return {
-        ...item,
-        unitPricePaise: scalePaise(item.unitPricePaise),
-        discountPaise: scalePaise(item.discountPaise),
-        taxableValuePaise,
-        cgstPaise,
-        sgstPaise,
-        igstPaise,
-        lineTotalPaise: taxableValuePaise + cgstPaise + sgstPaise + igstPaise,
-      };
-    });
-
-    const totalTaxablePaise = cnLineItems.reduce((s, i) => s + i.taxableValuePaise, 0);
-    const totalCgstPaise = cnLineItems.reduce((s, i) => s + i.cgstPaise, 0);
-    const totalSgstPaise = cnLineItems.reduce((s, i) => s + i.sgstPaise, 0);
-    const totalIgstPaise = cnLineItems.reduce((s, i) => s + i.igstPaise, 0);
-    const totalTaxPaise = totalCgstPaise + totalSgstPaise + totalIgstPaise;
-    const shippingTotalPaise = scalePaise(parent.summary?.shippingTotalPaise || 0);
-
-    const { convertPaiseToIndianWords } = await import('./invoice-calculation.service');
-    const cnSummary = {
-      subtotalPaise: scalePaise(parent.summary?.subtotalPaise || 0),
-      discountPaise: scalePaise(parent.summary?.discountPaise || 0),
-      shippingTaxablePaise: shippingTotalPaise,
-      shippingCgstPaise: 0,
-      shippingSgstPaise: 0,
-      shippingIgstPaise: 0,
-      shippingTotalPaise,
-      totalTaxablePaise,
-      totalCgstPaise,
-      totalSgstPaise,
-      totalIgstPaise,
-      totalTaxPaise,
-      roundingAdjustmentPaise: requestedPaise - (totalTaxablePaise + totalTaxPaise + shippingTotalPaise),
-      grandTotalPaise: requestedPaise,
-      amountInWords: convertPaiseToIndianWords(requestedPaise),
-    };
-
-    const issuedAt = new Date();
-    const financialYear = getIndianFinancialYear(issuedAt);
-    const prefix = parent.invoiceNumber.split('-')[0] || 'YOX';
-    const creditNoteNumber = await this.nextInvoiceNumber('CREDIT_NOTE', prefix, financialYear);
-
     try {
+      const scalePaise = (amount: number, ratio: number) => Math.round((amount || 0) * ratio);
+      let cnLineItems: IInvoiceLineItem[];
+      let shippingTotalPaise: number;
+      let subtotalPaise: number;
+      let discountPaise: number;
+
+      if (options.returnedItem) {
+        const quantity = Number(options.returnedItem.quantity);
+        if (!Number.isInteger(quantity) || quantity <= 0) {
+          throw new ValidationError('Returned item quantity must be a positive whole number.');
+        }
+        const parentItem = (parent.lineItems || []).find((item) => item.variantId === options.returnedItem?.variantId);
+        if (!parentItem || quantity > parentItem.quantity) {
+          throw new ValidationError('Returned item does not match the original invoice quantity.');
+        }
+
+        const quantityRatio = quantity / parentItem.quantity;
+        const expectedLineTotal = parentItem.lineTotalPaise * quantityRatio;
+        const creditedLineRatio = expectedLineTotal > 0
+          ? quantityRatio * Math.min(1, requestedPaise / expectedLineTotal)
+          : 0;
+        const scaleLine = (value: number) => scalePaise(value, creditedLineRatio);
+        const taxableValuePaise = scaleLine(parentItem.taxableValuePaise);
+        const cgstPaise = scaleLine(parentItem.cgstPaise);
+        const sgstPaise = scaleLine(parentItem.sgstPaise);
+        const igstPaise = scaleLine(parentItem.igstPaise);
+        const lineTotalPaise = taxableValuePaise + cgstPaise + sgstPaise + igstPaise;
+        cnLineItems = [{
+          ...parentItem,
+          quantity,
+          discountPaise: scaleLine(parentItem.discountPaise),
+          taxableValuePaise,
+          cgstPaise,
+          sgstPaise,
+          igstPaise,
+          lineTotalPaise,
+        }];
+        shippingTotalPaise = Math.max(0, requestedPaise - lineTotalPaise);
+        subtotalPaise = Math.round(parentItem.unitPricePaise * quantity);
+        discountPaise = scalePaise(parentItem.discountPaise, quantityRatio);
+      } else {
+        const ratio = requestedPaise / parentTotalPaise;
+        cnLineItems = (parent.lineItems || []).map((item) => {
+          const taxableValuePaise = scalePaise(item.taxableValuePaise, ratio);
+          const cgstPaise = scalePaise(item.cgstPaise, ratio);
+          const sgstPaise = scalePaise(item.sgstPaise, ratio);
+          const igstPaise = scalePaise(item.igstPaise, ratio);
+          return {
+            ...item,
+            unitPricePaise: scalePaise(item.unitPricePaise, ratio),
+            discountPaise: scalePaise(item.discountPaise, ratio),
+            taxableValuePaise,
+            cgstPaise,
+            sgstPaise,
+            igstPaise,
+            lineTotalPaise: taxableValuePaise + cgstPaise + sgstPaise + igstPaise,
+          };
+        });
+        shippingTotalPaise = scalePaise(parent.summary?.shippingTotalPaise || 0, ratio);
+        subtotalPaise = scalePaise(parent.summary?.subtotalPaise || 0, ratio);
+        discountPaise = scalePaise(parent.summary?.discountPaise || 0, ratio);
+      }
+
+      const totalTaxablePaise = cnLineItems.reduce((sum, item) => sum + item.taxableValuePaise, 0);
+      const totalCgstPaise = cnLineItems.reduce((sum, item) => sum + item.cgstPaise, 0);
+      const totalSgstPaise = cnLineItems.reduce((sum, item) => sum + item.sgstPaise, 0);
+      const totalIgstPaise = cnLineItems.reduce((sum, item) => sum + item.igstPaise, 0);
+      const totalTaxPaise = totalCgstPaise + totalSgstPaise + totalIgstPaise;
+      const { convertPaiseToIndianWords } = await import('./invoice-calculation.service');
+      const cnSummary = {
+        subtotalPaise,
+        discountPaise,
+        shippingTaxablePaise: shippingTotalPaise,
+        shippingCgstPaise: 0,
+        shippingSgstPaise: 0,
+        shippingIgstPaise: 0,
+        shippingTotalPaise,
+        totalTaxablePaise,
+        totalCgstPaise,
+        totalSgstPaise,
+        totalIgstPaise,
+        totalTaxPaise,
+        roundingAdjustmentPaise: requestedPaise - (totalTaxablePaise + totalTaxPaise + shippingTotalPaise),
+        grandTotalPaise: requestedPaise,
+        amountInWords: convertPaiseToIndianWords(requestedPaise),
+      };
+
+      const issuedAt = new Date();
+      const financialYear = getIndianFinancialYear(issuedAt);
+      const prefix = parent.invoiceNumber.split('-')[0] || 'YOX';
+      const creditNoteNumber = await this.nextInvoiceNumber('CREDIT_NOTE', prefix, financialYear);
       const cn = await InvoiceModel.create({
         invoiceNumber: creditNoteNumber,
         documentType: 'CREDIT_NOTE',
@@ -428,8 +500,21 @@ export class InvoiceService {
           : `Credit Note issued against Tax Invoice ${parent.invoiceNumber}.`,
       });
 
-      // Strictly preserve original Tax Invoice immutability — never mutate parent document
-      return cn.toObject() as unknown as IInvoiceDocument;
+      const creditNote = cn.toObject() as unknown as IInvoiceDocument;
+      try {
+        await AuditLogService.getInstance()?.recordCritical({
+          actorId: 'ADMIN',
+          actorRole: 'ADMIN',
+          action: 'CREDIT_NOTE_ISSUED',
+          resourceType: 'Invoice',
+          resourceId: creditNote.invoiceNumber,
+          description: `Issued Credit Note ${creditNote.invoiceNumber} for refund ${refundKey}`,
+          after: { orderId, refundId: refundKey, amountPaise: requestedPaise },
+        });
+      } catch (auditError: any) {
+        console.error('[InvoiceAudit] Failed to record credit note issuance:', auditError?.message);
+      }
+      return creditNote;
     } catch (err: any) {
       await InvoiceCounterModel.updateOne(
         { key: ledgerKey },

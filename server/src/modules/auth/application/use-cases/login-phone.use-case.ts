@@ -11,9 +11,39 @@ import { IUserRepository } from '../../../users/domain/repositories/user.reposit
 import { IRoleRepository } from '../../../roles/domain/repositories/role.repository.interface';
 import { User } from '../../../users/domain/entities/user.entity';
 import { LoginPhoneRequestDTO, LoginPhoneResponseDTO } from '../dtos/login-phone.dto';
-import { signAccessToken, signRefreshToken } from '@shared/utils/jwt.helper';
+import { signAccessToken, signRefreshToken, signShortLivedAccessToken } from '@shared/utils/jwt.helper';
+import { getRedisClient } from '@core/infrastructure/database/redis/client';
+import { env } from '@core/infrastructure/config/env';
 import { msg91OtpService } from '../../infrastructure/services/msg91-otp.service';
 import { ApiError } from '@shared/utils/api-error.util';
+
+const inMemorySelectionTokens = new Map<string, number>();
+
+export async function storeSelectionTokenJti(jti: string, ttlSeconds = 300): Promise<void> {
+  const redis = getRedisClient();
+  if (redis && redis.status === 'ready') {
+    await redis.set(`phone_select:${jti}`, '1', 'EX', ttlSeconds);
+    return;
+  }
+  if (env.NODE_ENV === 'production') {
+    throw ApiError.internal('Authentication session store unavailable. Please try again.');
+  }
+  inMemorySelectionTokens.set(jti, Date.now() + ttlSeconds * 1000);
+}
+
+export async function consumeSelectionTokenJti(jti: string): Promise<boolean> {
+  const redis = getRedisClient();
+  if (redis && redis.status === 'ready') {
+    const deleted = await redis.del(`phone_select:${jti}`);
+    return deleted === 1;
+  }
+  if (env.NODE_ENV === 'production') {
+    throw ApiError.internal('Authentication session store unavailable. Please try again.');
+  }
+  const expiresAt = inMemorySelectionTokens.get(jti);
+  inMemorySelectionTokens.delete(jti);
+  return typeof expiresAt === 'number' && expiresAt > Date.now();
+}
 
 export function maskEmail(email: string | null | undefined): string {
   if (!email || !email.includes('@')) return '';
@@ -99,12 +129,22 @@ export class LoginPhoneUseCase {
 
       user = await this.userRepository.create(newUser);
     } else if (customerAccounts.length > 1) {
-      // If multiple customer accounts found, prompt user to select which account to access
-      const selectionToken = signAccessToken({
-        phone: rawPhone,
-        purpose: 'phone_account_selection',
-        candidateIds: customerAccounts.map((u) => u.id),
-      });
+      // If multiple customer accounts found, issue a short-lived (5-min), single-use selection token
+      const jti = crypto.randomUUID();
+      await storeSelectionTokenJti(jti, 300);
+
+      const selectionToken = signShortLivedAccessToken(
+        {
+          sub: rawPhone,
+          email: '',
+          role: 'SELECTION',
+          phone: rawPhone,
+          purpose: 'phone_account_selection',
+          jti,
+          candidateIds: customerAccounts.map((u) => u.id),
+        },
+        '5m'
+      );
 
       return {
         multipleAccounts: true,

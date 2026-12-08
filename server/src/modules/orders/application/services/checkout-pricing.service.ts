@@ -122,10 +122,31 @@ export async function loadStoreCheckoutConfig(
   }
 }
 
+export function allocateLineDiscountsPaise(subtotalPaise: number[], requestedDiscountPaise: number): number[] {
+  const subtotals = subtotalPaise.map((value) => Math.max(0, Math.round(value)));
+  const total = subtotals.reduce((sum, value) => sum + value, 0);
+  const discount = Math.min(total, Math.max(0, Math.round(requestedDiscountPaise)));
+  let remaining = discount;
+
+  return subtotals.map((subtotal, index) => {
+    if (discount === 0 || total === 0 || subtotal === 0) return 0;
+    const share = index === subtotals.length - 1
+      ? Math.min(subtotal, remaining)
+      : Math.min(subtotal, remaining, Math.round((discount * subtotal) / total));
+    remaining -= share;
+    return share;
+  });
+}
+
 export function computeAuthoritativeTotalsPaise(params: {
   subtotalPaise: number;
   discountPaise: number;
   storeConfig: StoreCheckoutConfig;
+  taxableItems?: Array<{
+    subtotalPaise: number;
+    discountPaise?: number;
+    taxRatePercent?: number | null;
+  }>;
 }) {
   const subtotalPaise = Math.max(0, Math.round(params.subtotalPaise));
   const discountPaise = Math.min(subtotalPaise, Math.max(0, Math.round(params.discountPaise)));
@@ -140,13 +161,24 @@ export function computeAuthoritativeTotalsPaise(params: {
 
   const taxRatePercent = Math.max(0, Number(params.storeConfig.taxRatePercent) || 0);
   const isTaxInclusive = Boolean(params.storeConfig.isTaxInclusive);
-  const taxPaise = isTaxInclusive
-    ? 0
-    : Math.round((eligibleSubtotalPaise * taxRatePercent) / 100);
-  const includedTaxPaise =
-    isTaxInclusive && taxRatePercent > 0
-      ? Math.round((eligibleSubtotalPaise * taxRatePercent) / (100 + taxRatePercent))
-      : taxPaise;
+  const taxableItemSubtotals = params.taxableItems?.map((item) => Math.max(0, Math.round(item.subtotalPaise))) || [];
+  const hasExplicitLineDiscounts = Boolean(params.taxableItems?.length) &&
+    params.taxableItems?.every((item) => typeof item.discountPaise === 'number');
+  const allocatedDiscounts = hasExplicitLineDiscounts
+    ? params.taxableItems!.map((item) => Math.max(0, Math.round(item.discountPaise || 0)))
+    : allocateLineDiscountsPaise(taxableItemSubtotals, discountPaise);
+  const taxBases = params.taxableItems?.length
+    ? params.taxableItems.map((item, index) => ({
+        amountPaise: Math.max(0, taxableItemSubtotals[index] - allocatedDiscounts[index]),
+        ratePercent: Math.max(0, Number(item.taxRatePercent ?? taxRatePercent) || 0),
+      }))
+    : [{ amountPaise: eligibleSubtotalPaise, ratePercent: taxRatePercent }];
+  const calculatedTaxPaise = taxBases.reduce((sum, item) =>
+    sum + (isTaxInclusive
+      ? item.ratePercent > 0 ? item.amountPaise - Math.round((item.amountPaise * 100) / (100 + item.ratePercent)) : 0
+      : Math.round((item.amountPaise * item.ratePercent) / 100)), 0);
+  const taxPaise = isTaxInclusive ? 0 : calculatedTaxPaise;
+  const includedTaxPaise = isTaxInclusive ? calculatedTaxPaise : taxPaise;
   const totalAmountPaise = Math.max(0, eligibleSubtotalPaise + shippingResult.shippingChargePaise + taxPaise);
 
   return {
@@ -508,6 +540,11 @@ export class CheckoutPricingService {
       subtotalPaise: toPaise(subtotal),
       discountPaise: toPaise(automaticDiscount + couponDiscount),
       storeConfig,
+      taxableItems: resolvedLines.map((line) => ({
+        subtotalPaise: toPaise(line.snapshot.subtotal),
+        discountPaise: toPaise(line.snapshot.discount),
+        taxRatePercent: line.snapshot.taxRatePercent,
+      })),
     });
 
     return {

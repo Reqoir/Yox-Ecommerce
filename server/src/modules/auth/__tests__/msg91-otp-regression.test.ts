@@ -173,7 +173,7 @@ describe('MSG91 OTP Regression Test Suite — Phase 2 OTP Verification & Resend 
       } as any);
 
       // User registered with local 10-digit phone
-      const result = await msg91OtpService.verifyToken('valid_access_token_live', '8086564212');
+      const result = await msg91OtpService.verifyToken('valid_access_token_live_10digit', '8086564212');
       expect(result.verified).toBe(true);
       expect(result.identifier).toBe('918086564212');
     });
@@ -189,13 +189,14 @@ describe('MSG91 OTP Regression Test Suite — Phase 2 OTP Verification & Resend 
         { response: { data: '918086564212', type: 'success' }, label: 'data.data string' },
       ];
 
-      for (const tc of fieldTestCases) {
+      for (let i = 0; i < fieldTestCases.length; i++) {
+        const tc = fieldTestCases[i];
         global.fetch = jest.fn().mockResolvedValueOnce({
           ok: true,
           json: async () => tc.response,
         } as any);
 
-        const result = await msg91OtpService.verifyToken('token_test', '8086564212');
+        const result = await msg91OtpService.verifyToken(`token_test_${i}`, '8086564212');
         expect(result.verified).toBe(true);
         expect(result.identifier).toBe('918086564212');
       }
@@ -480,7 +481,7 @@ describe('MSG91 OTP Regression Test Suite — Phase 2 OTP Verification & Resend 
       await expect(
         useCase.execute({
           phone: '918086564212',
-          verificationToken: 'valid_token',
+          verificationToken: 'valid_token_admin_reject',
         })
       ).rejects.toThrow(
         'Administrative and staff accounts cannot authenticate via storefront mobile OTP. Please sign in via the Admin Portal using your work email and password.'
@@ -517,7 +518,7 @@ describe('MSG91 OTP Regression Test Suite — Phase 2 OTP Verification & Resend 
       await expect(
         useCase.execute({
           phone: '918086564212',
-          verificationToken: 'valid_token',
+          verificationToken: 'valid_token_staff_reject',
         })
       ).rejects.toThrow(
         'Administrative and staff accounts cannot authenticate via storefront mobile OTP. Please sign in via the Admin Portal using your work email and password.'

@@ -9,6 +9,7 @@ export interface OrderItemSnapshot {
   unitPrice: number;
   discount?: number;
   subtotal: number;
+  taxRatePercent?: number | null;
   weight?: number | null;
   color?: string;
   size?: string;

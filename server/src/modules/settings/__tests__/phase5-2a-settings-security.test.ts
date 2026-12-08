@@ -68,7 +68,15 @@ jest.mock('../../../presentation/http/middleware/require-auth.middleware', () =>
 const mockSettingsDb: Record<string, any> = {
   store_config: {
     key: 'store_config',
-    value: { storeName: "YOX Men's Fashion", supportEmail: 'support@yox.com' },
+    value: {
+      storeName: "YOX Men's Fashion",
+      legalName: 'YOX Fashion Private Limited',
+      gstin: '32AABCY9876Q1ZB',
+      pan: 'AABCY9876Q',
+      invoicePrefix: 'PRIVATE-PREFIX',
+      supportEmail: 'support@yox.com',
+      shiprocket: { password: 'must-not-return' },
+    },
   },
   internal_tax_secrets: {
     key: 'internal_tax_secrets',
@@ -78,8 +86,11 @@ const mockSettingsDb: Record<string, any> = {
 
 jest.mock('../infrastructure/models/settings.model', () => ({
   SettingsModel: {
-    findOne: jest.fn(async ({ key }: { key: string }) => {
-      return mockSettingsDb[key] || null;
+    findOne: jest.fn(({ key }: { key: string }) => {
+      const setting = mockSettingsDb[key] || null;
+      return Object.assign(Promise.resolve(setting), {
+        lean: jest.fn(async () => setting),
+      });
     }),
   },
 }));
@@ -137,6 +148,29 @@ describe('SEC-501: Settings Cache Authorization & Protection', () => {
     expect(res2.headers.get('x-cache')).toBe('HIT');
     const body: any = await res2.json();
     expect(body.data.storeName).toBe("YOX Men's Fashion");
+  });
+
+  it('keeps PAN and configured invoice identity out of the public config and protects the full admin view', async () => {
+    currentMockUser = null;
+    const publicResponse = await fetch(`${baseUrl}/store_config`);
+    const publicBody: any = await publicResponse.json();
+    expect(publicResponse.status).toBe(200);
+    expect(publicBody.data.pan).toBe('');
+    expect(publicBody.data.gstin).toBe('');
+    expect(publicBody.data.legalName).toBe('');
+    expect(publicBody.data.invoicePrefix).not.toBe('PRIVATE-PREFIX');
+
+    const denied = await fetch(`${baseUrl}/store-config/admin`);
+    expect(denied.status).toBe(401);
+
+    currentMockUser = { id: 'admin-1', email: 'admin@yox.com', role: 'admin' };
+    const adminResponse = await fetch(`${baseUrl}/store-config/admin`);
+    const adminBody: any = await adminResponse.json();
+    expect(adminResponse.status).toBe(200);
+    expect(adminResponse.headers.get('cache-control')).toContain('no-store');
+    expect(adminBody.data.pan).toBe('AABCY9876Q');
+    expect(adminBody.data.invoicePrefix).toBe('PRIVATE-PREFIX');
+    expect(adminBody.data.shiprocket).toBeUndefined();
   });
 
   it('3. Administrator with manage_settings retrieves internal setting (200 OK with no-store headers)', async () => {

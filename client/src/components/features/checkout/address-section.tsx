@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import { MapPin, Plus, CheckCircle2, Home, Briefcase, Trash2, X, Loader2 } from 'lucide-react';
 import { useCheckoutStore, Address } from '@/store/useCheckoutStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from 'sonner';
 import { COUNTRY_CODES, getCountryByCode, formatPhoneNumber } from '@/lib/country-codes';
 import { getApiErrorMessage } from '@/lib/utils';
 
 export function AddressSection() {
+  const { isAuthenticated } = useAuthStore();
   const {
     addresses,
     selectedAddressId,
@@ -69,8 +71,10 @@ export function AddressSection() {
   };
 
   useEffect(() => {
-    fetchAddresses();
-  }, [fetchAddresses]);
+    if (isAuthenticated) {
+      fetchAddresses();
+    }
+  }, [isAuthenticated, fetchAddresses]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

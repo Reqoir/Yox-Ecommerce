@@ -18,6 +18,7 @@ export interface ShiprocketOrderItem {
   selling_price: number;
   discount?: number;
   tax?: number;
+  hsn?: string | number;
 }
 
 export interface CreateShiprocketOrderParams {
@@ -280,14 +281,14 @@ export class ShiprocketService {
       billing_email: params.customerEmail || 'orders@yox.com',
       billing_phone: phone,
       shipping_is_billing: true,
-      order_items: params.items.map((item) => ({
+      order_items: params.items.map((item: any) => ({
         name: item.name || 'Apparel Item',
         sku: item.sku || 'SKU-GEN',
         units: Math.max(1, item.units || 1),
         selling_price: Math.max(1, item.selling_price || 1),
         discount: item.discount || 0,
         tax: item.tax || 0,
-        hsn: 6203,
+        hsn: String(item.hsn || item.hsnCode || '').trim(),
       })),
       payment_method: params.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
       sub_total: Math.max(1, params.subtotal),

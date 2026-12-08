@@ -30,6 +30,7 @@ export interface CheckoutQuoteItemDTO {
   discount: number;
   subtotal: number;
   total: number;
+  taxRatePercent?: number | null;
 }
 
 export interface CheckoutQuoteDTO {
@@ -87,6 +88,7 @@ export class QuoteCheckoutUseCase implements IUseCase<CheckoutQuoteInput, Checko
         discount: i.discount,
         subtotal: i.subtotal,
         total: Number(Math.max(0, i.subtotal - i.discount).toFixed(2)),
+        taxRatePercent: i.taxRatePercent,
       })),
       totalItems: pricing.items.reduce((sum, i) => sum + i.quantity, 0),
       subtotal: pricing.subtotal,

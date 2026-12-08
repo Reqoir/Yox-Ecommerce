@@ -33,6 +33,7 @@ export interface CartItemResponseDTO {
   comparePrice?: number | null;
   quantity: number;
   subtotal: number;
+  taxRatePercent?: number | null;
 }
 
 export interface CartResponseDTO {

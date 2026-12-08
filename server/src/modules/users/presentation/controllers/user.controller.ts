@@ -4,6 +4,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { GetProfileUseCase } from '../../application/use-cases/get-profile.use-case';
 import { UpdateProfileUseCase } from '../../application/use-cases/update-profile.use-case';
 import { ApiResponse } from '@shared/utils/api-response.util';
@@ -189,7 +190,19 @@ export class UserController {
   public getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { canManageUsers } = await this.getActorContext(req.user);
-      const query = { ...req.query };
+      const querySchema = z.object({
+        page: z.coerce.number().int().min(1).max(10000).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        sort: z.enum(['createdAt', 'updatedAt', 'fullName', 'email', 'status', 'lastLogin']).optional(),
+        order: z.enum(['asc', 'desc']).optional(),
+        search: z.string().trim().max(120).optional(),
+        roleId: z.string().trim().max(64).optional(),
+        status: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE', 'DELETED', 'all']).optional(),
+        userType: z.enum(['customer', 'staff', 'all']).optional(),
+        deletedOnly: z.enum(['true', 'false']).optional(),
+        includeDeleted: z.enum(['true', 'false']).optional(),
+      });
+      const query = validateRequest(req, querySchema, 'query') as Record<string, any>;
       if (!canManageUsers) {
         // Staff with only view_staff or manage_staff cannot list customer PII
         query.userType = 'staff';

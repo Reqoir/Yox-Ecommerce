@@ -30,6 +30,8 @@ export interface Product {
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
   specifications?: { label: string; value: string }[];
+  hsnCode?: string | null;
+  taxRatePercent?: number | null;
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;
@@ -54,6 +56,8 @@ export interface CreateProductDTO {
   sizeAndFit?: string | null;
   materialAndCare?: string | null;
   specifications?: { label: string; value: string }[];
+  hsnCode?: string | null;
+  taxRatePercent?: number | null;
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;

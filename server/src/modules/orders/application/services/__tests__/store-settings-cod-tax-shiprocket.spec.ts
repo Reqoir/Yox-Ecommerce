@@ -1,6 +1,6 @@
 import http from 'node:http';
 import express from 'express';
-import { CheckoutPricingService } from '../checkout-pricing.service';
+import { CheckoutPricingService, computeAuthoritativeTotalsPaise, DEFAULT_STORE_CHECKOUT_CONFIG } from '../checkout-pricing.service';
 import { PlaceOrderUseCase } from '../../use-cases/order.use-cases';
 import { CreateRazorpayOrderUseCase } from '../../../../payments/application/use-cases/payment.use-cases';
 import { QuoteCheckoutUseCase } from '../../../../checkout/application/use-cases/quote-checkout.use-case';
@@ -30,6 +30,8 @@ describe('Store Settings Audit: COD Limits, Tax/GST Transparency & Settings Secu
     freeShippingThreshold?: number;
     standardShippingFee?: number;
     couponDiscount?: number;
+    productTaxRatePercent?: number | null;
+    hsnCode?: string | null;
   }) {
     const variantRepo: any = {
       findById: jest.fn(async (id: string) => ({
@@ -54,6 +56,8 @@ describe('Store Settings Audit: COD Limits, Tax/GST Transparency & Settings Secu
         brandId: 'brand-1',
         isActive: true,
         thumbnail: '/images/products/shirts/shirt-1.webp',
+        taxRatePercent: opts.productTaxRatePercent ?? null,
+        hsnCode: opts.hsnCode ?? null,
       })),
     };
     const couponOffer = opts.couponDiscount
@@ -277,6 +281,59 @@ describe('Store Settings Audit: COD Limits, Tax/GST Transparency & Settings Secu
   });
 
   describe('2. Tax & GST Consistency Across Cart, Summary, Quote & Order Snapshot', () => {
+    it('applies each product GST rate before calculating exclusive or inclusive checkout tax', () => {
+      const lines = [
+        { subtotalPaise: 100000, discountPaise: 10000, taxRatePercent: 5 },
+        { subtotalPaise: 200000, discountPaise: 20000, taxRatePercent: 12 },
+      ];
+      const exclusive = computeAuthoritativeTotalsPaise({
+        subtotalPaise: 300000,
+        discountPaise: 30000,
+        storeConfig: { ...DEFAULT_STORE_CHECKOUT_CONFIG, isTaxInclusive: false, taxRatePercent: 18 },
+        taxableItems: lines,
+      });
+      expect(exclusive.taxPaise).toBe(26100);
+      expect(exclusive.totalAmountPaise).toBe(296100);
+
+      const inclusive = computeAuthoritativeTotalsPaise({
+        subtotalPaise: 300000,
+        discountPaise: 30000,
+        storeConfig: { ...DEFAULT_STORE_CHECKOUT_CONFIG, isTaxInclusive: true, taxRatePercent: 18 },
+        taxableItems: lines,
+      });
+      expect(inclusive.taxPaise).toBe(0);
+      expect(inclusive.includedTaxPaise).toBe(23572);
+      expect(inclusive.totalAmountPaise).toBe(270000);
+    });
+
+    it('uses the product override consistently in cart, summary, quote, and the saved order snapshot', async () => {
+      const deps = makeCheckoutDeps({
+        variantPrice: 1000,
+        isTaxInclusive: false,
+        taxRatePercent: 18,
+        productTaxRatePercent: 5,
+        hsnCode: '6205',
+      });
+      const cart = await new GetCartUseCase(
+        deps.cartRepo, deps.variantRepo, deps.productRepo, deps.offerRepo, deps.getStoreConfig
+      ).execute('user-1');
+      const summary = await new GetCheckoutSummaryUseCase(
+        deps.cartRepo, deps.variantRepo, deps.productRepo, deps.offerRepo, deps.getStoreConfig
+      ).execute('user-1');
+      const quote = await new QuoteCheckoutUseCase(deps.cartRepo, deps.pricingService).execute({ userId: 'user-1' });
+      const order = await deps.placeOrder.execute({
+        userId: 'user-1',
+        data: { addressId: 'addr-1', paymentMethod: 'COD' },
+      });
+
+      expect(cart.taxAmount).toBe(50);
+      expect(summary.taxAmount).toBe(50);
+      expect(quote.tax).toBe(50);
+      expect(quote.items[0].taxRatePercent).toBe(5);
+      expect(order.tax).toBe(50);
+      expect(order.items[0]).toEqual(expect.objectContaining({ hsnCode: '6205', taxRatePercent: 5 }));
+    });
+
     it('computes identical exclusive and inclusive GST rate & amounts without double taxation', async () => {
       // Exclusive 18% on ₹3,999 -> tax ₹719.82, total ₹4,718.82
       const excl = makeCheckoutDeps({ variantPrice: 3999, isTaxInclusive: false, taxRatePercent: 18 });
@@ -315,10 +372,18 @@ describe('Store Settings Audit: COD Limits, Tax/GST Transparency & Settings Secu
     it('strips shiprocket credentials from public store_config and enforces manage_settings on shiprocket-status & updates', async () => {
       const sanitized = sanitizeStoreConfigForResponse({
         storeName: 'YOX',
+        legalName: 'YOX Private Limited',
+        gstin: '32AABCY9876Q1ZB',
+        pan: 'AABCY9876Q',
+        invoicePrefix: 'PRIVATE-PREFIX',
         shiprocket: { email: 'secret@yox.com', password: 'super-secret-password' },
         codMaxLimit: 2000,
       });
       expect((sanitized as any).shiprocket).toBeUndefined();
+      expect(sanitized.pan).toBe('');
+      expect(sanitized.gstin).toBe('');
+      expect(sanitized.legalName).toBe('');
+      expect(sanitized.invoicePrefix).not.toBe('PRIVATE-PREFIX');
       expect(sanitized.codMaxLimit).toBe(2000);
 
       const app = express();

@@ -6,8 +6,10 @@
  * access tokens issued after mobile OTP verification.
  */
 
+import crypto from 'node:crypto';
 import { env } from '@config/env';
 import { ValidationError } from '@core/application/errors/application.error';
+import { getRedisClient } from '@core/infrastructure/database/redis/client';
 import { logger } from '@shared/logger/logger';
 
 export interface IMsg91VerificationResult {
@@ -84,6 +86,14 @@ export class Msg91OtpService {
     if (!authKey) {
       logger.error('MSG91_AUTH_KEY is not configured on the server');
       throw new Error('Server OTP verification service is not configured');
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(verificationToken.trim()).digest('hex');
+    const replayKey = `msg91_otp_used:${tokenHash}`;
+    const claimed = await this.claimVerificationTokenHash(replayKey, 900);
+    if (!claimed) {
+      logger.warn({ phone: this.redactPhone(expectedPhone) }, 'Rejected replayed MSG91 verification token');
+      throw new ValidationError('This mobile verification token has already been used. Please request a new OTP.');
     }
 
     try {
@@ -198,8 +208,42 @@ export class Msg91OtpService {
       if (error instanceof ValidationError) {
         throw error;
       }
+      await this.releaseVerificationTokenHash(replayKey);
       logger.error({ err: error.message }, 'Unexpected error in Msg91OtpService.verifyToken');
       throw new ValidationError('Failed to verify mobile OTP. Please try again.');
+    }
+  }
+
+  private static inMemoryUsedTokens = new Map<string, number>();
+
+  private async claimVerificationTokenHash(redisKey: string, ttlSeconds: number): Promise<boolean> {
+    const redis = getRedisClient();
+    if (redis && redis.status === 'ready') {
+      const result = await redis.set(redisKey, '1', 'EX', ttlSeconds, 'NX');
+      return result === 'OK';
+    }
+    if (env.NODE_ENV === 'production') {
+      throw new ValidationError('OTP verification replay store is unavailable. Please try again.');
+    }
+    const now = Date.now();
+    const existingExpiry = Msg91OtpService.inMemoryUsedTokens.get(redisKey);
+    if (existingExpiry && existingExpiry > now) {
+      return false;
+    }
+    Msg91OtpService.inMemoryUsedTokens.set(redisKey, now + ttlSeconds * 1000);
+    return true;
+  }
+
+  private async releaseVerificationTokenHash(redisKey: string): Promise<void> {
+    try {
+      const redis = getRedisClient();
+      if (redis && redis.status === 'ready') {
+        await redis.del(redisKey);
+        return;
+      }
+      Msg91OtpService.inMemoryUsedTokens.delete(redisKey);
+    } catch {
+      // Best-effort release on transient network error
     }
   }
 }

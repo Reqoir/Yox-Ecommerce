@@ -688,6 +688,7 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
             units: item.quantity,
             selling_price: item.unitPrice,
             discount: item.discount || 0,
+            hsn: item.hsnCode || '',
           })),
           paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
           subtotal: order.subtotal || order.totalAmount,

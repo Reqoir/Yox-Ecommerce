@@ -51,8 +51,8 @@ export function PrintableInvoice({
   const sellerName = invoice?.sellerSnapshot?.legalName || config.legalName || config.storeName || "YOX Men's Fashion";
   const sellerBrand = invoice?.sellerSnapshot?.storeName || config.storeName || "YOX Men's Fashion";
   const sellerAddress = invoice?.sellerSnapshot?.address || config.storeAddress || '';
-  const sellerGstin = invoice?.sellerSnapshot?.gstin || config.gstin || '';
-  const sellerPan = invoice?.sellerSnapshot?.pan || config.pan || '';
+  const sellerGstin = invoice?.sellerSnapshot?.gstin || (isTaxInvoice ? config.gstin : '') || '';
+  const sellerPan = invoice?.sellerSnapshot?.pan || (isTaxInvoice ? config.pan : '') || '';
   const sellerEmail = invoice?.sellerSnapshot?.supportEmail || config.supportEmail || '';
   const sellerPhone = invoice?.sellerSnapshot?.supportPhone || config.supportPhone || '';
   const signatory = invoice?.sellerSnapshot?.authorizedSignatory || config.authorizedSignatory || 'Authorized Signatory';

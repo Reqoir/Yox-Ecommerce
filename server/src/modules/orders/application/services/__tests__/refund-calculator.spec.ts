@@ -20,6 +20,26 @@ describe('calculateReturnRefundAmount', () => {
     expect(calculateReturnRefundAmount({ order: taxed, item, quantity: 1, remainingRefundable: 3186 })).toBe(1062);
   });
 
+  it('allocates exclusive GST refunds using each returned product rate', () => {
+    const mixedRateOrder = {
+      totalAmount: 3060,
+      pricingSnapshot: { isTaxInclusive: false, taxRatePercent: 18 },
+      items: [
+        { variantId: 'low', quantity: 1, unitPrice: 1000, discount: 100, subtotal: 1000, taxRatePercent: 5 },
+        { variantId: 'high', quantity: 1, unitPrice: 2000, discount: 200, subtotal: 2000, taxRatePercent: 12 },
+      ],
+    };
+    const refund = calculateReturnRefundAmount({
+      order: mixedRateOrder,
+      item: mixedRateOrder.items[0],
+      quantity: 1,
+      remainingRefundable: 3060,
+    });
+
+    // ₹900 + 5% GST = ₹945 of the ₹2,961 merchandise total, plus its share of ₹99 shipping.
+    expect(refund).toBe(976.6);
+  });
+
   it('refunds the exact remaining balance on the final return (no rounding leftovers)', () => {
     const odd = {
       totalAmount: 1000,

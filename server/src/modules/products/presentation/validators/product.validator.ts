@@ -41,6 +41,8 @@ export const createProductSchema = z.object({
   sizeAndFit: z.string().max(1000).optional().nullable(),
   materialAndCare: z.string().max(1000).optional().nullable(),
   specifications: z.array(productSpecificationSchema).max(24).optional(),
+  hsnCode: z.string().trim().regex(/^$|^\d{4,8}$/, 'HSN code must contain 4 to 8 digits').optional().nullable(),
+  taxRatePercent: z.number().finite().min(0).max(100).optional().nullable(),
   thumbnail: z.string().optional().nullable(),
   fit: z.string().optional().nullable(),
   tag: z.string().optional().nullable(),

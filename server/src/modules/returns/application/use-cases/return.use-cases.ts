@@ -28,6 +28,8 @@ import { NotificationService } from '../../../notifications/application/services
 import { UserModel } from '../../../users/infrastructure/models/user.model';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
 import { ShiprocketService } from '../../../shipments/infrastructure/services/shiprocket.service';
+import { InvoiceService } from '../../../invoices/application/services/invoice.service';
+import { logger } from '@shared/logger/logger';
 import { resolveOrderWeightKg } from '../../../shipments/application/utils/shipment-weight.util';
 import { IPaymentRepository, IRefundRepository } from '../../../payments/domain/repositories/payment.repository.interface';
 import { Refund } from '../../../payments/domain/entities/payment.entity';
@@ -853,6 +855,8 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
             paymentMethod: refundMethod,
             gatewayRefundId: null,
             status: 'PROCESSING',
+            reservationKey,
+            fencingToken,
           });
           lockRefund = await this.refundRepo.save(created);
         }
@@ -939,6 +943,20 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
         }
 
         if (!recovered) {
+          if (isAmbiguousGatewayError(rzErr)) {
+            if (lockRefund && this.refundRepo) {
+              const unresolved = Refund.reconstitute({
+                ...lockRefund.toJSON(),
+                failureReason: 'GATEWAY_TIMEOUT_PENDING_RECONCILIATION',
+                updatedAt: new Date(),
+              });
+              await this.refundRepo.save(unresolved).catch(() => undefined);
+            }
+            throw new ConflictError(
+              'Payment gateway response timed out. The refund status is UNRESOLVED. A duplicate refund has been blocked to protect against double payouts; it remains in PROCESSING state for reconciliation.'
+            );
+          }
+
           if (lockRefund && this.refundRepo) {
             lockRefund.markFailed(rzErr?.message || 'Razorpay refund API error');
             await this.refundRepo.save(lockRefund);
@@ -1038,6 +1056,41 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
     });
 
     const saved = await this.returnRepo.save(returnEntity);
+
+    // Issue GST Credit Note (ensuring parent TAX_INVOICE exists first)
+    try {
+      const existingInvoice = await InvoiceService.getExistingInvoice(
+        order.id,
+        { isAdmin: true },
+        'TAX_INVOICE'
+      );
+      if (!existingInvoice) {
+        await InvoiceService.getOrIssueInvoiceForOrder(order.id, { isAdmin: true });
+      }
+      const matchedOrderItem = order.items?.find(
+        (i: any) =>
+          (returnEntity.orderItemId && (i.id === returnEntity.orderItemId || i.variantId === returnEntity.orderItemId)) ||
+          i.variantId === returnEntity.orderItemId
+      );
+      await InvoiceService.issueCreditNoteForOrder(order.id, {
+        refundId: savedRefund?.id || `ret_${returnEntity.id}`,
+        refundAmountRupees: refundAmount,
+        reason: returnEntity.reason || 'Return refund processed',
+        ...(matchedOrderItem?.variantId
+          ? { returnedItem: { variantId: matchedOrderItem.variantId, quantity: returnEntity.quantity } }
+          : {}),
+      });
+    } catch (creditNoteErr: any) {
+      logger.error(
+        {
+          err: creditNoteErr?.message,
+          returnId: returnEntity.id,
+          orderId: order.id,
+          gatewayRefundId,
+        },
+        '[CRITICAL FINANCIAL FOLLOW-UP] Return refund completed, but its credit note could not be issued.'
+      );
+    }
 
     // 8. Audit Log & Real-time Notification
     try {

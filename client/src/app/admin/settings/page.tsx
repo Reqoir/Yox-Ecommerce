@@ -54,7 +54,7 @@ type SettingsTab = 'general' | 'shipping' | 'payments' | 'returns' | 'announceme
 
 export default function AdminSettingsPage() {
   const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
-  const { config, isLoading, isSaving, fetchSettings, updateSettings, resetToDefaults } = useStoreSettingsStore();
+  const { config, isLoading, isSaving, fetchAdminSettings, updateSettings, resetToDefaults } = useStoreSettingsStore();
   const { user } = useAdminAuthStore();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -163,7 +163,7 @@ export default function AdminSettingsPage() {
 
   // Sync form state when config loads from server (run once on mount)
   useEffect(() => {
-    fetchSettings().then((fresh) => {
+    fetchAdminSettings().then((fresh) => {
       setFormData(fresh);
       setHasInitialized(true);
     });

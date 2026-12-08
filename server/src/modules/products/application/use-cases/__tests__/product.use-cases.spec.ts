@@ -72,6 +72,8 @@ describe('Product Use Cases (Weight, Barcode & SEO)', () => {
       slug: 'oxford-shirt',
       seoTitle: 'Oxford Shirt | YOX Apparel',
       seoDescription: 'Classic tailored Oxford cotton shirt.',
+      hsnCode: '6205',
+      taxRatePercent: 5,
       variants: [
         {
           sku: 'YOX-OXF-BLK-M',
@@ -89,6 +91,8 @@ describe('Product Use Cases (Weight, Barcode & SEO)', () => {
 
     expect(created.seoTitle).toBe('Oxford Shirt | YOX Apparel');
     expect(created.seoDescription).toBe('Classic tailored Oxford cotton shirt.');
+    expect(created.hsnCode).toBe('6205');
+    expect(created.taxRatePercent).toBe(5);
     expect(created.variants).toHaveLength(1);
     expect(created.variants?.[0].weight).toBe(320);
     expect(created.variants?.[0].barcode).toBe('8901234567893');

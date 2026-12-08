@@ -18,11 +18,13 @@ export interface RefundableOrderItem {
   unitPrice: number;
   discount?: number;
   subtotal?: number;
+  taxRatePercent?: number | null;
 }
 
 export interface RefundableOrder {
   items: RefundableOrderItem[];
   totalAmount: number;
+  pricingSnapshot?: { isTaxInclusive?: boolean; taxRatePercent?: number } | null;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -62,10 +64,26 @@ export function calculateReturnRefundAmount(params: {
   const isFinalReturn = (params.otherRefundedQty || 0) + quantity >= totalOrderedQty;
   if (isFinalReturn) return remaining;
 
-  const sumNets = order.items.reduce((sum, i) => sum + lineNet(i), 0);
-  const net = lineNet(item);
-  // Share of the amount actually charged (covers tax / shipping added on top)
-  const lineCharged = sumNets > 0 && order.totalAmount > 0 ? (net / sumNets) * order.totalAmount : net;
+  const isTaxInclusive = order.pricingSnapshot?.isTaxInclusive;
+  const chargedLineValue = (line: RefundableOrderItem): number => {
+    const net = lineNet(line);
+    if (typeof isTaxInclusive !== 'boolean') return net;
+    const rawRate =
+      typeof line.taxRatePercent === 'number' && Number.isFinite(line.taxRatePercent)
+        ? line.taxRatePercent
+        : order.pricingSnapshot?.taxRatePercent;
+    const rate = Math.max(0, Number(rawRate) || 0);
+    if (isTaxInclusive) return net;
+    const netPaise = Math.round(net * 100);
+    return (netPaise + Math.round((netPaise * rate) / 100)) / 100;
+  };
+  const totalChargedLineValue = order.items.reduce((sum, line) => sum + chargedLineValue(line), 0);
+  const lineValue = chargedLineValue(item);
+  // Allocate the order's actual paid amount by each discounted, GST-aware line value.
+  // This keeps partial refunds aligned with the invoice when products use different rates.
+  const lineCharged = totalChargedLineValue > 0 && order.totalAmount > 0
+    ? (lineValue / totalChargedLineValue) * order.totalAmount
+    : lineValue;
   const perUnit = lineCharged / item.quantity;
 
   return Math.min(remaining, round2(perUnit * Math.min(quantity, item.quantity)));

@@ -24,6 +24,19 @@ export const signAccessToken = (payload: Omit<TokenPayload, 'iat' | 'exp'>): str
 };
 
 /**
+ * Sign a short-lived token using the access secret (e.g. 5-minute single-use account selection).
+ */
+export const signShortLivedAccessToken = (
+  payload: Omit<TokenPayload, 'iat' | 'exp'>,
+  expiresIn: string | number = '5m'
+): string => {
+  return jwt.sign(payload, jwtConfig.access.secret, {
+    ...jwtConfig.access.signOptions,
+    expiresIn: expiresIn as any,
+  });
+};
+
+/**
  * Sign a refresh token.
  */
 export const signRefreshToken = (payload: Omit<TokenPayload, 'iat' | 'exp'>): string => {

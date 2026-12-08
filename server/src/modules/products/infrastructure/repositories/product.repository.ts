@@ -38,6 +38,8 @@ export class ProductRepository implements IProductRepository {
             }))
             .filter((row: { label: string; value: string }) => row.label && row.value)
         : [],
+      hsnCode: data.hsnCode,
+      taxRatePercent: data.taxRatePercent,
       thumbnail: data.thumbnail,
       fit: data.fit,
       tag: data.tag,

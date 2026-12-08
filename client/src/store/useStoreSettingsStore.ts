@@ -10,6 +10,7 @@ interface StoreSettingsState {
   lastFetchedAt: number | null;
 
   fetchSettings: (force?: boolean) => Promise<StoreConfig>;
+  fetchAdminSettings: () => Promise<StoreConfig>;
   updateSettings: (partial: Partial<StoreConfig>) => Promise<StoreConfig>;
   resetToDefaults: () => Promise<StoreConfig>;
 
@@ -59,6 +60,25 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
         }
       },
 
+      fetchAdminSettings: async () => {
+        set({ isLoading: true });
+        try {
+          const fresh = await settingsApi.getAdminStoreConfig();
+          const merged = {
+            ...DEFAULT_STORE_CONFIG,
+            ...fresh,
+            shippingMode: resolveShippingMode(fresh),
+          };
+          set({ config: merged, hasLoaded: true, lastFetchedAt: Date.now() });
+          return merged;
+        } catch (error) {
+          console.error('Failed to load protected admin store settings:', error);
+          return get().config;
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
       updateSettings: async (partial: Partial<StoreConfig>) => {
         set({ isSaving: true });
         try {
@@ -82,7 +102,7 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
       resetToDefaults: async () => {
         set({ isSaving: true });
         try {
-          const reset = await settingsApi.updateStoreConfig(DEFAULT_STORE_CONFIG);
+          await settingsApi.updateStoreConfig(DEFAULT_STORE_CONFIG);
           set({
             config: DEFAULT_STORE_CONFIG,
             hasLoaded: true,
@@ -130,7 +150,7 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
     }),
     {
       name: 'yox_store_settings',
-      version: 2,
+      version: 3,
       migrate: (persistedState: any, version: number) => {
         if (!version || version < 2) {
           return {
@@ -139,17 +159,20 @@ export const useStoreSettingsStore = create<StoreSettingsState>()(
             hasLoaded: false,
           };
         }
-        return persistedState;
+        const config = { ...(persistedState?.config || DEFAULT_STORE_CONFIG) };
+        delete config.pan;
+        return { ...persistedState, config };
       },
       storage: createJSONStorage(() => (typeof window !== 'undefined' ? localStorage : {
         getItem: () => null,
         setItem: () => {},
         removeItem: () => {},
       })),
-      partialize: (state) => ({
-        config: state.config,
-        hasLoaded: state.hasLoaded,
-      }),
+      partialize: (state) => {
+        const config = { ...state.config };
+        delete config.pan;
+        return { config, hasLoaded: state.hasLoaded };
+      },
     }
   )
 );

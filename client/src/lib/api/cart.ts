@@ -48,6 +48,7 @@ export interface CheckoutQuoteItem {
   discount: number;
   subtotal: number;
   total: number;
+  taxRatePercent?: number | null;
 }
 
 /** Authoritative price breakdown — identical to what order placement charges. */

@@ -240,7 +240,25 @@ export class ShipmentController {
 
   getAllShipments = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.getAllShipmentsUseCase.execute(req.query);
+      const querySchema = z.object({
+        page: z.coerce.number().int().min(1).max(10000).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        status: z
+          .enum([
+            'PENDING',
+            'PICKED_UP',
+            'IN_TRANSIT',
+            'OUT_FOR_DELIVERY',
+            'DELIVERED',
+            'FAILED',
+            'RETURNED',
+            'CANCELLED',
+          ])
+          .optional(),
+        orderId: z.string().trim().regex(/^[0-9a-fA-F]{24}$/).optional(),
+      });
+      const validQuery = validateRequest(req, querySchema, 'query');
+      const result = await this.getAllShipmentsUseCase.execute(validQuery);
       ApiResponse.success(res, result, 'Shipments retrieved successfully');
     } catch (error) {
       next(error);

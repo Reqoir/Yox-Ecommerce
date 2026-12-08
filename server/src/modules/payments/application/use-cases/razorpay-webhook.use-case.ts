@@ -23,6 +23,8 @@ import { PaymentRepository, RefundRepository } from '../../infrastructure/reposi
 import { WebhookEventModel } from '../../infrastructure/models/webhook-event.model';
 import { RazorpayService } from '../../infrastructure/services/razorpay.service';
 import { Order } from '../../../orders/domain/entities/order.entity';
+import { InvoiceService } from '../../../invoices/application/services/invoice.service';
+import { logger } from '@shared/logger/logger';
 import { Payment } from '../../domain/entities/payment.entity';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entity';
@@ -409,10 +411,22 @@ export class HandleRazorpayWebhookUseCase {
         order.updatePaymentStatus(nextStatus);
         await this.orderRepo.save(order);
       }
+
+      const completionKey =
+        refund.reservationKey ||
+        (refund.returnId ? `return:${refund.returnId}` : `direct:${order.id}:${refund.amount}`);
+      if (typeof (this.orderRepo as any).atomicCompleteRefundReservation === 'function') {
+        await (this.orderRepo as any).atomicCompleteRefundReservation(
+          order.id,
+          refund.amount,
+          completionKey
+        );
+      }
     }
 
+    let returnReq: any = null;
     if (refund.returnId && this.returnRepo) {
-      const returnReq = await this.returnRepo.findById(refund.returnId);
+      returnReq = await this.returnRepo.findById(refund.returnId);
       if (returnReq && returnReq.status !== 'REFUNDED') {
         returnReq.markRefunded({
           refundId: refund.id,
@@ -426,6 +440,39 @@ export class HandleRazorpayWebhookUseCase {
 
     refund.markCompleted(rzpRefund.id);
     await this.refundRepo.save(refund);
+
+    if (order) {
+      try {
+        const existingInvoice = await InvoiceService.getExistingInvoice(
+          order.id,
+          { isAdmin: true },
+          'TAX_INVOICE'
+        );
+        if (!existingInvoice) {
+          await InvoiceService.getOrIssueInvoiceForOrder(order.id, { isAdmin: true });
+        }
+        const returnedItem = returnReq
+          ? order.items?.find(
+              (i: any) =>
+                (returnReq.orderItemId && (i.id === returnReq.orderItemId || i.variantId === returnReq.orderItemId)) ||
+                i.variantId === returnReq.orderItemId
+            )
+          : undefined;
+        await InvoiceService.issueCreditNoteForOrder(order.id, {
+          refundId: refund.id,
+          refundAmountRupees: refund.amount,
+          reason: returnReq?.reason || 'Async gateway refund processed',
+          ...(returnReq && returnedItem?.variantId
+            ? { returnedItem: { variantId: returnedItem.variantId, quantity: returnReq.quantity } }
+            : {}),
+        });
+      } catch (cnErr: any) {
+        logger.error(
+          { err: cnErr?.message, refundId: refund.id, orderId: refund.orderId, gatewayRefundId: rzpRefund.id },
+          '[CRITICAL FINANCIAL FOLLOW-UP] Async refund webhook completed, but credit note issuance failed.'
+        );
+      }
+    }
 
     return { received: true, event: eventType, orderId: refund.orderId };
   }
