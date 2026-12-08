@@ -26,7 +26,13 @@ export const categoryListQuerySchema = z.object({
   page: z.string().regex(/^\d+$/).optional().transform(Number),
   limit: z.string().regex(/^\d+$/).optional().transform(Number),
   search: z.string().optional(),
-  isActive: z.string().transform(val => val === 'true').optional(),
+  isActive: z
+    .string()
+    .optional()
+    .transform((val) => {
+      if (val === undefined || val === 'all') return undefined;
+      return val === 'true';
+    }),
   parentCategoryId: z.string().optional(),
   all: z.union([z.string(), z.boolean()]).optional(),
 });

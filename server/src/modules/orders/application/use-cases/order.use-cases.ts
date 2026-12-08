@@ -620,23 +620,24 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevStatus = order.orderStatus;
     // Safety check: online orders must be paid before admin can confirm and book courier
     if (order.paymentMethod !== 'COD' && order.paymentStatus !== 'PAID') {
-      throw new Error(`Cannot accept order #${order.orderNumber}: Online payment status is ${order.paymentStatus}. Payment must be completed before booking with Shiprocket.`);
+      throw new ConflictError(`Cannot accept order #${order.orderNumber}: Online payment status is ${order.paymentStatus}. Payment must be completed before booking with Shiprocket.`);
     }
     order.confirm();
 
-    // Call Shiprocket Courier API: Order creation, AWB assignment & pickup generation
-    let awbCode: string | null = null;
-    let courierName: string = 'Shiprocket Courier';
+    // Call Shiprocket Courier API ONLY if not already booked (prevents duplicate Shiprocket orders on retry/double-click)
+    let awbCode: string | null = order.trackingNumber || null;
+    let courierName: string = order.deliveryPartnerId || 'Shiprocket Courier';
     let pickupToken: string | null = null;
     let pickupDate: Date | null = null;
-    let labelUrl: string | null = null;
-    let invoiceUrl: string | null = null;
+    let labelUrl: string | null = order.labelUrl || null;
+    let invoiceUrl: string | null = order.invoiceUrl || null;
 
-    try {
+    if (!order.shiprocketOrderId) {
+      try {
       let customerEmail = 'customer@yox.com';
       let customerPhone = order.shippingAddress.phone || '9876543210';
       try {
@@ -673,7 +674,9 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
           discount: item.discount || 0,
         })),
         paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
-        subtotal: order.totalAmount,
+        subtotal: order.subtotal || order.totalAmount,
+        totalDiscount: order.discount || 0,
+        shippingCharges: order.shippingCharge || 0,
         weight: totalWeightKg,
       });
 
@@ -772,6 +775,7 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
       console.error('Shiprocket order creation error:', srErr.message);
       order.updateStatus('CONFIRMED', `Shiprocket notice: ${srErr.message}`);
     }
+    }
 
     const saved = await this.orderRepo.save(order);
 
@@ -800,7 +804,7 @@ export class PackOrderUseCase implements IUseCase<{ id: string; actor?: { id?: s
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevStatus = order.orderStatus;
     order.pack();
     const saved = await this.orderRepo.save(order);
@@ -840,14 +844,42 @@ export class PackOrderUseCase implements IUseCase<{ id: string; actor?: { id?: s
 }
 
 export class ShipOrderUseCase implements IUseCase<{ id: string; data: ShipOrderRequestDTO; actor?: { id?: string; role?: string; email?: string } }, OrderResponseDTO> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(
+    private readonly orderRepo: IOrderRepository,
+    private readonly shipmentRepo?: IShipmentRepository
+  ) {}
   async execute(input: { id: string; data: ShipOrderRequestDTO; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevStatus = order.orderStatus;
     order.ship(input.data?.trackingNumber, input.data?.deliveryPartnerId);
     const saved = await this.orderRepo.save(order);
+
+    const repo = this.shipmentRepo ?? (mongoose.connection.readyState === 1 ? new ShipmentRepository() : undefined);
+    if (repo) {
+      try {
+        let shipment = await repo.findByOrderId(saved.id);
+        if (!shipment) {
+          shipment = Shipment.create({
+            orderId: saved.id,
+            deliveryPartnerId: input.data?.deliveryPartnerId || saved.deliveryPartnerId || 'Manual Carrier',
+            trackingNumber: input.data?.trackingNumber || saved.trackingNumber || null,
+            status: 'SHIPPED',
+            estimatedDeliveryDate: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000),
+            notes: `Dispatched with tracking: ${input.data?.trackingNumber || 'N/A'}`,
+          });
+        } else {
+          if (input.data?.trackingNumber) {
+            shipment.setTracking(input.data.trackingNumber, input.data.deliveryPartnerId);
+          }
+          if (shipment.status !== 'DELIVERED') {
+            shipment.updateStatus('SHIPPED', `Dispatched with tracking: ${input.data?.trackingNumber || 'N/A'}`);
+          }
+        }
+        await repo.save(shipment);
+      } catch {}
+    }
 
     try {
       const actorInfo = await resolveActorDetails(input.actor);
@@ -874,7 +906,7 @@ export class OutForDeliveryUseCase implements IUseCase<{ id: string; actor?: { i
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevStatus = order.orderStatus;
     order.outForDelivery();
     const saved = await this.orderRepo.save(order);
@@ -908,7 +940,7 @@ export class DeliverOrderUseCase implements IUseCase<{ id: string; actor?: { id?
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevStatus = order.orderStatus;
     order.deliver();
     const savedOrder = await this.orderRepo.save(order);
@@ -963,7 +995,7 @@ export class UpdateOrderStatusUseCase implements IUseCase<{ id: string; data: Up
   async execute(input: { id: string; data: UpdateOrderStatusRequestDTO; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevStatus = order.orderStatus;
     order.updateStatus(input.data.status.toUpperCase(), input.data.notes);
     const saved = await this.orderRepo.save(order);
@@ -993,7 +1025,7 @@ export class UpdateOrderPaymentStatusUseCase implements IUseCase<{ id: string; p
   async execute(input: { id: string; paymentStatus: string; transactionId?: string; notes?: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
     const prevPaymentStatus = order.paymentStatus;
     order.updatePaymentStatus(input.paymentStatus.toUpperCase(), input.transactionId);
     if (input.notes) {

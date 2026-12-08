@@ -4,6 +4,8 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { validateRequest } from '../../../../shared/utils/validation.helper';
 import { HttpStatus } from '../../../../shared/constants/http-status.constants';
 import { ApiResponse } from '../../../../shared/utils/api-response.util';
 import { ApiError } from '../../../../shared/utils/api-error.util';
@@ -22,6 +24,30 @@ import {
 } from '../../application/use-cases/shipment.use-cases';
 
 const roleRepository = new RoleRepository();
+
+const createShipmentBodySchema = z.object({
+  orderId: z.string().trim().min(1, 'orderId is required').max(100),
+  deliveryPartnerId: z.string().trim().max(150).optional().nullable(),
+  trackingNumber: z.string().trim().max(150).optional().nullable(),
+  estimatedDeliveryDate: z.union([z.string(), z.date()]).optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+});
+
+const updateShipmentStatusBodySchema = z.object({
+  status: z.enum([
+    'PENDING',
+    'READY_TO_SHIP',
+    'SHIPPED',
+    'IN_TRANSIT',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'DELIVERY_FAILED',
+    'RETURNED_TO_SELLER',
+  ]),
+  trackingNumber: z.string().trim().max(150).optional(),
+  deliveryPartnerId: z.string().trim().max(150).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
 
 export class ShipmentController {
   constructor(
@@ -68,7 +94,8 @@ export class ShipmentController {
 
   createShipment = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const shipment = await this.createShipmentUseCase.execute(req.body);
+      const validBody = validateRequest(req, createShipmentBodySchema as any, 'body') as any;
+      const shipment = await this.createShipmentUseCase.execute(validBody);
       ApiResponse.success(res, shipment, 'Shipment created successfully', HttpStatus.CREATED);
     } catch (error) {
       next(error);
@@ -200,9 +227,10 @@ export class ShipmentController {
 
   updateStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const validBody = validateRequest(req, updateShipmentStatusBodySchema as any, 'body') as any;
       const shipment = await this.updateShipmentStatusUseCase.execute({
         id: req.params.id as string,
-        data: req.body,
+        data: validBody,
       });
       ApiResponse.success(res, shipment, 'Shipment status updated successfully');
     } catch (error) {

@@ -35,6 +35,8 @@ export interface CreateShiprocketOrderParams {
   items: ShiprocketOrderItem[];
   paymentMethod: 'COD' | 'Prepaid';
   subtotal: number;
+  totalDiscount?: number;
+  shippingCharges?: number;
   length?: number;
   breadth?: number;
   height?: number;
@@ -113,10 +115,16 @@ export class ShiprocketService {
   /**
    * Retrieves active Shiprocket credentials from environment variables or database settings.
    */
-  private async getCredentials(): Promise<{ email: string; password: string; pickupLocation: string }> {
+  private async getCredentials(): Promise<{
+    email: string;
+    password: string;
+    pickupLocation: string;
+    pickupPostcode?: string;
+  }> {
     let email = process.env['SHIPROCKET_EMAIL']?.trim() || '';
     let password = process.env['SHIPROCKET_PASSWORD']?.trim() || '';
     let pickupLocation = process.env['SHIPROCKET_PICKUP_LOCATION_NAME']?.trim() || 'warehouse';
+    let pickupPostcode = process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || undefined;
 
     try {
       const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
@@ -124,6 +132,7 @@ export class ShiprocketService {
         if (storeSetting.value.shiprocket.email) email = storeSetting.value.shiprocket.email.trim();
         if (storeSetting.value.shiprocket.password) password = storeSetting.value.shiprocket.password.trim();
         if (storeSetting.value.shiprocket.pickupLocation) pickupLocation = storeSetting.value.shiprocket.pickupLocation.trim();
+        if (storeSetting.value.shiprocket.pickupPostcode) pickupPostcode = String(storeSetting.value.shiprocket.pickupPostcode).trim();
       }
     } catch {}
 
@@ -131,7 +140,7 @@ export class ShiprocketService {
       throw new Error('Shiprocket credentials missing. Please set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD.');
     }
 
-    return { email, password, pickupLocation };
+    return { email, password, pickupLocation, pickupPostcode };
   }
 
   /**
@@ -271,6 +280,8 @@ export class ShiprocketService {
       })),
       payment_method: params.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
       sub_total: Math.max(1, params.subtotal),
+      shipping_charges: Math.max(0, Number(params.shippingCharges) || 0),
+      total_discount: Math.max(0, Number(params.totalDiscount) || 0),
       length: Math.max(10, params.length || 15),
       breadth: Math.max(10, params.breadth || 15),
       height: Math.max(5, params.height || 10),
@@ -451,7 +462,13 @@ export class ShiprocketService {
     const delivery = params.deliveryPincode?.trim();
     if (!delivery || delivery.length < 5) return null;
 
-    const pickup = params.pickupPincode || process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '400051';
+    let pickup = params.pickupPincode || process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '400051';
+    if (!params.pickupPincode && !process.env['SHIPROCKET_PICKUP_POSTCODE']) {
+      try {
+        const creds = await this.getCredentials();
+        if (creds.pickupPostcode) pickup = creds.pickupPostcode;
+      } catch {}
+    }
     const isCod = params.isCod ? '1' : '0';
     const weightParam = Math.max(0.2, params.weight || 0.5).toString();
 

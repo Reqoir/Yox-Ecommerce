@@ -4,13 +4,25 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { ApiResponse } from '@shared/utils/api-response.util';
+import { validateRequest } from '@shared/utils/validation.helper';
 import {
   GetPaymentSummaryUseCase,
   GetPaymentBreakdownUseCase,
   GetPaymentTransactionsUseCase,
 } from '../../application/use-cases/payment-report.use-cases';
 import { PaymentReportFilterDTO } from '../../application/dtos/payment-report.dto';
+
+const paymentReportQuerySchema = z.object({
+  preset: z.enum(['today', 'yesterday', 'last7days', 'last30days', 'currentMonth', 'custom']).optional(),
+  dateFrom: z.string().trim().max(64).optional(),
+  dateTo: z.string().trim().max(64).optional(),
+  method: z.string().trim().max(32).optional(),
+  status: z.string().trim().max(32).optional(),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+});
 
 export class PaymentReportController {
   constructor(
@@ -20,15 +32,7 @@ export class PaymentReportController {
   ) {}
 
   private extractFilter(req: Request): PaymentReportFilterDTO {
-    return {
-      preset: req.query['preset'] as any,
-      dateFrom: req.query['dateFrom'] as string,
-      dateTo: req.query['dateTo'] as string,
-      method: req.query['method'] as string,
-      status: req.query['status'] as string,
-      page: req.query['page'] ? Number(req.query['page']) : 1,
-      limit: req.query['limit'] ? Number(req.query['limit']) : 20,
-    };
+    return validateRequest(req, paymentReportQuerySchema as any, 'query') as PaymentReportFilterDTO;
   }
 
   getSummary = async (req: Request, res: Response, next: NextFunction): Promise<void> => {

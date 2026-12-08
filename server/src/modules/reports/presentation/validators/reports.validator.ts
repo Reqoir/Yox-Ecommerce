@@ -12,9 +12,9 @@ export const reportQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(10),
   format: z.enum(['json', 'csv']).default('json'),
 }).refine((data) => {
-  if (data.startDate && data.endDate) {
+  if (data.startDate) {
     const start = new Date(data.startDate);
-    const end = new Date(data.endDate);
+    const end = data.endDate ? new Date(data.endDate) : new Date();
     if (start > end) return false;
     // Restrict query range to max 365 days for safety
     const diffDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));

@@ -3,6 +3,7 @@
  * @layer Infrastructure › Repositories
  */
 
+import { NotFoundError } from '@core/domain/errors/not-found.error';
 import { IShipmentRepository } from '../../domain/repositories/shipment.repository.interface';
 import { Shipment } from '../../domain/entities/shipment.entity';
 import { ShipmentModel, IShipmentDocument } from '../models/shipment.model';
@@ -45,13 +46,17 @@ export class ShipmentRepository implements IShipmentRepository {
   }
 
   async findByTrackingNumber(trackingNumber: string): Promise<Shipment | null> {
-    const doc = await ShipmentModel.findOne({ trackingNumber }).exec();
+    const clean = String(trackingNumber || '').trim();
+    if (!clean) return null;
+    const doc = await ShipmentModel.findOne({
+      $or: [{ trackingNumber: clean }, { awbCode: clean }],
+    }).exec();
     return doc ? this.toDomain(doc) : null;
   }
 
   async findAllShipments(query: any = {}): Promise<{ data: Shipment[]; total: number }> {
-    const page = parseInt(query.page || '1', 10);
-    const limit = parseInt(query.limit || '50', 10);
+    const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(query.limit || '50', 10) || 50));
     const skip = (page - 1) * limit;
 
     const filter: any = {};
@@ -98,7 +103,7 @@ export class ShipmentRepository implements IShipmentRepository {
         payload,
         { new: true }
       ).exec();
-      if (!doc) throw new Error('Shipment not found for update');
+      if (!doc) throw new NotFoundError('Shipment not found for update');
       return this.toDomain(doc);
     } else {
       const created = await ShipmentModel.create(payload);

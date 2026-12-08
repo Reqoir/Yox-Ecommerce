@@ -241,7 +241,7 @@ export class OrderRepository implements IOrderRepository {
   ): Promise<Order | null> {
     if (!Types.ObjectId.isValid(orderId)) return null;
     const disallowed = params.isAdmin
-      ? ['CANCELLED']
+      ? ['DELIVERED', 'CANCELLED', 'RETURNED']
       : ['PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'RETURNED'];
 
     const existing = await OrderModel.findById(orderId).select('paymentStatus').lean().exec();

@@ -96,7 +96,9 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction):
     rawPath === '/api/v1/payments/webhook/razorpay' ||
     rawPath === '/payments/webhook/razorpay' ||
     rawPath === '/api/v1/shipments/webhook/shiprocket' ||
-    rawPath === '/shipments/webhook/shiprocket'
+    rawPath === '/shipments/webhook/shiprocket' ||
+    rawPath === '/api/v1/shipments/webhook/courier' ||
+    rawPath === '/shipments/webhook/courier'
   ) {
     return next();
   }

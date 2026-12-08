@@ -20,6 +20,7 @@ import { env } from '../../core/infrastructure/config/env';
 import { rootRouter } from './routes/index';
 import { notFoundHandler } from './middleware/not-found.middleware';
 import { errorHandler } from './middleware/error-handler.middleware';
+import { ApiError } from '../../shared/utils/api-error.util';
 import { API_PREFIX } from '../../shared/constants/app.constants';
 import { logger } from '../../shared/logger/logger';
 
@@ -37,15 +38,27 @@ export const createApp = (): Application => {
   );
 
   // ── CORS ──────────────────────────────────────────────────────────────────
+  const corsAllowedOrigins = new Set<string>(
+    [...(Array.isArray(env.ALLOWED_ORIGINS) ? env.ALLOWED_ORIGINS : []), env.CLIENT_URL]
+      .filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
+      .map((o) => {
+        try {
+          return new URL(o.trim()).origin;
+        } catch {
+          return o.trim();
+        }
+      })
+  );
+
   app.use(
     cors({
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
-        if (env.ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+        if (corsAllowedOrigins.has(origin)) return callback(null, true);
         if (env.NODE_ENV === 'development') {
           return callback(null, true);
         }
-        return callback(new Error('Not allowed by CORS'));
+        return callback(ApiError.forbidden('Not allowed by CORS'));
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

@@ -65,8 +65,8 @@ export class ReturnRepository implements IReturnRepository {
   }
 
   async findAllReturns(query: any = {}): Promise<{ data: Return[]; total: number }> {
-    const page = parseInt(query.page || '1', 10);
-    const limit = parseInt(query.limit || '50', 10);
+    const page = Math.max(parseInt(query.page || '1', 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(query.limit || '50', 10) || 50, 1), 100);
     const skip = (page - 1) * limit;
 
     const filter: any = {};

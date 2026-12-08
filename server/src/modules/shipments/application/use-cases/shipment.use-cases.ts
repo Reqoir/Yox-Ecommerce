@@ -4,6 +4,7 @@
  */
 
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { IUseCase } from '@core/application/use-cases/base.use-case.interface';
 import {
@@ -23,10 +24,47 @@ import { CreateShipmentRequestDTO, UpdateShipmentStatusRequestDTO, ShipmentRespo
 import { ShiprocketService } from '../../infrastructure/services/shiprocket.service';
 import { resolveOrderWeightKg } from '../utils/shipment-weight.util';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
+import { InventoryRepository } from '../../../inventory/infrastructure/repositories/inventory.repository';
+import { StockLogRepository } from '../../../inventory/infrastructure/repositories/stock-log.repository';
+import { Inventory } from '../../../inventory/domain/entities/inventory.entity';
+import { StockLog } from '../../../inventory/domain/entities/stock-log.entity';
 import {
   MongooseWebhookEventDeduplicator,
   WebhookEventDeduplicator,
 } from '../../../payments/application/use-cases/razorpay-webhook.use-case';
+
+export async function consumeReservedStockOnDelivery(
+  order: { orderNumber: string; items: Array<{ variantId: string; quantity: number }> },
+  prevOrderStatus: string
+): Promise<void> {
+  if (prevOrderStatus === 'DELIVERED') return;
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    const inventoryRepo = new InventoryRepository();
+    const stockLogRepo = new StockLogRepository();
+    for (const item of order.items || []) {
+      const inventory = await inventoryRepo.findByVariantId(item.variantId);
+      if (inventory && inventory.reservedStock >= item.quantity) {
+        const updatedInv = Inventory.reconstitute({
+          ...inventory.toJSON(),
+          reservedStock: inventory.reservedStock - item.quantity,
+          updatedAt: new Date(),
+        });
+        const savedInv = await inventoryRepo.save(updatedInv);
+        const log = StockLog.create({
+          inventoryId: savedInv.id,
+          type: 'OUT',
+          amount: item.quantity,
+          previousStock: savedInv.availableStock,
+          newStock: savedInv.availableStock,
+          reason: 'Reserved stock fulfilled on order delivery',
+          reference: order.orderNumber,
+        });
+        await stockLogRepo.save(log);
+      }
+    }
+  } catch {}
+}
 
 export function mapToShipmentResponseDTO(shipment: Shipment): ShipmentResponseDTO {
   return {
@@ -63,7 +101,7 @@ export class CreateShipmentUseCase implements IUseCase<CreateShipmentRequestDTO,
   async execute(input: CreateShipmentRequestDTO): Promise<ShipmentResponseDTO> {
     const order = await this.orderRepo.findById(input.orderId);
     if (!order) {
-      throw new Error(`Order ${input.orderId} not found`);
+      throw new NotFoundError(`Order ${input.orderId} not found`);
     }
 
     let existing = await this.shipmentRepo.findByOrderId(input.orderId);
@@ -318,11 +356,13 @@ export class TrackShipmentUseCase implements IUseCase<string | TrackShipmentInpu
         }
         await this.shipmentRepo.save(shipment);
 
-        // Sync order status
+        // Sync order fulfillment status ONLY (customer tracking never settles COD payment)
         if (order) {
+          const prevStatus = order.orderStatus;
           if (normalizedStatus === 'DELIVERED' && order.orderStatus !== 'DELIVERED') {
-            order.deliver();
+            order.deliver({ syncCodPayment: false });
             await this.orderRepo.save(order);
+            await consumeReservedStockOnDelivery(order, prevStatus);
           } else if (normalizedStatus === 'OUT_FOR_DELIVERY' && order.orderStatus !== 'OUT_FOR_DELIVERY') {
             order.outForDelivery();
             await this.orderRepo.save(order);
@@ -447,9 +487,11 @@ export class SyncCourierStatusUseCase implements IUseCase<string, ShipmentRespon
         shipment.updateStatus(normalized, `Synced from Shiprocket: ${liveTrack.currentStatus}`);
       }
 
+      const prevStatus = order.orderStatus;
       if (normalized === 'DELIVERED' && order.orderStatus !== 'DELIVERED') {
         order.deliver();
         await this.orderRepo.save(order);
+        await consumeReservedStockOnDelivery(order, prevStatus);
       } else if (normalized === 'OUT_FOR_DELIVERY' && order.orderStatus !== 'OUT_FOR_DELIVERY') {
         order.outForDelivery();
         await this.orderRepo.save(order);
@@ -475,11 +517,11 @@ export class GenerateShipmentLabelUseCase implements IUseCase<string, { labelUrl
   async execute(orderId: string): Promise<{ labelUrl: string | null }> {
     let order = await this.orderRepo.findById(orderId);
     if (!order) order = await this.orderRepo.findByOrderNumber(orderId);
-    if (!order) throw new Error('Order not found');
+    if (!order) throw new NotFoundError('Order not found');
 
     let shipment = await this.shipmentRepo.findByOrderId(order.id);
     const shipmentId = shipment?.shiprocketShipmentId || order.shiprocketShipmentId;
-    if (!shipmentId) throw new Error('Shipment has not been registered in Shiprocket yet');
+    if (!shipmentId) throw new ValidationError('Shipment has not been registered in Shiprocket yet');
 
     const labelUrl = await ShiprocketService.getInstance().generateLabel(shipmentId);
     if (labelUrl && shipment) {
@@ -784,6 +826,7 @@ export class HandleShiprocketWebhookUseCase {
       shipment.updateTrackingActivities(formatted);
     }
 
+    const prevOrderStatus = order?.orderStatus || '';
     // SEC-CRIT-003: Strict fulfillment transitions ONLY — webhooks NEVER modify paymentStatus (not even COD)
     try {
       if (currentStatus.includes('DELIVERED')) {
@@ -829,7 +872,12 @@ export class HandleShiprocketWebhookUseCase {
     }
 
     if (shipment) await this.shipmentRepo.save(shipment);
-    if (order) await this.orderRepo.save(order);
+    if (order) {
+      await this.orderRepo.save(order);
+      if (order.orderStatus === 'DELIVERED') {
+        await consumeReservedStockOnDelivery(order, prevOrderStatus);
+      }
+    }
 
     if (order) {
       try {
@@ -866,7 +914,7 @@ export class UpdateShipmentStatusUseCase implements IUseCase<{ id: string; data:
 
   async execute(input: { id: string; data: UpdateShipmentStatusRequestDTO }): Promise<ShipmentResponseDTO> {
     const shipment = await this.shipmentRepo.findById(input.id);
-    if (!shipment) throw new Error('Shipment not found');
+    if (!shipment) throw new NotFoundError('Shipment not found');
 
     if (input.data.trackingNumber) {
       shipment.setTracking(input.data.trackingNumber, input.data.deliveryPartnerId);
@@ -877,12 +925,14 @@ export class UpdateShipmentStatusUseCase implements IUseCase<{ id: string; data:
     // Sync order status if matching
     const order = await this.orderRepo.findById(shipment.orderId);
     if (order) {
+      const prevOrderStatus = order.orderStatus;
       if (input.data.status === 'SHIPPED' && order.orderStatus !== 'SHIPPED' && order.orderStatus !== 'OUT_FOR_DELIVERY' && order.orderStatus !== 'DELIVERED') {
         order.ship(shipment.trackingNumber || undefined, shipment.deliveryPartnerId || undefined);
         await this.orderRepo.save(order);
       } else if (input.data.status === 'DELIVERED' && order.orderStatus !== 'DELIVERED') {
         order.deliver();
         await this.orderRepo.save(order);
+        await consumeReservedStockOnDelivery(order, prevOrderStatus);
       } else if (input.data.status === 'OUT_FOR_DELIVERY' && order.orderStatus !== 'OUT_FOR_DELIVERY') {
         order.outForDelivery();
         await this.orderRepo.save(order);

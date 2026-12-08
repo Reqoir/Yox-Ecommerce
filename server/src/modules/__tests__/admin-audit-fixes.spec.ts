@@ -37,6 +37,8 @@ import {
   DeleteNotificationUseCase,
 } from '../notifications/application/use-cases/notification.use-cases';
 import { Notification } from '../notifications/domain/entities/notification.entity';
+import { NotificationService } from '../notifications/application/services/notification.service';
+import { AuditLogService } from '../audit-logs/application/services/audit-log.service';
 import { OrderModel } from '../orders/infrastructure/models/order.model';
 import {
   setAuthCookies,
@@ -48,6 +50,21 @@ import {
 } from '@shared/utils/cookie.helper';
 import { signAccessToken } from '@shared/utils/jwt.helper';
 import { requireAuth } from '../../presentation/http/middleware/require-auth.middleware';
+import { csrfProtection } from '../../presentation/http/middleware/csrf.middleware';
+import { ConfirmOrderUseCase } from '../orders/application/use-cases/order.use-cases';
+import { OrderRepository } from '../orders/infrastructure/repositories/order.repository';
+import { TrackShipmentUseCase } from '../shipments/application/use-cases/shipment.use-cases';
+import { ShiprocketService } from '../shipments/infrastructure/services/shiprocket.service';
+import { Shipment } from '../shipments/domain/entities/shipment.entity';
+import { ProcessRefundDirectUseCase } from '../returns/application/use-cases/return.use-cases';
+import { Return } from '../returns/domain/entities/return.entity';
+import { GetMeUseCase } from '../auth/application/use-cases/get-me.use-case';
+import { GetProfileUseCase } from '../users/application/use-cases/get-profile.use-case';
+import { GetAllRolesUseCase } from '../roles/application/use-cases/get-all-roles.use-case';
+import { GetSalesChartUseCase } from '../analytics/application/use-cases/get-sales-chart.use-case';
+import { GetAuditLogsUseCase } from '../audit-logs/application/use-cases/audit-log.use-cases';
+import { categoryListQuerySchema } from '../categories/presentation/validators/category.validator';
+import * as redisClientModule from '../../core/infrastructure/database/redis/client';
 
 describe('Admin Audit Regression Suite', () => {
   afterEach(() => {
@@ -837,6 +854,388 @@ describe('Admin Audit Regression Suite', () => {
         paymentMethod: 'RAZORPAY',
         paymentStatus: 'PAID',
       });
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4. Order, Shiprocket, Return/Refund, SSE & Hardening Flows
+  // ---------------------------------------------------------------------------
+  describe('Order, Shiprocket, Return/Refund & Infrastructure Fixes', () => {
+    it('blocks admin cancellation of DELIVERED and RETURNED orders while preserving SHIPPED override', async () => {
+      const makeOrder = (status: any) =>
+        Order.reconstitute({
+          id: new Types.ObjectId().toString(),
+          orderNumber: `YOX-${status}`,
+          userId: 'user-1',
+          subtotal: 1000,
+          discount: 0,
+          shippingCharge: 0,
+          tax: 0,
+          totalAmount: 1000,
+          paymentMethod: 'COD',
+          paymentStatus: 'PAID',
+          orderStatus: status,
+          shippingAddress: {
+            fullName: 'Test User',
+            phone: '9999999999',
+            streetAddress: '123 Street',
+            city: 'Kochi',
+            state: 'KL',
+            country: 'India',
+            postalCode: '682001',
+          },
+          items: [],
+          placedAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+
+      expect(() => makeOrder('DELIVERED').cancel({ reason: 'mistake', isAdmin: true })).toThrow(/already DELIVERED/i);
+      expect(() => makeOrder('RETURNED').cancel({ reason: 'mistake', isAdmin: true })).toThrow(/already RETURNED/i);
+
+      const shippedOrder = makeOrder('SHIPPED');
+      shippedOrder.cancel({ reason: 'carrier damaged parcel', isAdmin: true });
+      expect(shippedOrder.orderStatus).toBe('CANCELLED');
+
+      const orderId = new Types.ObjectId().toString();
+      jest.spyOn(OrderModel, 'findById').mockReturnValue({
+        select: jest.fn().mockReturnValue({ lean: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue({ paymentStatus: 'PAID' }) }) }),
+      } as any);
+      let capturedAtomicFilter: any = null;
+      jest.spyOn(OrderModel, 'findOneAndUpdate').mockImplementation((filter: any) => {
+        capturedAtomicFilter = filter;
+        return { exec: jest.fn().mockResolvedValue(null) } as any;
+      });
+      await new OrderRepository().atomicCancelOrder(orderId, { reason: 'test', isAdmin: true });
+      expect(capturedAtomicFilter.orderStatus).toEqual({ $nin: ['DELIVERED', 'CANCELLED', 'RETURNED'] });
+    });
+
+    it('prevents duplicate Shiprocket bookings in ConfirmOrderUseCase and sends accurate subtotal/discount/shipping', async () => {
+      const orderAlreadyBooked = Order.reconstitute({
+        id: 'ord-sr-1',
+        orderNumber: 'YOX-SR-1',
+        userId: 'user-1',
+        subtotal: 2000,
+        discount: 200,
+        shippingCharge: 50,
+        tax: 0,
+        totalAmount: 1850,
+        paymentMethod: 'COD',
+        paymentStatus: 'PENDING',
+        orderStatus: 'CONFIRMED',
+        shiprocketOrderId: 998877,
+        shippingAddress: {
+          fullName: 'Test User',
+          phone: '9999999999',
+          streetAddress: '123 Street Way',
+          city: 'Kochi',
+          state: 'KL',
+          country: 'India',
+          postalCode: '682001',
+        },
+        items: [],
+        placedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const sr = ShiprocketService.getInstance();
+      const createSpy = jest.spyOn(sr, 'createAdhocOrder').mockResolvedValue({
+        orderId: 123,
+        shipmentId: 456,
+        status: 'NEW',
+        statusCode: 1,
+      });
+      jest.spyOn(sr, 'assignAwb').mockResolvedValue({
+        awbCode: 'AWB-TEST',
+        courierName: 'Delhivery',
+        courierCompanyId: 1,
+      });
+      jest.spyOn(sr, 'requestPickup').mockResolvedValue({ pickupStatus: 1 });
+      jest.spyOn(sr, 'generateLabel').mockResolvedValue(null);
+      jest.spyOn(sr, 'printInvoice').mockResolvedValue(null);
+      jest.spyOn(NotificationService.getInstance(), 'notify').mockResolvedValue(undefined as any);
+      jest.spyOn(AuditLogService, 'getInstance').mockReturnValue(null);
+
+      const confirmUseCase = new ConfirmOrderUseCase(
+        {
+          findById: jest.fn().mockResolvedValue(orderAlreadyBooked),
+          findByOrderNumber: jest.fn(),
+          save: jest.fn(async (o) => o),
+        } as any,
+        { findByOrderId: jest.fn(), save: jest.fn() } as any
+      );
+      await confirmUseCase.execute({ id: 'ord-sr-1' });
+      expect(createSpy).not.toHaveBeenCalled();
+
+      const freshOrder = Order.reconstitute({
+        ...orderAlreadyBooked.toJSON(),
+        id: 'ord-sr-2',
+        orderNumber: 'YOX-SR-2',
+        orderStatus: 'PLACED',
+        shiprocketOrderId: null,
+        items: [
+          {
+            productId: 'p1',
+            variantId: 'v1',
+            productName: 'Shirt',
+            sku: 'SKU-1',
+            quantity: 2,
+            unitPrice: 1000,
+            discount: 0,
+            subtotal: 2000,
+            weight: 300,
+          },
+        ],
+      });
+      await new ConfirmOrderUseCase(
+        {
+          findById: jest.fn().mockResolvedValue(freshOrder),
+          findByOrderNumber: jest.fn(),
+          save: jest.fn(async (o) => o),
+        } as any,
+        { findByOrderId: jest.fn().mockResolvedValue(null), save: jest.fn(async (s) => s) } as any
+      ).execute({ id: 'ord-sr-2' });
+
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subtotal: 2000,
+          totalDiscount: 200,
+          shippingCharges: 50,
+        })
+      );
+    });
+
+    it('keeps COD paymentStatus PENDING when TrackShipmentUseCase syncs DELIVERED from Shiprocket', async () => {
+      const codOrder = Order.reconstitute({
+        id: 'ord-cod-trk',
+        orderNumber: 'YOX-COD-1',
+        userId: 'cust-1',
+        subtotal: 1200,
+        discount: 0,
+        shippingCharge: 0,
+        tax: 0,
+        totalAmount: 1200,
+        paymentMethod: 'COD',
+        paymentStatus: 'PENDING',
+        orderStatus: 'OUT_FOR_DELIVERY',
+        shippingAddress: {
+          fullName: 'Cust',
+          phone: '9999999999',
+          streetAddress: 'Street 12345',
+          city: 'Kochi',
+          state: 'KL',
+          country: 'India',
+          postalCode: '682001',
+        },
+        items: [],
+        placedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const shipment = Shipment.reconstitute({
+        id: 'ship-1',
+        orderId: 'ord-cod-trk',
+        trackingNumber: 'AWB-COD-1',
+        awbCode: 'AWB-COD-1',
+        status: 'OUT_FOR_DELIVERY',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      jest.spyOn(ShiprocketService.getInstance(), 'trackByAwb').mockResolvedValue({
+        trackingNumber: 'AWB-COD-1',
+        currentStatus: 'DELIVERED',
+        scans: [],
+      });
+
+      const orderRepo: any = {
+        findByOrderNumber: jest.fn().mockResolvedValue(codOrder),
+        findById: jest.fn().mockResolvedValue(codOrder),
+        save: jest.fn(async (o) => o),
+      };
+      const shipmentRepo: any = {
+        findByOrderId: jest.fn().mockResolvedValue(shipment),
+        save: jest.fn(async (s) => s),
+      };
+
+      await new TrackShipmentUseCase(shipmentRepo, orderRepo).execute({
+        trackingNumber: 'YOX-COD-1',
+        userId: 'cust-1',
+        isAdmin: false,
+      });
+
+      expect(codOrder.orderStatus).toBe('DELIVERED');
+      expect(codOrder.paymentStatus).toBe('PENDING');
+    });
+
+    it('calls atomicCompleteRefundReservation in ProcessRefundDirectUseCase on completion', async () => {
+      const paidOrder = Order.reconstitute({
+        id: 'ord-ret-1',
+        orderNumber: 'YOX-RET-1',
+        userId: 'cust-1',
+        subtotal: 1500,
+        discount: 0,
+        shippingCharge: 0,
+        tax: 0,
+        totalAmount: 1500,
+        paymentMethod: 'COD',
+        paymentStatus: 'PAID',
+        orderStatus: 'DELIVERED',
+        shippingAddress: {
+          fullName: 'Cust',
+          phone: '9999999999',
+          streetAddress: 'Street 12345',
+          city: 'Kochi',
+          state: 'KL',
+          country: 'India',
+          postalCode: '682001',
+        },
+        items: [{ id: 'item-1', productId: 'p1', variantId: 'var-1', productName: 'Tee', sku: 'S1', quantity: 1, unitPrice: 1500, discount: 0, subtotal: 1500 }],
+        placedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const ret = Return.reconstitute({
+        id: 'ret-complete-1',
+        orderId: 'ord-ret-1',
+        orderItemId: 'var-1',
+        userId: 'cust-1',
+        quantity: 1,
+        reason: 'DAMAGED',
+        status: 'REFUND_PENDING',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      jest.spyOn(NotificationService.getInstance(), 'notify').mockResolvedValue(undefined as any);
+      jest.spyOn(AuditLogService, 'getInstance').mockReturnValue(null);
+
+      const completeSpy = jest.fn().mockResolvedValue(undefined);
+      const returnRepo: any = {
+        findById: jest.fn().mockResolvedValue(ret),
+        findByOrderId: jest.fn().mockResolvedValue([ret]),
+        save: jest.fn(async (r) => r),
+      };
+      const orderRepo: any = {
+        findById: jest.fn().mockResolvedValue(paidOrder),
+        save: jest.fn(async (o) => o),
+        atomicReserveRefundAmount: jest.fn().mockResolvedValue(true),
+        atomicConfirmRefundReservation: jest.fn().mockResolvedValue(true),
+        atomicCompleteRefundReservation: completeSpy,
+        atomicReleaseRefundReservation: jest.fn(),
+      };
+      const refundRepo: any = {
+        findByReturnId: jest.fn().mockResolvedValue(null),
+        findByOrderId: jest.fn().mockResolvedValue([]),
+        save: jest.fn(async (r) => r),
+      };
+
+      const res = await new ProcessRefundDirectUseCase(returnRepo, orderRepo, undefined, refundRepo).execute({
+        id: 'ret-complete-1',
+        data: { refundAmount: 1500 },
+      });
+
+      expect(res.status).toBe('REFUNDED');
+      expect(completeSpy).toHaveBeenCalledWith('ord-ret-1', 1500, 'return:ret-complete-1');
+    });
+
+    it('prioritizes valid SSE ?ticket= over ambient storefront cookies and falls back to Lua when getdel errors', async () => {
+      const adminId = new Types.ObjectId().toString();
+      const customerToken = signAccessToken({
+        sub: new Types.ObjectId().toString(),
+        email: 'customer@yox.com',
+        role: 'CUST_ROLE',
+        tokenVersion: 0,
+      });
+
+      jest.spyOn(redisClientModule, 'getRedisClient').mockReturnValue({
+        getdel: jest.fn().mockRejectedValue(new Error('ERR unknown command')),
+        eval: jest.fn().mockResolvedValue(adminId),
+      } as any);
+
+      jest.spyOn(UserModel, 'findById').mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue({
+            _id: adminId,
+            email: 'admin@yox.com',
+            roleId: 'ADMIN',
+            status: 'ACTIVE',
+            deletedAt: null,
+          }),
+        }),
+      } as any);
+
+      const req: any = {
+        headers: {},
+        cookies: { [ACCESS_TOKEN_COOKIE]: customerToken },
+        query: { ticket: 'sse-ticket-123' },
+      };
+      const next = jest.fn();
+
+      await requireAuth(req, {} as any, next);
+
+      expect(next).toHaveBeenCalledWith();
+      expect(req.user).toEqual({
+        id: adminId,
+        email: 'admin@yox.com',
+        role: 'ADMIN',
+        permissions: ['*'],
+      });
+    });
+
+    it('resolves ADMIN role cleanly in GetMeUseCase & GetProfileUseCase, requests limit=100 in GetAllRolesUseCase, exempts courier webhook in CSRF, and preserves dateTo string in GetAuditLogsUseCase', async () => {
+      const owner = User.reconstitute({
+        id: 'owner-id',
+        fullName: 'Owner',
+        email: 'admin@yox.com',
+        password: 'hash',
+        roleId: 'ADMIN',
+        isEmailVerified: true,
+        isPhoneVerified: true,
+        status: UserStatus.ACTIVE,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const roleRepo: any = {
+        findById: jest.fn().mockRejectedValue(new Error('CastError')),
+        findAll: jest.fn().mockResolvedValue({ data: [], meta: { totalItems: 0 } }),
+      };
+      const userRepo: any = { findById: jest.fn().mockResolvedValue(owner) };
+
+      const meRes = await new GetMeUseCase(userRepo, roleRepo).execute('owner-id');
+      expect(meRes.user.role).toBe('ADMIN');
+      expect(meRes.user.permissions).toEqual(['*']);
+
+      const profRes = await new GetProfileUseCase(userRepo, roleRepo).execute('owner-id');
+      expect(profRes.permissions).toEqual(['*']);
+
+      await new GetAllRolesUseCase(roleRepo).execute();
+      expect(roleRepo.findAll).toHaveBeenCalledWith({ limit: 100 });
+
+      const csrfNext = jest.fn();
+      csrfProtection(
+        {
+          method: 'POST',
+          originalUrl: '/api/v1/shipments/webhook/courier',
+          headers: { origin: 'https://external-courier.example.com' },
+          cookies: {},
+        } as any,
+        {} as any,
+        csrfNext
+      );
+      expect(csrfNext).toHaveBeenCalledWith();
+
+      const auditRepo: any = { find: jest.fn().mockResolvedValue({ data: [], total: 0, page: 1, limit: 20, totalPages: 1 }) };
+      await new GetAuditLogsUseCase(auditRepo).execute({ dateTo: '2026-03-31' });
+      expect(auditRepo.find).toHaveBeenCalledWith(expect.objectContaining({ dateTo: '2026-03-31' }));
+
+      expect(categoryListQuerySchema.parse({ isActive: 'all' }).isActive).toBeUndefined();
+      expect(categoryListQuerySchema.parse({ isActive: 'true' }).isActive).toBe(true);
+
+      jest.spyOn(OrderModel, 'aggregate').mockResolvedValue([] as any);
+      const chart = await new GetSalesChartUseCase().execute(9999);
+      expect(chart.length).toBeLessThanOrEqual(367);
     });
   });
 });

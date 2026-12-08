@@ -47,27 +47,20 @@ export const requireAuth = async (req: Request, _res: Response, next: NextFuncti
 
     const isAdminScope = String(req.headers['x-auth-scope'] || '').toLowerCase() === 'admin';
 
-    // 1. Authorization Header (Bearer Token) takes top priority:
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-      token = req.headers.authorization.split(' ')[1];
-    }
-    // 2. Secure HttpOnly Cookie (Scoped by admin vs customer storefront)
-    if (!token && req.cookies) {
-      if (isAdminScope) {
-        token = req.cookies[ADMIN_ACCESS_TOKEN_COOKIE];
-      } else {
-        token = req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'];
-      }
-    }
-    // 3. Short-lived Single-Use SSE Ticket (For EventSource connections without exposing JWT in URLs)
-    if (!token && req.query && typeof req.query.ticket === 'string' && req.query.ticket.trim().length > 0) {
+    // 1. Short-lived Single-Use SSE Ticket (Takes priority over ambient cookies so admin SSE doesn't pick up a customer cookie)
+    if (req.query && typeof req.query.ticket === 'string' && req.query.ticket.trim().length > 0) {
       const ticket = req.query.ticket.trim();
       try {
         const redis = getRedisClient();
         const ticketKey = `sse_ticket:${ticket}`;
         let ticketUserId: string | null = null;
         if (typeof (redis as any).getdel === 'function') {
-          ticketUserId = await (redis as any).getdel(ticketKey);
+          try {
+            ticketUserId = await (redis as any).getdel(ticketKey);
+          } catch {
+            const lua = "local val = redis.call('GET', KEYS[1]) if val then redis.call('DEL', KEYS[1]) end return val";
+            ticketUserId = (await redis.eval(lua, 1, ticketKey)) as string | null;
+          }
         } else {
           const lua = "local val = redis.call('GET', KEYS[1]) if val then redis.call('DEL', KEYS[1]) end return val";
           ticketUserId = (await redis.eval(lua, 1, ticketKey)) as string | null;
@@ -95,6 +88,19 @@ export const requireAuth = async (req: Request, _res: Response, next: NextFuncti
         }
       } catch (err: any) {
         logger.warn({ err: err.message }, 'Failed to validate SSE ticket');
+      }
+    }
+
+    // 2. Authorization Header (Bearer Token)
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+      token = req.headers.authorization.split(' ')[1];
+    }
+    // 3. Secure HttpOnly Cookie (Scoped by admin vs customer storefront)
+    if (!token && req.cookies) {
+      if (isAdminScope) {
+        token = req.cookies[ADMIN_ACCESS_TOKEN_COOKIE];
+      } else {
+        token = req.cookies[ACCESS_TOKEN_COOKIE] || req.cookies['accessToken'];
       }
     }
 

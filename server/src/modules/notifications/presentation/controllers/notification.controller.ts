@@ -5,6 +5,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
+import { z } from 'zod';
 import {
   GetNotificationsUseCase,
   MarkNotificationReadUseCase,
@@ -22,6 +23,10 @@ import { NotificationStreamService } from '../../infrastructure/services/notific
 import { NotificationType } from '../../domain/entities/notification.entity';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
 import { UserModel } from '../../../users/infrastructure/models/user.model';
+
+const bulkNotificationIdsSchema = z.object({
+  ids: z.array(z.string().trim().min(1)).max(500).optional().default([]),
+});
 
 export class NotificationController {
   private readonly roleRepo = new RoleRepository();
@@ -131,23 +136,27 @@ export class NotificationController {
    * Server-Sent Events endpoint for real-time notifications.
    * Client subscribes once; server pushes permitted events whenever they occur.
    */
-  public streamNotifications = async (req: Request, res: Response): Promise<void> => {
-    const userId = req.user!.id;
-    const clientId = randomUUID();
+  public streamNotifications = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const userId = req.user!.id;
+      const clientId = randomUUID();
 
-    const { permissions, isAdmin } = await this.resolveUserPermissions(req);
+      const { permissions, isAdmin } = await this.resolveUserPermissions(req);
 
-    const cleanup = NotificationStreamService.getInstance().addClient(
-      clientId,
-      userId,
-      res,
-      permissions,
-      isAdmin
-    );
+      const cleanup = NotificationStreamService.getInstance().addClient(
+        clientId,
+        userId,
+        res,
+        permissions,
+        isAdmin
+      );
 
-    // Clean up on client disconnect
-    req.on('close', cleanup);
-    req.on('error', cleanup);
+      // Clean up on client disconnect
+      req.on('close', cleanup);
+      req.on('error', cleanup);
+    } catch (error) {
+      next(error);
+    }
   };
 
   /**
@@ -201,10 +210,10 @@ export class NotificationController {
   /** PATCH /notifications/bulk-read */
   public markManyRead = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { ids } = req.body;
+      const { ids } = validateRequest(req, bulkNotificationIdsSchema as any, 'body') as { ids: string[] };
       const userId = req.user!.id;
       const { allowedTypes } = await this.resolveUserPermissions(req);
-      if (Array.isArray(ids) && ids.length > 0) {
+      if (ids.length > 0) {
         await this.markManyReadUseCase.execute({ ids, userId, allowedTypes });
       }
       ApiResponse.success(res, null, 'Selected notifications marked as read', HttpStatus.OK);
@@ -216,10 +225,10 @@ export class NotificationController {
   /** DELETE /notifications/bulk-delete */
   public bulkDelete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { ids } = req.body;
+      const { ids } = validateRequest(req, bulkNotificationIdsSchema as any, 'body') as { ids: string[] };
       const userId = req.user!.id;
       const { allowedTypes } = await this.resolveUserPermissions(req);
-      if (Array.isArray(ids) && ids.length > 0) {
+      if (ids.length > 0) {
         await this.deleteManyUseCase.execute({ ids, userId, allowedTypes });
       }
       ApiResponse.success(res, null, 'Selected notifications deleted', HttpStatus.OK);

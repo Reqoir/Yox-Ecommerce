@@ -11,7 +11,7 @@ export class GetAllRolesUseCase implements IUseCase<void, RoleDTO[]> {
   constructor(private readonly roleRepository: IRoleRepository) {}
 
   public async execute(): Promise<RoleDTO[]> {
-    const rolesResult = await this.roleRepository.findAll();
+    const rolesResult = await this.roleRepository.findAll({ limit: 100 });
     return rolesResult.data.map(role => ({
       id: role.id,
       name: role.name,

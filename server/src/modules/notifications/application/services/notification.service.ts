@@ -53,9 +53,10 @@ export class NotificationService {
       console.log(`[Notification] ✅ Saved: [${saved.type}] "${saved.title}" (id=${saved.id})`);
       console.log(`[Notification] 📡 Broadcasting to ${this.stream.getClientCount()} SSE client(s)`);
 
-      // Broadcast via SSE immediately
+      // Broadcast via SSE immediately (include userId so targeted alerts only reach the owning user)
       this.stream.broadcastNotification({
         id: saved.id,
+        userId: saved.userId,
         type: saved.type,
         title: saved.title,
         message: saved.message,

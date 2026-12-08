@@ -7,6 +7,7 @@ import { INotificationRepository } from '../../domain/repositories/notification.
 import { Notification, NotificationType } from '../../domain/entities/notification.entity';
 import { NotificationModel, INotificationDocument } from './notification.model';
 import { Types } from 'mongoose';
+import { ApiError } from '@shared/utils/api-error.util';
 
 export class NotificationRepository implements INotificationRepository {
 
@@ -31,7 +32,7 @@ export class NotificationRepository implements INotificationRepository {
 
     if (id) {
       const updated = await NotificationModel.findByIdAndUpdate(id, rest, { new: true }).exec();
-      if (!updated) throw new Error('Notification not found');
+      if (!updated) throw ApiError.notFound('Notification not found');
       return this.mapToDomain(updated);
     } else {
       const created = new NotificationModel(rest);
@@ -131,7 +132,7 @@ export class NotificationRepository implements INotificationRepository {
   }
 
   async delete(id: string): Promise<void> {
-    if (!Types.ObjectId.isValid(id)) throw new Error('Invalid notification ID');
+    if (!Types.ObjectId.isValid(id)) throw ApiError.badRequest('Invalid notification ID');
     await NotificationModel.findByIdAndDelete(id).exec();
   }
 

@@ -736,12 +736,16 @@ function AdminOrdersContent() {
           return;
         }
         updated = await ordersApi.confirmOrder(id);
-        msg = 'Order accepted! Shiprocket courier pickup scheduled & registered.';
+        if (updated?.shiprocketOrderId) {
+          msg = 'Order accepted! Shiprocket courier pickup scheduled & registered.';
+        } else {
+          toast.warning('Order accepted in store, but Shiprocket courier booking did not complete. Check courier settings or retry booking.');
+        }
       } else if (currentStatus === 'CONFIRMED') {
         updated = await ordersApi.packOrder(id);
         msg = 'Order packed and ready for carrier dispatch';
       } else if (currentStatus === 'PACKED') {
-        const target = orders.find((o) => o.id === id);
+        const target = orders.find((o) => o.id === id) || (selectedOrder?.id === id ? selectedOrder : undefined);
         if (target) {
           setShippingOrder(target);
           setTrackingNumber(target.trackingNumber || `TRK-${Date.now().toString().slice(-7)}`);
@@ -757,7 +761,7 @@ function AdminOrdersContent() {
       }
 
       if (updated) {
-        toast.success(msg);
+        if (msg) toast.success(msg);
         setOrders((prev) => prev.map((o) => (o.id === id ? updated! : o)));
         if (selectedOrder?.id === id) {
           setSelectedOrder(updated);
@@ -1104,6 +1108,8 @@ function AdminOrdersContent() {
         return { label: 'Accept & Book Shiprocket', nextStatus: 'CONFIRMED' as OrderStatus, color: 'bg-emerald-600 hover:bg-emerald-700' };
       case 'CONFIRMED':
         return { label: 'Mark as Packed', nextStatus: 'PACKED' as OrderStatus, color: 'bg-indigo-600 hover:bg-indigo-700' };
+      case 'PACKED':
+        return { label: 'Mark Shipped', nextStatus: 'SHIPPED' as OrderStatus, color: 'bg-purple-600 hover:bg-purple-700' };
       default:
         return null;
     }
@@ -1556,10 +1562,6 @@ function AdminOrdersContent() {
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3 py-1.5 rounded-xl">
                               <RotateCcw size={14} /> Returned
                             </span>
-                          ) : order.orderStatus === 'PACKED' ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-2.5 py-1 rounded-xl">
-                              <Package size={13} /> Packed
-                            </span>
                           ) : nextStage ? (
                             <Button
                               size="sm"
@@ -1595,6 +1597,18 @@ function AdminOrdersContent() {
                             >
                               <RefreshCw size={12} className={isUpdating ? "animate-spin mr-1" : "mr-1"} />
                               <span>Assign AWB</span>
+                            </Button>
+                          ) : order.orderStatus === 'CONFIRMED' && !order.shiprocketOrderId ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isUpdating}
+                              onClick={() => advanceOrder(order.id, 'PLACED')}
+                              className="h-8 px-2.5 text-[11px] font-semibold rounded-xl text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                              title="Retry booking order in Shiprocket"
+                            >
+                              <RefreshCw size={12} className={isUpdating ? "animate-spin mr-1" : "mr-1"} />
+                              <span>Retry Shiprocket</span>
                             </Button>
                           ) : null}
 
@@ -2886,6 +2900,16 @@ function AdminOrdersContent() {
                                 <RefreshCw size={10} className={isUpdating ? "animate-spin" : ""} />
                                 <span>Assign AWB</span>
                               </button>
+                            ) : selectedOrder.orderStatus === 'CONFIRMED' && !selectedOrder.shiprocketOrderId ? (
+                              <button
+                                onClick={() => advanceOrder(selectedOrder.id, 'PLACED')}
+                                disabled={isUpdating}
+                                className="ml-2 text-[10px] font-sans font-semibold bg-amber-600 hover:bg-amber-700 text-white px-2 py-0.5 rounded shadow-xs inline-flex items-center gap-1 cursor-pointer"
+                                title="Retry booking order in Shiprocket"
+                              >
+                                <RefreshCw size={10} className={isUpdating ? "animate-spin" : ""} />
+                                <span>Retry Shiprocket</span>
+                              </button>
                             ) : null}
                           </div>
                           {!selectedOrder.trackingNumber && selectedOrder.shiprocketShipmentId && (
@@ -3131,7 +3155,8 @@ function AdminOrdersContent() {
               <div className="p-4 md:p-6 border-t bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div>
                   {selectedOrder.orderStatus !== 'CANCELLED' &&
-                    selectedOrder.orderStatus !== 'DELIVERED' && (
+                    selectedOrder.orderStatus !== 'DELIVERED' &&
+                    selectedOrder.orderStatus !== 'RETURNED' && (
                       <Button
                         variant="outline"
                         size="sm"
