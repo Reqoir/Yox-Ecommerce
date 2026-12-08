@@ -65,6 +65,14 @@ const checkHasManageSettings = async (user: any): Promise<boolean> => {
 
 export const DEFAULT_STORE_CONFIG = {
   storeName: "YOX Men's Fashion",
+  legalName: "",
+  gstin: "",
+  pan: "",
+  sellerState: "",
+  sellerStateCode: "",
+  invoicePrefix: "YOX",
+  invoiceTerms: "Computer-generated tax invoice. Subject to seller registered jurisdiction.",
+  authorizedSignatory: "Authorized Signatory",
   tagline: "Elevate Your Style with Premium Contemporary Apparel",
   supportEmail: "support@yox.com",
   supportPhone: "+91 98765 43210",

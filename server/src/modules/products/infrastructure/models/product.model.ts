@@ -22,6 +22,8 @@ export interface IProductDocument extends Document {
   thumbnail?: string | null;
   fit?: string | null;
   tag?: string | null;
+  hsnCode?: string | null;
+  taxRatePercent?: number | null;
   isFeatured: boolean;
   isActive: boolean;
   seoTitle?: string | null;
@@ -61,6 +63,8 @@ const productSchema = new Schema<IProductDocument>(
     thumbnail: { type: String, default: null },
     fit: { type: String, default: null },
     tag: { type: String, default: null },
+    hsnCode: { type: String, default: null, trim: true },
+    taxRatePercent: { type: Number, default: null, min: 0, max: 100 },
     isFeatured: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
     seoTitle: { type: String, default: null },

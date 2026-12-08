@@ -97,6 +97,8 @@ const orderItemSchema = new Schema(
     discount: { type: Number, default: 0 },
     subtotal: { type: Number, required: true, min: 0 },
     weight: { type: Number, default: null },
+    hsnCode: { type: String, default: null },
+    taxRatePercent: { type: Number, default: null },
     imageUrl: { type: String, default: null },
   },
   { _id: false }

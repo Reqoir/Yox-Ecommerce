@@ -28,6 +28,7 @@
   "author": "YOX Team",
   "license": "UNLICENSED",
   "dependencies": {
+    "@types/pdfkit": "^0.17.7",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.11.0",
     "compression": "^1.8.2",
@@ -42,6 +43,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.24.11",
     "multer": "^2.5.0",
+    "pdfkit": "^0.15.2",
     "pino": "^9.3.2",
     "pino-http": "^10.2.0",
     "pino-pretty": "^11.2.2",

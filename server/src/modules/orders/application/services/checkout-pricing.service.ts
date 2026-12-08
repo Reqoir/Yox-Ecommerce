@@ -358,6 +358,8 @@ export class CheckoutPricingService {
       let categoryId: string | null = null;
       let brandId: string | null = null;
       let fallbackImage: string | null = null;
+      let hsnCode: string | null = null;
+      let productTaxRate: number | null = null;
 
       if (this.productRepo && variant.productId) {
         const product = await this.productRepo.findById(variant.productId);
@@ -369,6 +371,8 @@ export class CheckoutPricingService {
           categoryId = product.categoryId || null;
           brandId = product.brandId || null;
           fallbackImage = product.thumbnail || null;
+          hsnCode = (product as any).hsnCode ?? null;
+          productTaxRate = typeof (product as any).taxRatePercent === 'number' ? (product as any).taxRatePercent : null;
         }
       }
 
@@ -402,6 +406,8 @@ export class CheckoutPricingService {
           discount: autoLineDiscount,
           subtotal: lineSubtotal,
           weight: variant.weight ?? null,
+          hsnCode,
+          taxRatePercent: productTaxRate,
           imageUrl: (variant as any).images?.[0] || rawItem.image || rawItem.imageUrl || fallbackImage || null,
         },
       });

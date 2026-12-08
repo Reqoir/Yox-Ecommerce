@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { printTaxInvoice } from '@/lib/order-documents';
+import { invoicesApi, YoxInvoiceDTO } from '@/lib/api/invoices';
 
 const STATUS_STEPS = [
   { key: 'PLACED', label: 'Ordered', icon: IoBagCheckOutline },
@@ -73,6 +74,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isSyncingShipment, setIsSyncingShipment] = useState(false);
+  const [invoiceData, setInvoiceData] = useState<YoxInvoiceDTO | null>(null);
+  const [isInvoicePreviewOpen, setIsInvoicePreviewOpen] = useState(false);
+  const [isLoadingInvoice, setIsLoadingInvoice] = useState(false);
 
   // Cancellation Modal State
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -284,26 +288,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     });
   };
 
-  // Printable & Shiprocket Official Invoice handler
+  // Deterministic YOX Tax Invoice PDF download (never falls back to Shiprocket invoice)
   const handleDownloadInvoice = async () => {
     if (!order) return;
-    if (shipment?.invoiceUrl && shipment.invoiceUrl.startsWith('http')) {
-      window.open(shipment.invoiceUrl, '_blank');
-      return;
-    }
-    if (order.invoiceUrl && order.invoiceUrl.startsWith('http')) {
-      window.open(order.invoiceUrl, '_blank');
-      return;
-    }
+    await printTaxInvoice(order, shipment);
+  };
+
+  const handleViewInvoice = async () => {
+    if (!order) return;
+    setIsLoadingInvoice(true);
     try {
-      const res = await shipmentsApi.getInvoiceUrl(order.id).catch(() => null);
-      if (res?.invoiceUrl && res.invoiceUrl.startsWith('http')) {
-        window.open(res.invoiceUrl, '_blank');
-        return;
-      }
-    } catch {}
-    // Render clean, professional GST Tax Invoice isolated document
-    printTaxInvoice(order, shipment);
+      const inv = await invoicesApi.getByOrder(order.id);
+      setInvoiceData(inv);
+      setIsInvoicePreviewOpen(true);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Tax invoice is not available for this order yet.');
+    } finally {
+      setIsLoadingInvoice(false);
+    }
   };
 
   // Return Modal Handlers
@@ -520,13 +522,26 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           </div>
         </div>
 
-        <button
-          onClick={handleDownloadInvoice}
-          className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-800 font-bold text-xs rounded-[2px] transition-colors shadow-2xs"
-        >
-          <Download size={14} />
-          <span>Download Invoice</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleViewInvoice}
+            disabled={isLoadingInvoice}
+            className="inline-flex items-center gap-2 px-3.5 py-2 border border-gray-300 hover:bg-gray-50 text-gray-800 font-bold text-xs rounded-[2px] transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            <FileText size={14} />
+            <span>{isLoadingInvoice ? 'Loading...' : 'View Tax Invoice'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadInvoice}
+            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-900 bg-gray-900 hover:bg-black text-white font-bold text-xs rounded-[2px] transition-colors shadow-2xs cursor-pointer"
+          >
+            <Download size={14} />
+            <span>Download Tax Invoice</span>
+          </button>
+        </div>
       </div>
 
       {/* ─────────────────────────────────────────────────────────────────── */}
@@ -1524,9 +1539,43 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       />
     </div>
 
+    {/* View Tax Invoice Modal */}
+    {isInvoicePreviewOpen && invoiceData && (
+      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 print:hidden">
+        <div className="bg-white rounded-[2px] shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-gray-200">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 bg-gray-50">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-gray-800" />
+              <h3 className="font-bold text-sm text-gray-900">YOX Tax Invoice #{invoiceData.invoiceNumber}</h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadInvoice}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-xs font-bold rounded-[2px] hover:bg-black cursor-pointer"
+              >
+                <Download size={13} />
+                <span>Download PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsInvoicePreviewOpen(false)}
+                className="px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          <div className="overflow-y-auto p-4 sm:p-6 bg-gray-100">
+            <PrintableInvoice order={order} invoice={invoiceData} />
+          </div>
+        </div>
+      </div>
+    )}
+
     {/* Printable Actual Tax Invoice (Visible in Print / Save-PDF Only) */}
     <div className="hidden print:block w-full">
-      <PrintableInvoice order={order} />
+      <PrintableInvoice order={order} invoice={invoiceData} />
     </div>
   </>
   );

@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { BackendOrder } from './api/orders';
 import { BackendShipment } from './api/shipments';
+import { invoicesApi } from './api/invoices';
 import { escapeHtml, openSafeExternalUrl } from './html-escape';
 
 /**
@@ -18,13 +19,16 @@ function formatCurrency(amount: number): string {
  * Generate and print an isolated, professional GST Tax Invoice for an order.
  * Works seamlessly across both Admin and Customer sides.
  */
-export function printTaxInvoice(order: BackendOrder, shipment?: BackendShipment | null) {
-  // If Shiprocket official invoice URL already exists, open it safely
-  const officialInvoice = shipment?.invoiceUrl || order.invoiceUrl;
-  if (officialInvoice && openSafeExternalUrl(officialInvoice)) {
-    return;
+export async function printTaxInvoice(order: BackendOrder, _shipment?: BackendShipment | null) {
+  try {
+    await invoicesApi.downloadPdf(order.id, `YOX-Invoice-${order.orderNumber}.pdf`);
+  } catch (err: any) {
+    const msg = err?.response?.data?.message || err?.message || 'Tax invoice is not available for this order yet.';
+    toast.error(msg);
   }
+}
 
+export function _legacyUnusedHtmlPlaceholder(order: BackendOrder, shipment?: BackendShipment | null) {
   const printWindow = window.open('', '_blank', 'width=950,height=800');
   if (!printWindow) {
     toast.error('Please allow popups to view and print the invoice.');

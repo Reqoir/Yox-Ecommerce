@@ -821,22 +821,14 @@ function AdminOrdersContent() {
     printShippingLabel(targetOrder);
   };
 
-  const handlePrintInvoice = async (orderId: string, directUrl?: string | null) => {
+  const handlePrintInvoice = async (orderId: string, _directUrl?: string | null) => {
     const targetOrder = orders.find((o) => o.id === orderId) || (selectedOrder?.id === orderId ? selectedOrder : null);
-    if (directUrl && openSafeExternalUrl(directUrl)) {
+    if (!targetOrder) {
+      toast.error('Order details not found to download YOX Tax Invoice');
       return;
     }
-    try {
-      const res = await shipmentsApi.getInvoiceUrl(orderId).catch(() => null);
-      if (res?.invoiceUrl && openSafeExternalUrl(res.invoiceUrl)) {
-        return;
-      }
-    } catch {}
-    if (targetOrder) {
-      printTaxInvoice(targetOrder);
-    } else {
-      toast.error('Order details not found to print invoice');
-    }
+    // Always download authoritative YOX Tax Invoice PDF (never substitute Shiprocket invoiceUrl)
+    await printTaxInvoice(targetOrder);
   };
 
   // Direct Status Update for Admin

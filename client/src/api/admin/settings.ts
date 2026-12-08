@@ -72,6 +72,14 @@ export interface ReturnPickupAddress {
 export interface StoreConfig {
   // General Store Info & Branding
   storeName: string;
+  legalName?: string;
+  gstin?: string;
+  pan?: string;
+  sellerState?: string;
+  sellerStateCode?: string;
+  invoicePrefix?: string;
+  invoiceTerms?: string;
+  authorizedSignatory?: string;
   tagline: string;
   supportEmail: string;
   supportPhone: string;
@@ -115,6 +123,14 @@ export interface StoreConfig {
 
 export const DEFAULT_STORE_CONFIG: StoreConfig = {
   storeName: "YOX Men's Fashion",
+  legalName: "",
+  gstin: "",
+  pan: "",
+  sellerState: "",
+  sellerStateCode: "",
+  invoicePrefix: "YOX",
+  invoiceTerms: "Computer-generated tax invoice. Subject to seller registered jurisdiction.",
+  authorizedSignatory: "Authorized Signatory",
   tagline: "Elevate Your Style with Premium Contemporary Apparel",
   supportEmail: "support@yox.com",
   supportPhone: "+91 98765 43210",

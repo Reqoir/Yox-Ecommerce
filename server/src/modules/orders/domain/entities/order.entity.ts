@@ -32,6 +32,8 @@ export interface OrderItemSnapshot {
   discount: number;
   subtotal: number;
   weight?: number | null;
+  hsnCode?: string | null;
+  taxRatePercent?: number | null;
   imageUrl?: string | null;
 }
 

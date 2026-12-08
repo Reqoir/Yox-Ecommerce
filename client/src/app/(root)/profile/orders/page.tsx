@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ordersApi, BackendOrder } from '@/lib/api/orders';
+import { invoicesApi } from '@/lib/api/invoices';
 import { returnsApi, BackendReturn } from '@/lib/api/returns';
-import { Loader2, ShoppingBag, ArrowRight, ChevronRight, PackageCheck, Star } from 'lucide-react';
+import { Loader2, ShoppingBag, ArrowRight, ChevronRight, PackageCheck, Star, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
@@ -275,6 +276,30 @@ export default function MyOrdersPage() {
 
                   {/* Right Chevron indicating full card clickability */}
                   <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                    {order.orderStatus !== 'CANCELLED' &&
+                      (order.paymentStatus === 'PAID' ||
+                        (order.paymentMethod === 'COD' &&
+                          ['CONFIRMED', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'].includes(
+                            order.orderStatus
+                          ))) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            invoicesApi
+                              .downloadPdf(order.id, `YOX-Invoice-${order.orderNumber}.pdf`)
+                              .catch((err) =>
+                                toast.error(err?.response?.data?.message || 'Unable to download tax invoice')
+                              );
+                          }}
+                          className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 hover:bg-black hover:text-white text-gray-800 border border-gray-200 transition-colors cursor-pointer"
+                          title="Download Tax Invoice PDF"
+                        >
+                          <FileText size={12} />
+                          <span>Tax Invoice</span>
+                        </button>
+                      )}
                     {order.orderStatus === 'DELIVERED' && (
                       <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 group-hover:bg-amber-100 transition-colors">
                         <Star size={12} className="fill-amber-400 text-amber-500" />

@@ -293,3 +293,12 @@ export const warehouseVerifyLimiter = createRateLimiter({
   message: 'Too many warehouse verification requests. Please wait a few minutes before retrying.',
 });
 
+export const invoiceLimiter = createRateLimiter({
+  name: 'Invoice',
+  windowMs: 5 * 60 * 1000,
+  limit: 60,
+  byUser: true,
+  failClosed: false,
+  message: 'Too many invoice requests. Please wait a few minutes before trying again.',
+});
+

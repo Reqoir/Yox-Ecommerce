@@ -24,6 +24,8 @@ import { ordersApi, BackendOrder } from '@/lib/api/orders';
 import { useCheckoutStore } from '@/store/useCheckoutStore';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { PrintableInvoice } from '@/components/features/orders/PrintableInvoice';
+import { invoicesApi } from '@/lib/api/invoices';
+import { toast } from 'sonner';
 
 function OrderSuccessContent() {
   const router = useRouter();
@@ -380,17 +382,33 @@ function OrderSuccessContent() {
             type="button"
             onClick={() => setShowInvoicePreview(true)}
             className="w-full sm:w-auto py-3.5 px-5 bg-white hover:bg-[#F8F7F4] border border-[#EAE6DF] text-gray-800 text-xs font-bold uppercase tracking-wider rounded-none transition-colors flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
-            title="Preview Official Tax Invoice"
+            title="View Order Confirmation Receipt"
           >
             <FileText size={16} />
-            <span>Preview Invoice</span>
+            <span>View Order Confirmation</span>
           </button>
+
+          {order && paymentStatus === 'PAID' && (
+            <button
+              type="button"
+              onClick={() =>
+                invoicesApi
+                  .downloadPdf(order.id, `YOX-Invoice-${orderNumber}.pdf`)
+                  .catch((err) => toast.error(err?.response?.data?.message || 'Tax invoice not available yet'))
+              }
+              className="w-full sm:w-auto py-3.5 px-5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wider rounded-none transition-colors flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+              title="Download Official YOX Tax Invoice PDF"
+            >
+              <FileText size={16} />
+              <span>Download Tax Invoice</span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={handlePrint}
             className="w-full sm:w-auto py-3.5 px-5 bg-gray-900 hover:bg-black text-white text-xs font-bold uppercase tracking-wider rounded-none transition-colors flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
-            title="Print Receipt & Tax Invoice"
+            title="Print Order Confirmation Receipt"
           >
             <Printer size={16} />
             <span>Print Receipt</span>
@@ -399,10 +417,11 @@ function OrderSuccessContent() {
 
       </div>
 
-      {/* ─── Printable Actual Tax Invoice (Visible in Print / Save-PDF Only) ─── */}
+      {/* ─── Printable Order Confirmation Receipt (Visible in Print Only) ─── */}
       <div className="hidden print:block w-full">
         <PrintableInvoice
           order={order}
+          mode={paymentStatus === 'PAID' ? 'TAX_INVOICE' : 'ORDER_CONFIRMATION'}
           fallbackOrderNumber={orderNumber}
           fallbackTotal={totalAmount}
           fallbackPaymentMethod={paymentMethod}
@@ -413,14 +432,14 @@ function OrderSuccessContent() {
         />
       </div>
 
-      {/* ─── Screen Preview Modal (Allows inspecting invoice before printing) ─── */}
+      {/* ─── Screen Preview Modal ─── */}
       {showInvoicePreview && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 print:hidden animate-in fade-in duration-200">
           <div className="bg-white rounded-none shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-gray-200">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#EAE6DF] bg-[#F8F7F4]">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-[#1A2E4C]" />
-                <h3 className="font-bold text-sm sm:text-base text-gray-900">Tax Invoice & Cash Memo</h3>
+                <h3 className="font-bold text-sm sm:text-base text-gray-900">Order Confirmation Receipt</h3>
                 <span className="text-xs bg-[#EAE6DF] text-gray-800 px-2 py-0.5 rounded-none font-mono">
                   #{orderNumber}
                 </span>

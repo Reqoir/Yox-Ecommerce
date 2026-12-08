@@ -63,6 +63,7 @@ import { paymentReportRouter } from '../../../modules/payment-reports/presentati
 import { reviewRoutes } from '../../../modules/reviews/presentation/routes/review.routes';
 import { wishlistRoutes } from '../../../modules/wishlists/presentation/routes/wishlist.routes';
 import { offerRoutes } from '../../../modules/offers/presentation/routes/offer.routes';
+import { invoiceRouter } from '../../../modules/invoices/presentation/routes/invoice.routes';
 
 rootRouter.use('/auth', authRouter);
 rootRouter.use('/users', userRouter);
@@ -88,4 +89,5 @@ rootRouter.use('/payment-reports', paymentReportRouter);
 rootRouter.use('/reviews', reviewRoutes);
 rootRouter.use('/wishlists', wishlistRoutes);
 rootRouter.use('/offers', offerRoutes);
+rootRouter.use('/invoices', invoiceRouter);
 rootRouter.use('/settings', settingsRoutes);

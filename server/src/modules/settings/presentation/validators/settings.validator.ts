@@ -12,6 +12,42 @@ import {
 
 export const storeConfigSchema = z.object({
   storeName: z.string().min(1, 'Store name cannot be empty').max(100).optional(),
+  legalName: z.string().trim().max(150).optional(),
+  gstin: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine(
+      (v) => v === '' || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(v),
+      { message: 'Invalid 15-character Indian GSTIN format' }
+    )
+    .optional(),
+  pan: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine((v) => v === '' || /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(v), {
+      message: 'Invalid 10-character PAN format',
+    })
+    .optional(),
+  sellerState: z.string().trim().max(80).optional(),
+  sellerStateCode: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[0-9]{2}$/.test(v), {
+      message: 'Seller state code must be a 2-digit GST code (e.g. 32 for Kerala)',
+    })
+    .optional(),
+  invoicePrefix: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine((v) => /^[A-Z0-9-]{2,12}$/.test(v), {
+      message: 'Invoice prefix must be 2–12 uppercase letters, numbers, or hyphens',
+    })
+    .optional(),
+  invoiceTerms: z.string().trim().max(500).optional(),
+  authorizedSignatory: z.string().trim().max(100).optional(),
   tagline: z.string().max(200).optional(),
   supportEmail: z.string().email('Invalid support email address').optional(),
   supportPhone: z.string().max(30).optional(),
