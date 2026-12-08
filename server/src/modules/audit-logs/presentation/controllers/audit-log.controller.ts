@@ -4,8 +4,23 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { ApiResponse } from '@shared/utils/api-response.util';
+import { validateRequest } from '@shared/utils/validation.helper';
 import { GetAuditLogsUseCase, GetAuditLogByIdUseCase, GetResourceAuditLogsUseCase } from '../../application/use-cases/audit-log.use-cases';
+
+const auditLogQuerySchema = z.object({
+  actorId: z.string().trim().max(100).optional(),
+  actorRole: z.string().trim().max(100).optional(),
+  action: z.string().trim().max(100).optional(),
+  resourceType: z.string().trim().max(100).optional(),
+  resourceId: z.string().trim().max(100).optional(),
+  dateFrom: z.string().trim().max(50).optional(),
+  dateTo: z.string().trim().max(50).optional(),
+  search: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(1000).optional().default(20),
+});
 
 export class AuditLogController {
   constructor(
@@ -16,20 +31,8 @@ export class AuditLogController {
 
   getAuditLogs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const filter = {
-        actorId: req.query['actorId'] as string,
-        actorRole: req.query['actorRole'] as string,
-        action: req.query['action'] as string,
-        resourceType: req.query['resourceType'] as string,
-        resourceId: req.query['resourceId'] as string,
-        dateFrom: req.query['dateFrom'] as string,
-        dateTo: req.query['dateTo'] as string,
-        search: req.query['search'] as string,
-        page: req.query['page'] ? Number(req.query['page']) : 1,
-        limit: req.query['limit'] ? Number(req.query['limit']) : 20,
-      };
-
-      const result = await this.getAuditLogsUseCase.execute(filter);
+      const validQuery = validateRequest(req, auditLogQuerySchema as any, 'query') as any;
+      const result = await this.getAuditLogsUseCase.execute(validQuery);
       ApiResponse.success(res, result, 'Audit logs retrieved successfully');
     } catch (error) {
       next(error);

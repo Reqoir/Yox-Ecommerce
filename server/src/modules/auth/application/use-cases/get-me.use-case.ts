@@ -19,9 +19,24 @@ export class GetMeUseCase {
       throw ApiError.unauthorized('Your account has been deactivated or suspended');
     }
 
-    const role = await this.roleRepository.findById(user.roleId);
-    const permissions = role ? role.permissions : [];
-    const roleName = role ? role.name.toUpperCase() : 'CUSTOMER';
+    const roleStr = String(user.roleId || '').trim();
+    const roleUpper = roleStr.toUpperCase();
+    let permissions: string[] = [];
+    let roleName = 'CUSTOMER';
+
+    if (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN') {
+      roleName = roleUpper;
+      permissions = ['*'];
+    } else if (roleStr) {
+      const role = await this.roleRepository.findById(roleStr).catch(() => null);
+      if (role) {
+        roleName = role.name.toUpperCase();
+        permissions =
+          roleName === 'ADMIN' || roleName === 'SUPER_ADMIN'
+            ? Array.from(new Set([...(role.permissions || []), '*']))
+            : [...(role.permissions || [])];
+      }
+    }
 
     return {
       user: {

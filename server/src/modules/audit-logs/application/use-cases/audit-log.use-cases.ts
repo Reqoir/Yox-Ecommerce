@@ -67,7 +67,7 @@ export class GetAuditLogsUseCase implements IUseCase<AuditLogQueryFilterDTO, { d
       resourceType: filter.resourceType,
       resourceId: filter.resourceId,
       dateFrom: filter.dateFrom ? new Date(filter.dateFrom) : undefined,
-      dateTo: filter.dateTo ? new Date(filter.dateTo) : undefined,
+      dateTo: filter.dateTo ? (filter.dateTo as any) : undefined,
       search: filter.search,
       page: filter.page ? Number(filter.page) : 1,
       limit: filter.limit ? Number(filter.limit) : 20,
@@ -107,7 +107,9 @@ export class GetAuditLogByIdUseCase implements IUseCase<string, AuditLogResponse
   async execute(id: string): Promise<AuditLogResponseDTO> {
     const auditLog = await this.auditLogRepo.findById(id);
     if (!auditLog) {
-      throw new Error(`Audit log record with ID "${id}" not found`);
+      const err: any = new Error(`Audit log record with ID "${id}" not found`);
+      err.statusCode = 404;
+      throw err;
     }
 
     let userMap: Map<string, any> | undefined;

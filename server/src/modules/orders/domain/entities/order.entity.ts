@@ -269,7 +269,11 @@ export class Order extends BaseEntity<OrderProps> {
     const bankDetails = typeof params === 'object' ? params?.bankDetails : null;
     const isAdmin = typeof params === 'object' ? !!params?.isAdmin : legacyIsAdmin;
 
-    // Strict Cancellation Rule: Not allowed once packed or shipped
+    // Strict Cancellation Rule: Never cancel already delivered or returned orders;
+    // customers cannot cancel once packed or shipped
+    if (this._props.orderStatus === 'DELIVERED' || this._props.orderStatus === 'RETURNED') {
+      throw new Error(`Cannot cancel order that is already ${this._props.orderStatus}. Process a return or refund instead.`);
+    }
     const nonCancellableStatuses: string[] = ['PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'RETURNED'];
     if (!isAdmin && nonCancellableStatuses.includes(this._props.orderStatus)) {
       throw new Error(`Cannot cancel order from current stage (${this._props.orderStatus}). Cancellation is only available before packaging and shipment.`);

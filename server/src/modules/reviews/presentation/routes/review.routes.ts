@@ -15,6 +15,7 @@ import { DeleteReviewUseCase } from '../../application/use-cases/delete-review.u
 import { CheckReviewEligibilityUseCase } from '../../application/use-cases/check-review-eligibility.use-case';
 import { requireAuth, optionalAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
+import { invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 const reviewRepo = new ReviewRepository();
 const createReviewUseCase = new CreateReviewUseCase(reviewRepo);
@@ -48,6 +49,6 @@ reviewRoutes.get('/mine', reviewController.getUserReviews);
 
 // Protected routes (Admin)
 reviewRoutes.get('/admin/all', requirePermission('manage_reviews'), reviewController.getAllReviews);
-reviewRoutes.patch('/admin/:id/status', requirePermission('manage_reviews'), reviewController.updateReviewStatus);
-reviewRoutes.delete('/admin/:id', requirePermission('manage_reviews'), reviewController.deleteReview);
+reviewRoutes.patch('/admin/:id/status', requirePermission('manage_reviews'), invalidateCacheOnSuccess('products:*'), reviewController.updateReviewStatus);
+reviewRoutes.delete('/admin/:id', requirePermission('manage_reviews'), invalidateCacheOnSuccess('products:*'), reviewController.deleteReview);
 

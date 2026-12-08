@@ -155,6 +155,7 @@ export class AuditLogRepository implements IAuditLogRepository {
   async findByResource(resourceType: string, resourceId: string): Promise<AuditLog[]> {
     const docs = await AuditLogModel.find({ resourceType, resourceId })
       .sort({ createdAt: -1 })
+      .limit(100)
       .exec();
     return docs.map((doc) => this.toDomain(doc));
   }

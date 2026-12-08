@@ -355,14 +355,14 @@ export class ReleaseStockUseCase
   }): Promise<{ inventory: InventoryResponseDTO; log: StockLogResponseDTO }> {
     const qty = Number(input.data.quantity);
     if (!Number.isInteger(qty) || qty <= 0) {
-      throw new Error('Quantity must be a positive integer');
+      throw ApiError.badRequest('Quantity must be a positive integer');
     }
 
     const inventory = await this.inventoryRepo.findById(input.id);
-    if (!inventory) throw new Error('Inventory not found');
+    if (!inventory) throw ApiError.notFound('Inventory not found');
 
     if (inventory.reservedStock < qty) {
-      throw new Error(
+      throw ApiError.badRequest(
         `Cannot release ${qty} units. Only ${inventory.reservedStock} are reserved.`
       );
     }

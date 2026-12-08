@@ -27,6 +27,7 @@ import { PaymentRepository, RefundRepository } from '../../../payments/infrastru
 import { RazorpayService } from '../../../payments/infrastructure/services/razorpay.service';
 import { requireAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
+import { invalidateCacheOnSuccess } from '../../../../presentation/http/middleware/cache.middleware';
 
 const router = Router();
 
@@ -76,7 +77,7 @@ router.patch('/admin/:id/approve', adminPermission, returnController.approveRetu
 router.patch('/admin/:id/reject', adminPermission, returnController.rejectReturn);
 router.patch('/admin/:id/pickup', adminPermission, returnController.schedulePickup);
 router.patch('/admin/:id/receive', adminPermission, returnController.receiveReturn);
-router.patch('/admin/:id/inspect', adminPermission, returnController.inspectReturn);
+router.patch('/admin/:id/inspect', adminPermission, invalidateCacheOnSuccess('products:*'), returnController.inspectReturn);
 // Razorpay refund processing is strictly restricted to financial roles (Manager & System Admin)
 router.patch('/admin/:id/refund', refundPermission, returnController.processRefund);
 
@@ -85,7 +86,7 @@ router.patch('/:id/approve', adminPermission, returnController.approveReturn);
 router.patch('/:id/reject', adminPermission, returnController.rejectReturn);
 router.patch('/:id/pickup', adminPermission, returnController.schedulePickup);
 router.patch('/:id/receive', adminPermission, returnController.receiveReturn);
-router.patch('/:id/inspect', adminPermission, returnController.inspectReturn);
+router.patch('/:id/inspect', adminPermission, invalidateCacheOnSuccess('products:*'), returnController.inspectReturn);
 router.patch('/:id/refund', refundPermission, returnController.processRefund);
 
 // Customer endpoints

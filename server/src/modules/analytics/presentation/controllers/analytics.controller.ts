@@ -22,7 +22,8 @@ export class AnalyticsController {
 
   getSalesChart = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const days = parseInt(req.query.days as string) || 30;
+      const rawDays = parseInt(req.query.days as string, 10);
+      const days = Number.isFinite(rawDays) ? Math.min(Math.max(rawDays, 1), 365) : 30;
       const chartData = await this.getSalesChartUseCase.execute(days);
       res.status(200).json({
         status: 'success',

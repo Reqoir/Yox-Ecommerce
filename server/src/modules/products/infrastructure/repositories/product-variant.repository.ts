@@ -137,8 +137,8 @@ export class ProductVariantRepository implements IProductVariantRepository {
     if (query.productId) filter.productId = query.productId;
     if (query.isActive !== undefined) filter.isActive = query.isActive;
     
-    const limit = parseInt(query.limit) || 10;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(Math.max(parseInt(query.limit, 10) || 10, 1), 100);
+    const page = Math.max(parseInt(query.page, 10) || 1, 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([

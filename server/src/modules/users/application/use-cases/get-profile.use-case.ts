@@ -23,8 +23,22 @@ export class GetProfileUseCase {
       throw ApiError.notFound('User profile not found');
     }
 
-    const role = await this.roleRepository.findById(user.roleId);
-    const permissions = role ? role.permissions : [];
+    const roleStr = String(user.roleId || '').trim();
+    const roleUpper = roleStr.toUpperCase();
+    let permissions: string[] = [];
+
+    if (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN') {
+      permissions = ['*'];
+    } else if (roleStr) {
+      const role = await this.roleRepository.findById(roleStr).catch(() => null);
+      if (role) {
+        const nameUpper = role.name.toUpperCase();
+        permissions =
+          nameUpper === 'ADMIN' || nameUpper === 'SUPER_ADMIN'
+            ? Array.from(new Set([...(role.permissions || []), '*']))
+            : [...(role.permissions || [])];
+      }
+    }
 
     return { user, permissions };
   }

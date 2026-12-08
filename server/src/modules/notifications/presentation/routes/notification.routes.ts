@@ -61,6 +61,12 @@ router.post('/ticket', async (req, res, next) => {
     }
     const ticket = crypto.randomUUID();
     const redis = getRedisClient();
+    if (redis.status && redis.status !== 'ready') {
+      throw new ApiError(
+        'Real-time notification stream ticket service is temporarily unavailable',
+        HttpStatus.SERVICE_UNAVAILABLE
+      );
+    }
     await redis.set(`sse_ticket:${ticket}`, req.user.id, 'EX', 30);
     ApiResponse.success(res, { ticket }, 'SSE ticket generated successfully', HttpStatus.OK);
   } catch (error) {

@@ -96,11 +96,12 @@ export class ExportReportUseCase {
       endDate.setHours(23, 59, 59, 999);
 
       const orders = await OrderModel.find({
+        $nor: [{ paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING' }],
         $or: [
           { placedAt: { $gte: startDate, $lte: endDate } },
           { createdAt: { $gte: startDate, $lte: endDate } },
         ],
-      }).sort({ placedAt: -1, createdAt: -1 }).lean();
+      }).sort({ placedAt: -1, createdAt: -1 }).limit(10000).lean();
 
       const rows = orders.map((o: any, index: number) => ({
         '#': index + 1,

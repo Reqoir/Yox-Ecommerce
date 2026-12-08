@@ -32,6 +32,10 @@ import { IPaymentRepository, IRefundRepository } from '../../../payments/domain/
 import { Refund } from '../../../payments/domain/entities/payment.entity';
 import { RazorpayService } from '../../../payments/infrastructure/services/razorpay.service';
 import {
+  isAmbiguousGatewayError,
+  findMatchingGatewayRefund,
+} from '../../../payments/application/use-cases/refund.use-cases';
+import {
   calculateReturnRefundAmount,
   findOrderItem,
 } from '../../../orders/application/services/refund-calculator';
@@ -269,7 +273,7 @@ export class ApproveReturnUseCase implements IUseCase<string | { id: string; act
     const id = typeof input === 'string' ? input : input.id;
     const actor = typeof input === 'string' ? undefined : input.actor;
     const returnEntity = await this.returnRepo.findById(id);
-    if (!returnEntity) throw new Error('Return record not found');
+    if (!returnEntity) throw new NotFoundError('Return record not found');
 
     returnEntity.approve();
 
@@ -464,10 +468,10 @@ export class SubmitReturnShipmentUseCase implements IUseCase<{ id: string; userI
   async execute(input: { id: string; userId: string; data: SubmitReturnShipmentRequestDTO }): Promise<ReturnResponseDTO> {
     const { id, userId, data } = input;
     const returnEntity = await this.returnRepo.findById(id);
-    if (!returnEntity) throw new Error('Return request not found');
+    if (!returnEntity) throw new NotFoundError('Return request not found');
 
     if (returnEntity.userId !== userId) {
-      throw new Error('Forbidden: You can only submit shipment details for your own return requests');
+      throw new ForbiddenError('Forbidden: You can only submit shipment details for your own return requests');
     }
 
     const tracking = (data.courierTrackingNumber || data.trackingNumber || '').trim();
@@ -853,17 +857,43 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
         gatewayStatus = String(rzRefund?.status || 'processed').toLowerCase();
         refundMethod = 'Razorpay / Original Payment Method';
       } catch (rzErr: any) {
-        if (lockRefund && this.refundRepo) {
-          lockRefund.markFailed(rzErr?.message || 'Razorpay refund API error');
-          await this.refundRepo.save(lockRefund);
+        let recovered = false;
+        if (
+          isAmbiguousGatewayError(rzErr) &&
+          typeof this.razorpayService.fetchPaymentRefunds === 'function'
+        ) {
+          try {
+            const allRefunds = await this.razorpayService.fetchPaymentRefunds(razorpayPaymentId);
+            const matched = findMatchingGatewayRefund(allRefunds, {
+              paymentId: razorpayPaymentId,
+              refundId: lockRefund?.id || returnEntity.id,
+              amountInPaise: Math.round(refundAmount * 100),
+              currency: 'INR',
+              returnId: returnEntity.id,
+              orderId: order.id,
+            });
+            if (matched && matched.id) {
+              gatewayRefundId = String(matched.id).trim();
+              gatewayStatus = String(matched.status || 'processed').toLowerCase();
+              refundMethod = 'Razorpay / Original Payment Method';
+              recovered = true;
+            }
+          } catch {}
         }
-        if (reservedOnOrder && typeof this.orderRepo.atomicReleaseRefundReservation === 'function') {
-          await this.orderRepo.atomicReleaseRefundReservation(order.id, refundAmount, reservationKey).catch(() => undefined);
+
+        if (!recovered) {
+          if (lockRefund && this.refundRepo) {
+            lockRefund.markFailed(rzErr?.message || 'Razorpay refund API error');
+            await this.refundRepo.save(lockRefund);
+          }
+          if (reservedOnOrder && typeof this.orderRepo.atomicReleaseRefundReservation === 'function') {
+            await this.orderRepo.atomicReleaseRefundReservation(order.id, refundAmount, reservationKey).catch(() => undefined);
+          }
+          throw new ApplicationError(
+            `Razorpay refund failed: ${rzErr?.message || 'Gateway rejected refund request'}`,
+            'RAZORPAY_REFUND_FAILED'
+          );
         }
-        throw new ApplicationError(
-          `Razorpay refund failed: ${rzErr?.message || 'Gateway rejected refund request'}`,
-          'RAZORPAY_REFUND_FAILED'
-        );
       }
 
       if (!gatewayRefundId || gatewayStatus === 'failed') {
@@ -934,6 +964,14 @@ export class ProcessRefundDirectUseCase implements IUseCase<{ id: string; data?:
     }
 
     await this.orderRepo.save(order);
+
+    if (typeof this.orderRepo.atomicCompleteRefundReservation === 'function') {
+      await this.orderRepo.atomicCompleteRefundReservation(
+        order.id,
+        refundAmount,
+        reservationKey
+      );
+    }
 
     returnEntity.markRefunded({
       refundId: savedRefund ? savedRefund.id : `RFD-${returnEntity.id.substring(0, 8)}`,

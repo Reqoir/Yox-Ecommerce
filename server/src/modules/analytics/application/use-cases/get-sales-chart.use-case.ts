@@ -7,8 +7,15 @@ export interface SalesChartData {
 
 export class GetSalesChartUseCase {
   async execute(days: number = 30): Promise<SalesChartData[]> {
+    const safeDays = Number.isFinite(days) ? Math.min(Math.max(Math.trunc(days), 1), 365) : 30;
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
+    startDate.setDate(startDate.getDate() - safeDays);
+
+    // Format any UTC timestamp into YYYY-MM-DD in Asia/Kolkata (+05:30) to match $dateToString
+    const toIstDateString = (d: Date) => {
+      const ist = new Date(d.getTime() + 330 * 60 * 1000);
+      return ist.toISOString().split('T')[0];
+    };
 
     // Group by date string (YYYY-MM-DD in IST) excluding cancelled, returned, failed/refunded, and abandoned Razorpay sessions
     const pipeline = [
@@ -35,14 +42,14 @@ export class GetSalesChartUseCase {
 
     // Fill in missing dates with zero revenue to ensure the chart looks continuous
     const chartData: SalesChartData[] = [];
-    let currentDate = new Date(startDate);
+    const currentDate = new Date(startDate);
     const endDate = new Date();
 
     const resultsMap = new Map<string, number>();
     results.forEach(r => resultsMap.set(r._id, r.revenue));
 
     while (currentDate <= endDate) {
-      const dateStr = currentDate.toISOString().split('T')[0];
+      const dateStr = toIstDateString(currentDate);
       chartData.push({
         date: dateStr,
         revenue: resultsMap.get(dateStr) || 0

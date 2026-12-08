@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { SettingsModel } from '../../infrastructure/models/settings.model';
 import { ProductModel } from '../../../products/infrastructure/models/product.model';
+import { ProductVariantModel } from '../../../products/infrastructure/models/product-variant.model';
+import { CategoryModel } from '../../../categories/infrastructure/models/category.model';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
 import { updateSettingBodySchema, storeConfigSchema } from '../validators/settings.validator';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
@@ -118,25 +120,52 @@ export class SettingsController {
       }
       
       // Handle special population logic for storefront offers
-      if (key === 'storefront.exclusive_offers' && setting.value?.productIds) {
-        const products = await ProductModel.find({ 
+      if (key === 'storefront.exclusive_offers' && Array.isArray(setting.value?.productIds) && setting.value.productIds.length > 0) {
+        const products = await ProductModel.find({
           _id: { $in: setting.value.productIds },
-          isActive: true 
-        }).populate('category').lean();
+          isActive: true,
+        }).lean();
+
+        const prodIds = products.map((p: any) => p._id.toString());
+        const catIds = Array.from(new Set(products.map((p: any) => p.categoryId).filter(Boolean)));
+
+        const [variants, categories] = await Promise.all([
+          prodIds.length > 0
+            ? ProductVariantModel.find({ productId: { $in: prodIds }, isActive: true })
+                .sort({ isDefault: -1, price: 1 })
+                .lean()
+            : Promise.resolve([]),
+          catIds.length > 0
+            ? CategoryModel.find({ _id: { $in: catIds } }).select('_id name').lean()
+            : Promise.resolve([]),
+        ]);
+
+        const firstVariantByProd = new Map<string, any>();
+        for (const v of variants) {
+          const pid = String((v as any).productId);
+          if (!firstVariantByProd.has(pid)) firstVariantByProd.set(pid, v);
+        }
+        const categoryNameById = new Map<string, string>(
+          categories.map((c: any) => [c._id.toString(), c.name])
+        );
 
         const populatedValue = {
           ...setting.value,
-          products: products.map((p: any) => ({
-            id: p._id.toString(),
-            category: p.category?.name || 'Category',
-            price: p.variants?.[0]?.price?.toFixed(2) || '0.00',
-            oldPrice: p.variants?.[0]?.compareAtPrice?.toFixed(2) || null,
-            title: p.name,
-            image: p.thumbnail || '/images/placeholder.webp',
-            slug: p.slug
-          }))
+          products: products.map((p: any) => {
+            const pid = p._id.toString();
+            const firstVar = firstVariantByProd.get(pid);
+            return {
+              id: pid,
+              category: (p.categoryId && categoryNameById.get(String(p.categoryId))) || 'Category',
+              price: typeof firstVar?.price === 'number' ? firstVar.price.toFixed(2) : '0.00',
+              oldPrice: typeof firstVar?.comparePrice === 'number' ? firstVar.comparePrice.toFixed(2) : null,
+              title: p.name,
+              image: p.thumbnail || '/images/placeholder.webp',
+              slug: p.slug,
+            };
+          }),
         };
-        
+
         res.status(200).json({ success: true, data: populatedValue });
         return;
       }
@@ -148,8 +177,8 @@ export class SettingsController {
         }
       }
       res.status(200).json({ success: true, data: setting.value });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to retrieve setting' });
     }
   }
 
@@ -221,8 +250,8 @@ export class SettingsController {
       }
 
       res.status(200).json({ success: true, data: setting.value });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to update setting' });
     }
   }
 }

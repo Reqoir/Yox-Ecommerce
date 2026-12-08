@@ -17,7 +17,7 @@ import { escapeHtml } from '@/lib/html-escape';
 import Swal from 'sweetalert2';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { Notification, notificationApi } from '@/api/admin/notifications';
-import { getApiBaseUrl } from '@/lib/axios';
+import { apiClient, getApiBaseUrl } from '@/lib/axios';
 
 interface RealtimeNotification {
   id: string;
@@ -108,7 +108,7 @@ const NOTIFICATION_PERMISSION_MAP: Record<string, string> = {
 
 function hasNotificationPermission(notificationType: string, permissions: string[], role?: string): boolean {
   const roleUpper = String(role || '').toUpperCase();
-  if (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN' || roleUpper.includes('ADMIN')) return true;
+  if (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN') return true;
   if (!permissions || permissions.length === 0) return false;
   if (permissions.includes('*') || permissions.includes('manage_notifications')) return true;
 
@@ -125,7 +125,7 @@ function hasNotificationPermission(notificationType: string, permissions: string
  */
 function isAdminUser(permissions: string[], role?: string): boolean {
   const roleUpper = String(role || '').toUpperCase();
-  if (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN' || roleUpper.includes('ADMIN')) return true;
+  if (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN') return true;
   if (!permissions || permissions.length === 0) return false;
   return true;
 }
@@ -155,7 +155,7 @@ export function useRealtimeNotifications() {
 
     let isMounted = true;
 
-    const connect = () => {
+    const connect = async () => {
       if (!isMounted) return;
       if (eventSourceRef.current) {
         eventSourceRef.current.onerror = null;
@@ -166,7 +166,18 @@ export function useRealtimeNotifications() {
       console.debug('[SSE] Connecting to notification stream...');
 
       const apiBase = getApiBaseUrl();
-      const sseUrl = `${apiBase}/notifications/stream`;
+      let sseUrl = `${apiBase}/notifications/stream`;
+      try {
+        const ticketRes = await apiClient.post<{ data?: { ticket?: string } }>('/notifications/ticket');
+        const ticket = ticketRes.data?.data?.ticket;
+        if (ticket) {
+          sseUrl = `${apiBase}/notifications/stream?ticket=${encodeURIComponent(ticket)}`;
+        }
+      } catch {
+        // Fallback to direct stream attempt; onerror handles backoff reconnect
+      }
+
+      if (!isMounted) return;
       const es = new EventSource(sseUrl, {
         withCredentials: true,
       });

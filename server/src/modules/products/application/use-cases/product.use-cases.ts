@@ -345,7 +345,7 @@ export class GetAllProductsUseCase implements IUseCase<any, {
     const isAll = query?.all === 'true' || query?.all === true || query?.limit === 'all';
     const page = Math.max(parseInt(query?.page) || 1, 1);
     const limit = isAll
-      ? Math.min(parseInt(query?.limit) || 500, 1000)
+      ? Math.min(Math.max(parseInt(query?.limit) || 500, 1), 1000)
       : Math.min(Math.max(parseInt(query?.limit) || 100, 1), 1000);
 
     const result = await this.productRepo.findAll({ ...query, page, limit });

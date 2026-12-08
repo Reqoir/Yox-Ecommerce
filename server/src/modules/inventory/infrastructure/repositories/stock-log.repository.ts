@@ -43,8 +43,8 @@ export class StockLogRepository implements IStockLogRepository {
   async findByInventoryId(inventoryId: string, query: any): Promise<{ data: StockLog[]; total: number }> {
     const filter: any = { inventoryId };
     
-    const limit = parseInt(query.limit) || 10;
-    const page = parseInt(query.page) || 1;
+    const limit = Math.min(Math.max(parseInt(query?.limit, 10) || 10, 1), 100);
+    const page = Math.max(parseInt(query?.page, 10) || 1, 1);
     const skip = (page - 1) * limit;
 
     const [docs, total] = await Promise.all([
