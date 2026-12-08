@@ -197,6 +197,14 @@ describe('Shipment Weight Calculation & Courier Integration', () => {
 
       await srInstance.createReturnOrder({
         orderNumber: 'YOX-2026-100999',
+        warehouseAddress: {
+          name: 'Savad PK',
+          phone: '8891810649',
+          address: 'Room No. 44-958, Chovva Bank Building',
+          city: 'Kannur',
+          state: 'Kerala',
+          postalCode: '670006',
+        },
         customerAddress: {
           name: 'Ziyam Test',
           phone: '9876543210',

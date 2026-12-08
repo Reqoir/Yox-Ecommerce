@@ -38,6 +38,23 @@ export const storeConfigSchema = z.object({
   returnWindowDays: z.number().int().min(0).max(90).optional(),
   minEvidencePhotos: z.number().int().min(0).max(10).optional(),
   returnPolicyNotice: z.string().max(500).optional(),
+  returnUsePrimaryWarehouse: z.boolean().optional(),
+  returnPickupAddress: z
+    .object({
+      companyName: z.string().trim().min(2).max(150),
+      contactPerson: z.string().trim().min(2).max(100),
+      contactPhone: z.string().trim().min(10).max(15),
+      addressLine1: z.string().trim().min(10).max(200),
+      addressLine2: z.string().trim().max(200).optional().default(''),
+      city: z.string().trim().min(2).max(80),
+      district: z.string().trim().min(2).max(80).optional().default(''),
+      state: z.string().trim().min(2).max(80),
+      postalCode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Invalid 6-digit Indian PIN code'),
+      country: z.string().trim().min(2).max(60).default('India'),
+    })
+    .strict()
+    .nullable()
+    .optional(),
 
   // Announcement & Store Alerts
   announcementEnabled: z.boolean().optional(),

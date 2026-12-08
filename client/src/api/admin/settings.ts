@@ -7,6 +7,68 @@ export interface AnnouncementItem {
 
 export type ShippingMode = 'FREE_ALL' | 'FREE_ABOVE_THRESHOLD' | 'FLAT_FEE';
 
+export type WarehouseVerificationStatus =
+  | 'NOT_VERIFIED'
+  | 'VERIFICATION_IN_PROGRESS'
+  | 'VERIFIED'
+  | 'VERIFICATION_FAILED'
+  | 'CREDENTIALS_NOT_CONFIGURED'
+  | 'VERIFICATION_UNAVAILABLE';
+
+export interface Warehouse {
+  id: string;
+  displayName: string;
+  pickupNickname: string;
+  companyName: string;
+  contactPerson: string;
+  contactPhone: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  district: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isPrimary: boolean;
+  isActive: boolean;
+  verificationStatus: WarehouseVerificationStatus;
+  lastVerifiedAt: string | null;
+  verificationMessage: string | null;
+  verifiedShiprocketLocationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WarehouseInput {
+  displayName: string;
+  pickupNickname: string;
+  companyName: string;
+  contactPerson: string;
+  contactPhone: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  district: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isPrimary?: boolean;
+  isActive?: boolean;
+}
+
+export interface ReturnPickupAddress {
+  companyName: string;
+  contactPerson: string;
+  contactPhone: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  district?: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
 export interface StoreConfig {
   // General Store Info & Branding
   storeName: string;
@@ -36,6 +98,8 @@ export interface StoreConfig {
   returnWindowDays: number;
   minEvidencePhotos: number;
   returnPolicyNotice: string;
+  returnUsePrimaryWarehouse?: boolean;
+  returnPickupAddress?: ReturnPickupAddress | null;
 
   // Announcement & Store Alerts
   announcementEnabled: boolean;
@@ -148,12 +212,46 @@ export const settingsApi = {
   getShiprocketStatus: async (): Promise<{
     credentialsConfigured: boolean;
     webhookSecretConfigured: boolean;
-    pickupLocation: string;
-    pickupPostcode: string;
+    warehouseConfigured: boolean;
+    warehouseId: string | null;
+    pickupLocation: string | null;
+    pickupPostcode: string | null;
+    verificationStatus: WarehouseVerificationStatus | null;
+    lastVerifiedAt: string | null;
     liveVerified: boolean;
     statusLabel: string;
   }> => {
     const response = await apiClient.get<{ data: any }>('/settings/shiprocket-status');
     return response.data?.data;
+  },
+
+  getWarehouses: async (): Promise<Warehouse[]> => {
+    const response = await apiClient.get<{ success: boolean; data: Warehouse[] }>('/settings/warehouses');
+    return response.data?.data ?? [];
+  },
+
+  createWarehouse: async (payload: WarehouseInput): Promise<Warehouse> => {
+    const response = await apiClient.post<{ success: boolean; data: Warehouse }>('/settings/warehouses', payload);
+    return response.data.data;
+  },
+
+  updateWarehouse: async (id: string, payload: Partial<WarehouseInput>): Promise<Warehouse> => {
+    const response = await apiClient.put<{ success: boolean; data: Warehouse }>(`/settings/warehouses/${id}`, payload);
+    return response.data.data;
+  },
+
+  setPrimaryWarehouse: async (id: string): Promise<Warehouse> => {
+    const response = await apiClient.patch<{ success: boolean; data: Warehouse }>(`/settings/warehouses/${id}/primary`);
+    return response.data.data;
+  },
+
+  setWarehouseStatus: async (id: string, isActive: boolean): Promise<Warehouse> => {
+    const response = await apiClient.patch<{ success: boolean; data: Warehouse }>(`/settings/warehouses/${id}/status`, { isActive });
+    return response.data.data;
+  },
+
+  verifyWarehouse: async (id: string): Promise<Warehouse> => {
+    const response = await apiClient.post<{ success: boolean; data: Warehouse }>(`/settings/warehouses/${id}/verify`);
+    return response.data.data;
   },
 };

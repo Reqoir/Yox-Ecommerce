@@ -42,7 +42,8 @@ import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { AdminChangePasswordCard } from '@/components/admin/AdminChangePasswordCard';
 import { AdminCredentialsCard } from '@/components/admin/AdminCredentialsCard';
-import { StoreConfig, DEFAULT_STORE_CONFIG, resolveShippingMode, settingsApi, type ShippingMode } from '@/api/admin/settings';
+import { WarehouseManager } from '@/components/admin/WarehouseManager';
+import { StoreConfig, DEFAULT_STORE_CONFIG, resolveShippingMode, settingsApi, type ShippingMode, type WarehouseVerificationStatus } from '@/api/admin/settings';
 import { getApiBaseUrl } from '@/lib/axios';
 import { offersApi, Offer } from '@/api/admin/offers';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -130,22 +131,33 @@ export default function AdminSettingsPage() {
       'currency', 'currencySymbol', 'shippingMode', 'freeShippingThreshold', 'standardShippingFee',
       'estimatedDeliveryDaysMin', 'estimatedDeliveryDaysMax', 'deliveryPartner',
       'codEnabled', 'codMaxLimit', 'taxRatePercent', 'isTaxInclusive',
-      'returnsEnabled', 'returnWindowDays', 'minEvidencePhotos', 'returnPolicyNotice',
+      'returnsEnabled', 'returnWindowDays', 'minEvidencePhotos', 'returnPolicyNotice', 'returnUsePrimaryWarehouse',
       'announcementEnabled', 'announcementBgColor',
       'maintenanceMode', 'maintenanceNotice'
     ];
     return keys.every((key) => a[key] === b[key])
+      && JSON.stringify(a.returnPickupAddress ?? null) === JSON.stringify(b.returnPickupAddress ?? null)
       && JSON.stringify(announcementItems(a)) === JSON.stringify(announcementItems(b));
   };
 
   const [shiprocketStatus, setShiprocketStatus] = useState<{
     credentialsConfigured: boolean;
     webhookSecretConfigured: boolean;
-    pickupLocation: string;
-    pickupPostcode: string;
+    warehouseConfigured: boolean;
+    warehouseId: string | null;
+    pickupLocation: string | null;
+    pickupPostcode: string | null;
+    verificationStatus: WarehouseVerificationStatus | null;
+    lastVerifiedAt: string | null;
     liveVerified: boolean;
     statusLabel: string;
   } | null>(null);
+
+  const refreshShiprocketStatus = () => {
+    settingsApi.getShiprocketStatus().then((st) => {
+      if (st) setShiprocketStatus(st);
+    }).catch(() => {});
+  };
 
   // Sync form state when config loads from server (run once on mount)
   useEffect(() => {
@@ -153,15 +165,24 @@ export default function AdminSettingsPage() {
       setFormData(fresh);
       setHasInitialized(true);
     });
-    settingsApi.getShiprocketStatus().then((st) => {
-      if (st) setShiprocketStatus(st);
-    }).catch(() => {});
+    refreshShiprocketStatus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track dirty state
   const isDirty = useMemo(() => {
     return !areConfigsEqual(formData, config);
   }, [formData, config]);
+
+  // Warn before browser refresh/close when unsaved changes exist
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   const handleChange = <K extends keyof StoreConfig>(key: K, value: StoreConfig[K]) => {
     setFormData((prev) => ({
@@ -217,7 +238,16 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleDiscard = () => {
+  const handleDiscard = async () => {
+    if (isDirty) {
+      const confirmed = await askConfirm({
+        title: 'Discard unsaved changes?',
+        description: 'This will restore the last saved store settings. Warehouse configurations are saved independently and will not be affected.',
+        confirmLabel: 'Discard changes',
+        destructive: true,
+      });
+      if (!confirmed) return;
+    }
     setFormData(config);
     setSaveState('idle');
     toast.info('Changes discarded');
@@ -549,15 +579,18 @@ export default function AdminSettingsPage() {
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                       <MapPin size={13} className="text-muted-foreground" />
-                      <span>Physical Store & Return Warehouse Address</span>
+                      <span>Official Business / Studio Address</span>
                     </label>
                     <textarea
                       rows={2}
                       value={formData.storeAddress}
                       onChange={(e) => handleChange('storeAddress', e.target.value)}
-                      placeholder="e.g. YOX Fashion House, BKC, Bandra East, Mumbai, Maharashtra 400051"
+                      placeholder="e.g. YOX INTERNATIONAL PVT LTD, Room No. 44-958, Mele Chovva, Kannur, Kerala 670006"
                       className="w-full px-3.5 py-2.5 text-sm bg-card border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-none"
                     />
+                    <p className="text-[11px] text-muted-foreground">
+                      Displayed publicly on your storefront footer, About page, and tax invoices. Dispatch pickup warehouses are managed separately under Shipping &amp; Delivery.
+                    </p>
                   </div>
                 </CardContent>
               </Card>
@@ -772,6 +805,9 @@ export default function AdminSettingsPage() {
                 </CardContent>
               </Card>
 
+              {/* Warehouse & Pickup Locations (Persisted Backend Management) */}
+              <WarehouseManager onWarehouseMutated={refreshShiprocketStatus} />
+
               {/* Shiprocket Automated Courier Logistics Integration */}
               <Card className="rounded-2xl border shadow-xs bg-gradient-to-br from-card via-card to-purple-500/5">
                 <CardHeader className="pb-4">
@@ -821,15 +857,26 @@ export default function AdminSettingsPage() {
 
                     <div className="p-3.5 rounded-xl bg-muted/40 border space-y-1">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">
-                        Default Pickup Dispatch Warehouse
+                        Active Primary Pickup Location
                       </span>
-                      <p className="font-bold text-foreground">
-                        {shiprocketStatus?.pickupLocation || 'Primary Fulfillment Warehouse'}
-                        {shiprocketStatus?.pickupPostcode ? ` (${shiprocketStatus.pickupPostcode})` : ''}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {formData.storeAddress || 'Configured in Store Info & server SHIPROCKET_PICKUP_LOCATION_NAME'}. Couriers collect packages from this warehouse.
-                      </p>
+                      {shiprocketStatus?.warehouseConfigured && shiprocketStatus.pickupLocation ? (
+                        <>
+                          <p className="font-bold text-foreground font-mono">
+                            {shiprocketStatus.pickupLocation}
+                            {shiprocketStatus.pickupPostcode ? ` (${shiprocketStatus.pickupPostcode})` : ''}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Sent in Shiprocket shipment booking requests. Managed in Warehouse &amp; Pickup Locations above.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-bold text-amber-700 dark:text-amber-400">No pickup warehouse configured</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Configure and activate a primary pickup warehouse above before booking Shiprocket shipments.
+                          </p>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -874,7 +921,11 @@ export default function AdminSettingsPage() {
                     </div>
                     <div className="flex items-center gap-2 text-foreground font-medium">
                       <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                      <span>Pickup requested from configured warehouse ({shiprocketStatus?.pickupLocation || 'warehouse'})</span>
+                      <span>
+                        {shiprocketStatus?.pickupLocation
+                          ? `Pickup requested using nickname "${shiprocketStatus.pickupLocation}"`
+                          : 'Requires an active primary pickup warehouse'}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2 text-foreground font-medium">
                       <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
@@ -1132,6 +1183,201 @@ export default function AdminSettingsPage() {
                       Displayed on customer product pages and inside the return modal.
                     </p>
                   </div>
+                </CardContent>
+              </Card>
+
+              {/* Return Pickup Warehouse Configuration */}
+              <Card className="rounded-2xl border shadow-xs">
+                <CardHeader className="pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                      <MapPin size={18} />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base font-bold">Return Pickup Destination</CardTitle>
+                      <CardDescription className="text-xs">
+                        Choose where approved Shiprocket reverse-pickup returns are delivered back.
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <label className="flex items-center justify-between p-4 rounded-xl border bg-card/60 cursor-pointer">
+                    <div className="space-y-0.5 pr-4">
+                      <span className="font-bold text-sm text-foreground block">
+                        Use primary dispatch warehouse address
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Recommended when returns are inspected at your main dispatch warehouse. Uncheck to specify a separate return-processing facility.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={formData.returnUsePrimaryWarehouse !== false}
+                      onChange={(e) => handleChange('returnUsePrimaryWarehouse', e.target.checked)}
+                      className="w-4 h-4 text-primary rounded border-gray-300 focus:ring-primary shrink-0"
+                    />
+                  </label>
+
+                  {formData.returnUsePrimaryWarehouse === false && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 p-4 rounded-xl border bg-muted/20">
+                      <div className="space-y-1 md:col-span-2">
+                        <label className="text-xs font-semibold text-foreground">Return Facility / Company Name *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.companyName || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: e.target.value,
+                              contactPerson: formData.returnPickupAddress?.contactPerson || '',
+                              contactPhone: formData.returnPickupAddress?.contactPhone || '',
+                              addressLine1: formData.returnPickupAddress?.addressLine1 || '',
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: formData.returnPickupAddress?.city || '',
+                              district: formData.returnPickupAddress?.district || '',
+                              state: formData.returnPickupAddress?.state || '',
+                              postalCode: formData.returnPickupAddress?.postalCode || '',
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          placeholder="e.g. YOX Returns Inspection Center"
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-foreground">Contact Person *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.contactPerson || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: formData.returnPickupAddress?.companyName || '',
+                              contactPerson: e.target.value,
+                              contactPhone: formData.returnPickupAddress?.contactPhone || '',
+                              addressLine1: formData.returnPickupAddress?.addressLine1 || '',
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: formData.returnPickupAddress?.city || '',
+                              district: formData.returnPickupAddress?.district || '',
+                              state: formData.returnPickupAddress?.state || '',
+                              postalCode: formData.returnPickupAddress?.postalCode || '',
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-foreground">Contact Phone *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.contactPhone || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: formData.returnPickupAddress?.companyName || '',
+                              contactPerson: formData.returnPickupAddress?.contactPerson || '',
+                              contactPhone: e.target.value,
+                              addressLine1: formData.returnPickupAddress?.addressLine1 || '',
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: formData.returnPickupAddress?.city || '',
+                              district: formData.returnPickupAddress?.district || '',
+                              state: formData.returnPickupAddress?.state || '',
+                              postalCode: formData.returnPickupAddress?.postalCode || '',
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1 md:col-span-2">
+                        <label className="text-xs font-semibold text-foreground">Address Line 1 *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.addressLine1 || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: formData.returnPickupAddress?.companyName || '',
+                              contactPerson: formData.returnPickupAddress?.contactPerson || '',
+                              contactPhone: formData.returnPickupAddress?.contactPhone || '',
+                              addressLine1: e.target.value,
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: formData.returnPickupAddress?.city || '',
+                              district: formData.returnPickupAddress?.district || '',
+                              state: formData.returnPickupAddress?.state || '',
+                              postalCode: formData.returnPickupAddress?.postalCode || '',
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-foreground">City *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.city || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: formData.returnPickupAddress?.companyName || '',
+                              contactPerson: formData.returnPickupAddress?.contactPerson || '',
+                              contactPhone: formData.returnPickupAddress?.contactPhone || '',
+                              addressLine1: formData.returnPickupAddress?.addressLine1 || '',
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: e.target.value,
+                              district: formData.returnPickupAddress?.district || '',
+                              state: formData.returnPickupAddress?.state || '',
+                              postalCode: formData.returnPickupAddress?.postalCode || '',
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-foreground">State *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.state || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: formData.returnPickupAddress?.companyName || '',
+                              contactPerson: formData.returnPickupAddress?.contactPerson || '',
+                              contactPhone: formData.returnPickupAddress?.contactPhone || '',
+                              addressLine1: formData.returnPickupAddress?.addressLine1 || '',
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: formData.returnPickupAddress?.city || '',
+                              district: formData.returnPickupAddress?.district || '',
+                              state: e.target.value,
+                              postalCode: formData.returnPickupAddress?.postalCode || '',
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-foreground">PIN Code *</label>
+                        <input
+                          type="text"
+                          value={formData.returnPickupAddress?.postalCode || ''}
+                          onChange={(e) =>
+                            handleChange('returnPickupAddress', {
+                              companyName: formData.returnPickupAddress?.companyName || '',
+                              contactPerson: formData.returnPickupAddress?.contactPerson || '',
+                              contactPhone: formData.returnPickupAddress?.contactPhone || '',
+                              addressLine1: formData.returnPickupAddress?.addressLine1 || '',
+                              addressLine2: formData.returnPickupAddress?.addressLine2 || '',
+                              city: formData.returnPickupAddress?.city || '',
+                              district: formData.returnPickupAddress?.district || '',
+                              state: formData.returnPickupAddress?.state || '',
+                              postalCode: e.target.value,
+                              country: formData.returnPickupAddress?.country || 'India',
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm bg-card border rounded-xl font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </div>
@@ -1493,43 +1739,41 @@ export default function AdminSettingsPage() {
             </div>
           )}
 
-          {/* Permanent Form Actions Card - Stable, non-floating, elegant */}
+          {/* Compact Sticky Save Bar (only prominent when dirty; never overlaps Live Preview or nav) */}
           {activeTab !== 'security' && (
-            <div className="rounded-2xl border bg-card/90 backdrop-blur-sm p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs mt-6">
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <div className={`p-2.5 rounded-xl shrink-0 ${isDirty ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
-                  {isDirty ? <Sliders size={18} /> : <CheckCircle2 size={18} />}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-foreground">
-                      {isDirty ? 'Unsaved Configuration Changes' : 'Store Settings are Active'}
-                    </span>
-                    {isDirty ? (
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                        PENDING SAVE
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                        SYNCED
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {isDirty 
-                      ? 'Click Save Settings to apply changes to the live storefront immediately.' 
-                      : 'All operational thresholds, policies, and announcement banners are live.'}
-                  </p>
-                </div>
+            <div
+              className={`sticky bottom-4 z-20 rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all ${
+                isDirty
+                  ? 'bg-card/95 backdrop-blur-md border-amber-500/40 shadow-lg'
+                  : 'bg-muted/40 border-border/70 shadow-2xs'
+              }`}
+            >
+              <div className="flex items-center gap-2 text-xs">
+                {saveState === 'saving' ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin text-primary" />
+                    <span className="font-semibold text-foreground">Saving changes...</span>
+                  </>
+                ) : isDirty ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                    <span className="font-semibold text-foreground">Unsaved changes</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={14} className="text-emerald-500" />
+                    <span className="text-muted-foreground font-medium">All changes saved</span>
+                  </>
+                )}
               </div>
 
-              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end shrink-0">
+              <div className="flex items-center gap-2">
                 {isDirty && (
                   <button
                     type="button"
                     onClick={handleDiscard}
                     disabled={saveState === 'saving'}
-                    className="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 border border-rose-200 dark:border-rose-900 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 border border-rose-200 dark:border-rose-900 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Discard
                   </button>
@@ -1537,39 +1781,30 @@ export default function AdminSettingsPage() {
 
                 <button
                   type="button"
-                  onClick={handleResetDefaults}
-                  disabled={saveState === 'saving'}
-                  className="px-3.5 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground border rounded-xl hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  Reset Defaults
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => handleSave()}
                   disabled={saveState === 'saving' || (!isDirty && saveState !== 'saved')}
-                  className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
                     saveState === 'saved'
-                      ? 'bg-emerald-600 text-white shadow-emerald-500/20'
+                      ? 'bg-emerald-600 text-white'
                       : isDirty
-                      ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-primary/20 cursor-pointer'
+                      ? 'bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
                       : 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
                   }`}
                 >
                   {saveState === 'saving' ? (
                     <>
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={13} className="animate-spin" />
                       <span>Saving...</span>
                     </>
                   ) : saveState === 'saved' ? (
                     <>
-                      <Check size={14} />
-                      <span>Saved!</span>
+                      <Check size={13} />
+                      <span>Saved</span>
                     </>
                   ) : (
                     <>
-                      <Save size={14} />
-                      <span>Save Settings</span>
+                      <Save size={13} />
+                      <span>Save Changes</span>
                     </>
                   )}
                 </button>

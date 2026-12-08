@@ -284,3 +284,12 @@ export const adminPhoneChangeLimiter = createRateLimiter({
   message: 'Too many administrator phone change attempts. Please wait 15 minutes before trying again.',
 });
 
+export const warehouseVerifyLimiter = createRateLimiter({
+  name: 'WarehouseVerify',
+  windowMs: 5 * 60 * 1000,
+  limit: 15,
+  byUser: true,
+  failClosed: false,
+  message: 'Too many warehouse verification requests. Please wait a few minutes before retrying.',
+});
+

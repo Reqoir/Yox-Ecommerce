@@ -1,11 +1,14 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { SettingsController, PUBLIC_SETTINGS_KEYS } from '../controllers/settings.controller';
+import { WarehouseController } from '../controllers/warehouse.controller';
 import { requireAuth, optionalAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
 import { requirePermission } from '../../../../presentation/http/middleware/require-permission.middleware';
 import { cacheMiddleware, invalidateCache } from '../../../../presentation/http/middleware/cache.middleware';
+import { warehouseVerifyLimiter } from '../../../../presentation/http/middleware/rate-limiter.middleware';
 
 const router = Router();
 const controller = new SettingsController();
+const warehouseController = new WarehouseController();
 
 /**
  * Route Guard:
@@ -50,6 +53,45 @@ router.get(
   requireAuth,
   requirePermission('manage_settings'),
   controller.getShiprocketStatus.bind(controller)
+);
+
+// Admin-only Pickup Warehouse Management (never cached; strict manage_settings RBAC)
+router.get(
+  '/warehouses',
+  requireAuth,
+  requirePermission('manage_settings'),
+  warehouseController.listWarehouses.bind(warehouseController)
+);
+router.post(
+  '/warehouses',
+  requireAuth,
+  requirePermission('manage_settings'),
+  warehouseController.createWarehouse.bind(warehouseController)
+);
+router.put(
+  '/warehouses/:id',
+  requireAuth,
+  requirePermission('manage_settings'),
+  warehouseController.updateWarehouse.bind(warehouseController)
+);
+router.patch(
+  '/warehouses/:id/primary',
+  requireAuth,
+  requirePermission('manage_settings'),
+  warehouseController.setPrimaryWarehouse.bind(warehouseController)
+);
+router.patch(
+  '/warehouses/:id/status',
+  requireAuth,
+  requirePermission('manage_settings'),
+  warehouseController.setWarehouseStatus.bind(warehouseController)
+);
+router.post(
+  '/warehouses/:id/verify',
+  requireAuth,
+  requirePermission('manage_settings'),
+  warehouseVerifyLimiter,
+  warehouseController.verifyWarehouse.bind(warehouseController)
 );
 
 // Route to fetch settings (Public keys cached for 10 minutes; non-public keys strictly require manage_settings)

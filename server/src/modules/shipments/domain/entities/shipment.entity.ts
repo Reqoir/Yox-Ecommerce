@@ -39,6 +39,15 @@ export interface ShipmentProps extends EntityProps {
   courierName?: string | null;
   pickupTokenNumber?: string | null;
   pickupScheduledDate?: Date | null;
+  pickupWarehouseSnapshot?: {
+    warehouseId?: string;
+    displayName?: string;
+    pickupNickname?: string;
+    companyName?: string;
+    postalCode?: string;
+    city?: string;
+    state?: string;
+  } | null;
   labelUrl?: string | null;
   invoiceUrl?: string | null;
   trackingActivities?: ShipmentTrackingActivity[];
@@ -129,11 +138,23 @@ export class Shipment extends BaseEntity<ShipmentProps> {
     courierName?: string | null;
     pickupTokenNumber?: string | null;
     pickupScheduledDate?: Date | null;
+    pickupWarehouseSnapshot?: {
+      warehouseId?: string;
+      displayName?: string;
+      pickupNickname?: string;
+      companyName?: string;
+      postalCode?: string;
+      city?: string;
+      state?: string;
+    } | null;
     labelUrl?: string | null;
     invoiceUrl?: string | null;
   }): void {
     this._props.shiprocketOrderId = details.shiprocketOrderId;
     this._props.shiprocketShipmentId = details.shiprocketShipmentId;
+    if (details.pickupWarehouseSnapshot) {
+      this._props.pickupWarehouseSnapshot = { ...details.pickupWarehouseSnapshot };
+    }
     if (details.awbCode) {
       this._props.awbCode = details.awbCode;
       this._props.trackingNumber = details.awbCode;

@@ -7,6 +7,7 @@ import { RoleRepository } from '../../../roles/infrastructure/repositories/role.
 import { updateSettingBodySchema, storeConfigSchema } from '../validators/settings.validator';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { resolveShippingMode } from '../../../orders/application/services/shipping-pricing.service';
+import { WarehouseService } from '../../application/services/warehouse.service';
 
 const roleRepository = new RoleRepository();
 
@@ -58,7 +59,7 @@ const checkHasManageSettings = async (user: any): Promise<boolean> => {
     ) {
       return true;
     }
-  } catch {}
+  } catch { }
   return false;
 };
 
@@ -90,6 +91,8 @@ export const DEFAULT_STORE_CONFIG = {
   returnWindowDays: 7,
   minEvidencePhotos: 3,
   returnPolicyNotice: "Hassle-free 7-day returns on unworn items with original tags.",
+  returnUsePrimaryWarehouse: true,
+  returnPickupAddress: null,
 
   // Announcement & Store Alerts
   announcementEnabled: true,
@@ -125,7 +128,7 @@ export class SettingsController {
       }
 
       const setting = await SettingsModel.findOne({ key });
-      
+
       if (!setting) {
         if (key === 'store_config') {
           res.status(200).json({ success: true, data: DEFAULT_STORE_CONFIG });
@@ -140,7 +143,7 @@ export class SettingsController {
         res.status(200).json({ success: true, data: merged });
         return;
       }
-      
+
       // Handle special population logic for storefront offers
       if (key === 'storefront.exclusive_offers' && Array.isArray(setting.value?.productIds) && setting.value.productIds.length > 0) {
         const products = await ProductModel.find({
@@ -154,8 +157,8 @@ export class SettingsController {
         const [variants, categories] = await Promise.all([
           prodIds.length > 0
             ? ProductVariantModel.find({ productId: { $in: prodIds }, isActive: true })
-                .sort({ isDefault: -1, price: 1 })
-                .lean()
+              .sort({ isDefault: -1, price: 1 })
+              .lean()
             : Promise.resolve([]),
           catIds.length > 0
             ? CategoryModel.find({ _id: { $in: catIds } }).select('_id name').lean()
@@ -191,7 +194,7 @@ export class SettingsController {
         res.status(200).json({ success: true, data: populatedValue });
         return;
       }
-      
+
       if (!PUBLIC_SETTINGS_KEYS.has(key)) {
         if (typeof res.setHeader === 'function') {
           res.setHeader('Cache-Control', 'no-store, private');
@@ -219,7 +222,7 @@ export class SettingsController {
       }
 
       const { value } = bodyParse.data;
-      
+
       let finalValue = value;
       let previousSafeValue: any = null;
       if (key === 'store_config') {
@@ -254,7 +257,7 @@ export class SettingsController {
         { value: finalValue },
         { new: true, upsert: true }
       );
-      
+
       const responseValue = key === 'store_config' ? sanitizeStoreConfigForResponse(setting.value) : setting.value;
 
       // Record critical audit log for security settings modification (never log secret fields)
@@ -271,9 +274,9 @@ export class SettingsController {
             after: key === 'store_config'
               ? responseValue
               : {
-                  key,
-                  updatedFields: typeof finalValue === 'object' && finalValue !== null ? Object.keys(finalValue) : [key],
-                },
+                key,
+                updatedFields: typeof finalValue === 'object' && finalValue !== null ? Object.keys(finalValue) : [key],
+              },
           },
           req
         );
@@ -295,8 +298,8 @@ export class SettingsController {
     try {
       let emailConfigured = Boolean(process.env['SHIPROCKET_EMAIL']?.trim());
       let passwordConfigured = Boolean(process.env['SHIPROCKET_PASSWORD']?.trim());
-      let pickupLocation = process.env['SHIPROCKET_PICKUP_LOCATION_NAME']?.trim() || 'warehouse';
-      let pickupPostcode = process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '400051';
+      let legacyPickupLocation: string | null = null;
+      let legacyPickupPostcode: string | null = null;
 
       try {
         const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
@@ -304,11 +307,12 @@ export class SettingsController {
         if (sr) {
           if (sr.email) emailConfigured = true;
           if (sr.password) passwordConfigured = true;
-          if (sr.pickupLocation) pickupLocation = String(sr.pickupLocation).trim();
-          if (sr.pickupPostcode) pickupPostcode = String(sr.pickupPostcode).trim();
+          if (sr.pickupLocation) legacyPickupLocation = String(sr.pickupLocation).trim();
+          if (sr.pickupPostcode) legacyPickupPostcode = String(sr.pickupPostcode).trim();
         }
-      } catch {}
+      } catch { }
 
+      const primaryWarehouse = await WarehouseService.getActivePrimaryWarehouse();
       const credentialsConfigured = emailConfigured && passwordConfigured;
       const webhookSecretConfigured = Boolean(process.env['SHIPROCKET_WEBHOOK_SECRET']?.trim());
 
@@ -317,12 +321,18 @@ export class SettingsController {
         data: {
           credentialsConfigured,
           webhookSecretConfigured,
-          pickupLocation,
-          pickupPostcode,
-          liveVerified: false,
-          statusLabel: credentialsConfigured
-            ? 'Credentials Configured (Verify on Dispatch)'
-            : 'Credentials Not Configured',
+          warehouseConfigured: Boolean(primaryWarehouse),
+          warehouseId: primaryWarehouse?.id || null,
+          pickupLocation: primaryWarehouse?.pickupNickname || legacyPickupLocation,
+          pickupPostcode: primaryWarehouse?.postalCode || legacyPickupPostcode,
+          verificationStatus: primaryWarehouse?.verificationStatus || null,
+          lastVerifiedAt: primaryWarehouse?.lastVerifiedAt || null,
+          liveVerified: primaryWarehouse?.verificationStatus === 'VERIFIED',
+          statusLabel: !credentialsConfigured
+            ? 'Credentials Not Configured'
+            : primaryWarehouse?.verificationStatus === 'VERIFIED'
+              ? 'Credentials Configured & Primary Warehouse Verified'
+              : 'Credentials Configured (Verify on Dispatch)',
         },
       });
     } catch {

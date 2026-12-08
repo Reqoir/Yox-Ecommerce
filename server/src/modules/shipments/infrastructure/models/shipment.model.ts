@@ -22,6 +22,15 @@ export interface IShipmentDocument extends Document {
   courierName?: string | null;
   pickupTokenNumber?: string | null;
   pickupScheduledDate?: Date | null;
+  pickupWarehouseSnapshot?: {
+    warehouseId?: string;
+    displayName?: string;
+    pickupNickname?: string;
+    companyName?: string;
+    postalCode?: string;
+    city?: string;
+    state?: string;
+  } | null;
   labelUrl?: string | null;
   invoiceUrl?: string | null;
   trackingActivities?: Array<{
@@ -51,6 +60,21 @@ const shipmentSchema = new Schema<IShipmentDocument>(
     courierName: { type: String, default: null },
     pickupTokenNumber: { type: String, default: null },
     pickupScheduledDate: { type: Date, default: null },
+    pickupWarehouseSnapshot: {
+      type: new Schema(
+        {
+          warehouseId: { type: String },
+          displayName: { type: String },
+          pickupNickname: { type: String },
+          companyName: { type: String },
+          postalCode: { type: String },
+          city: { type: String },
+          state: { type: String },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     labelUrl: { type: String, default: null },
     invoiceUrl: { type: String, default: null },
     trackingActivities: {

@@ -37,6 +37,7 @@ import { UserModel } from '../../../users/infrastructure/models/user.model';
 import { ProductModel } from '../../../products/infrastructure/models/product.model';
 import { ProductVariantModel } from '../../../products/infrastructure/models/product-variant.model';
 import { ShiprocketService } from '../../../shipments/infrastructure/services/shiprocket.service';
+import { WarehouseService, buildWarehouseSnapshot } from '../../../settings/application/services/warehouse.service';
 import { resolveOrderWeightKg } from '../../../shipments/application/utils/shipment-weight.util';
 import { ShipmentRepository } from '../../../shipments/infrastructure/repositories/shipment.repository';
 import { IShipmentRepository } from '../../../shipments/domain/repositories/shipment.repository.interface';
@@ -282,7 +283,7 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
         description: `Order #${savedOrder.orderNumber} placed for ₹${savedOrder.totalAmount}`,
         after: { orderNumber: savedOrder.orderNumber, totalAmount: savedOrder.totalAmount, status: savedOrder.orderStatus },
       });
-    } catch {}
+    } catch { }
 
     // 🔔 Real-time admin notification
     const itemCount = savedOrder.items.reduce((s, i) => s + i.quantity, 0);
@@ -291,7 +292,7 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
       try {
         const u = await UserModel.findById(userId).select('fullName').lean();
         if (u?.fullName) customerName = u.fullName as string;
-      } catch {}
+      } catch { }
     }
     try {
       await NotificationService.getInstance().notify({
@@ -308,14 +309,14 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
           customerName,
         },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(savedOrder);
   }
 }
 
 export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseDTO[]; total: number; page: number; limit: number; totalPages: number }> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(private readonly orderRepo: IOrderRepository) { }
 
   async execute(input: any): Promise<{ data: OrderResponseDTO[]; total: number; page: number; limit: number; totalPages: number }> {
     const page = Math.max(Number(input?.page) || 1, 1);
@@ -408,7 +409,7 @@ export class GetAllOrdersUseCase implements IUseCase<any, { data: OrderResponseD
 }
 
 export class GetOrderByIdUseCase implements IUseCase<{ id: string; userId?: string; isAdmin?: boolean }, OrderResponseDTO> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(private readonly orderRepo: IOrderRepository) { }
 
   async execute(input: { id: string; userId?: string; isAdmin?: boolean }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
@@ -477,7 +478,7 @@ async function resolveActorDetails(actor?: { id?: string; role?: string; email?:
         actorEmail = actorEmail || u.email;
         if ((u as any).role) actorRole = (u as any).role.toUpperCase();
       }
-    } catch {}
+    } catch { }
   }
 
   return { actorId, actorRole, actorName, actorEmail };
@@ -593,7 +594,7 @@ export class CancelOrderUseCase implements IUseCase<{ id: string; userId?: strin
         try {
           const u = await UserModel.findById(input.userId).select('fullName').lean();
           if (u?.fullName) cancellerName = u.fullName as string;
-        } catch {}
+        } catch { }
       }
       await NotificationService.getInstance().notify({
         userId: null,
@@ -619,7 +620,7 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
   constructor(
     private readonly orderRepo: IOrderRepository,
     private readonly shipmentRepo: IShipmentRepository = new ShipmentRepository()
-  ) {}
+  ) { }
 
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
@@ -642,143 +643,155 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
 
     if (!order.shiprocketOrderId) {
       try {
-      let customerEmail = 'customer@yox.com';
-      let customerPhone = order.shippingAddress.phone || '9876543210';
-      try {
-        if (mongoose.connection.readyState === 1) {
-          const u = await UserModel.findById(order.userId).select('email phone').lean();
-          if (u?.email) customerEmail = u.email;
-          if (u?.phone && !customerPhone) customerPhone = u.phone;
+        let customerEmail = 'customer@yox.com';
+        let customerPhone = order.shippingAddress.phone || '9876543210';
+        try {
+          if (mongoose.connection.readyState === 1) {
+            const u = await UserModel.findById(order.userId).select('email phone').lean();
+            if (u?.email) customerEmail = u.email;
+            if (u?.phone && !customerPhone) customerPhone = u.phone;
+          }
+        } catch { }
+
+        const primaryWarehouse = await WarehouseService.getActivePrimaryWarehouse();
+        const pickupLocationNickname =
+          primaryWarehouse?.pickupNickname?.trim() ||
+          (mongoose.connection.readyState !== 1 ? process.env['SHIPROCKET_PICKUP_LOCATION_NAME']?.trim() || 'warehouse' : '');
+        if (!pickupLocationNickname) {
+          throw new Error(
+            'No active primary pickup warehouse is configured. Configure a pickup warehouse in Store Settings before booking Shiprocket shipments.'
+          );
         }
-      } catch {}
 
-      const shiprocket = ShiprocketService.getInstance();
-      const totalWeightKg = await resolveOrderWeightKg(order.items);
+        const shiprocket = ShiprocketService.getInstance();
+        const totalWeightKg = await resolveOrderWeightKg(order.items);
 
-      // 1. Create Order in Shiprocket
-      const srOrder = await shiprocket.createAdhocOrder({
-        orderNumber: order.orderNumber,
-        orderDate: order.placedAt || new Date(),
-        customerName: order.shippingAddress.fullName,
-        customerEmail,
-        customerPhone,
-        shippingAddress: {
-          address: order.shippingAddress.streetAddress,
-          address2: order.shippingAddress.addressLine2 || order.shippingAddress.landmark || '',
-          city: order.shippingAddress.city,
-          state: order.shippingAddress.state,
-          country: order.shippingAddress.country || 'India',
-          postalCode: order.shippingAddress.postalCode,
-        },
-        items: order.items.map((item) => ({
-          name: item.productName,
-          sku: item.sku || 'SKU-ITEM',
-          units: item.quantity,
-          selling_price: item.unitPrice,
-          discount: item.discount || 0,
-        })),
-        paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
-        subtotal: order.subtotal || order.totalAmount,
-        totalDiscount: order.discount || 0,
-        shippingCharges: order.shippingCharge || 0,
-        weight: totalWeightKg,
-      });
-
-      // 2. Assign Courier & Generate AWB Code
-      let awbNotice: string | null = null;
-      try {
-        const awbRes = await shiprocket.assignAwb(srOrder.shipmentId);
-        awbCode = awbRes.awbCode;
-        courierName = awbRes.courierName;
-      } catch (awbErr: any) {
-        awbNotice = awbErr.message;
-        console.warn('AWB generation notice:', awbErr.message);
-      }
-
-      // 3. Schedule Courier Pickup from Kannur Warehouse
-      try {
-        const pickupRes = await shiprocket.requestPickup(srOrder.shipmentId);
-        pickupToken = pickupRes.pickupTokenNumber || null;
-        if (pickupRes.pickupScheduledDate) {
-          pickupDate = new Date(pickupRes.pickupScheduledDate);
-        }
-      } catch (pickupErr: any) {
-        console.warn('Pickup scheduling notice:', pickupErr.message);
-      }
-
-      // 4. Generate Label & Invoice URLs
-      try {
-        labelUrl = await shiprocket.generateLabel(srOrder.shipmentId);
-      } catch {}
-      try {
-        invoiceUrl = await shiprocket.printInvoice(srOrder.orderId);
-      } catch {}
-
-      // Attach details to Order aggregate
-      order.attachShiprocket({
-        shiprocketOrderId: srOrder.orderId,
-        shiprocketShipmentId: srOrder.shipmentId,
-        awbCode,
-        courierName,
-        labelUrl,
-        invoiceUrl,
-      });
-
-      // 5. Create or Update Shipment Entity
-      let shipment = await this.shipmentRepo.findByOrderId(order.id);
-      if (!shipment) {
-        shipment = Shipment.create({
-          orderId: order.id,
-          deliveryPartnerId: courierName,
-          trackingNumber: awbCode,
-          status: 'READY_TO_SHIP',
-          estimatedDeliveryDate: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000),
-          notes: awbNotice
-            ? `Shiprocket Order #${srOrder.orderId} created. AWB Pending: ${awbNotice}`
-            : `Shiprocket Order #${srOrder.orderId} booked. Courier: ${courierName}.`,
-        });
-      }
-      shipment.attachShiprocketDetails({
-        shiprocketOrderId: srOrder.orderId,
-        shiprocketShipmentId: srOrder.shipmentId,
-        awbCode,
-        courierName,
-        pickupTokenNumber: pickupToken,
-        pickupScheduledDate: pickupDate,
-        labelUrl,
-        invoiceUrl,
-      });
-      shipment.updateStatus('READY_TO_SHIP', `Courier ${courierName} assigned. AWB: ${awbCode || 'Assigned'}`);
-      shipment.updateTrackingActivities([
-        {
-          date: new Date().toISOString(),
-          status: 'MANIFEST_GENERATED',
-          activity: `Order accepted and booked via Shiprocket. Assigned courier: ${courierName}. AWB: ${awbCode || 'Pending'}.`,
-          location: 'Kannur Warehouse',
-        },
-      ]);
-      await this.shipmentRepo.save(shipment);
-
-      // Real-time notification to customer
-      try {
-        await NotificationService.getInstance().notify({
-          userId: order.userId,
-          type: 'ORDER_STATUS',
-          title: '🚚 Order Confirmed & Courier Booked',
-          message: `Your order #${order.orderNumber} is confirmed! Assigned to ${courierName} (AWB: ${awbCode || 'Assigned'}). Pickup scheduled.`,
-          metadata: {
-            orderId: order.id,
-            orderNumber: order.orderNumber,
-            courierName,
-            awbCode,
-            trackingNumber: awbCode,
+        // 1. Create Order in Shiprocket
+        const srOrder = await shiprocket.createAdhocOrder({
+          orderNumber: order.orderNumber,
+          orderDate: order.placedAt || new Date(),
+          pickupLocation: pickupLocationNickname,
+          customerName: order.shippingAddress.fullName,
+          customerEmail,
+          customerPhone,
+          shippingAddress: {
+            address: order.shippingAddress.streetAddress,
+            address2: order.shippingAddress.addressLine2 || order.shippingAddress.landmark || '',
+            city: order.shippingAddress.city,
+            state: order.shippingAddress.state,
+            country: order.shippingAddress.country || 'India',
+            postalCode: order.shippingAddress.postalCode,
           },
+          items: order.items.map((item) => ({
+            name: item.productName,
+            sku: item.sku || 'SKU-ITEM',
+            units: item.quantity,
+            selling_price: item.unitPrice,
+            discount: item.discount || 0,
+          })),
+          paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
+          subtotal: order.subtotal || order.totalAmount,
+          totalDiscount: order.discount || 0,
+          shippingCharges: order.shippingCharge || 0,
+          weight: totalWeightKg,
         });
-      } catch {}
-    } catch (srErr: any) {
-      console.error('Shiprocket order creation error:', srErr.message);
-      order.updateStatus('CONFIRMED', `Shiprocket notice: ${srErr.message}`);
-    }
+
+        // 2. Assign Courier & Generate AWB Code
+        let awbNotice: string | null = null;
+        try {
+          const awbRes = await shiprocket.assignAwb(srOrder.shipmentId);
+          awbCode = awbRes.awbCode;
+          courierName = awbRes.courierName;
+        } catch (awbErr: any) {
+          awbNotice = awbErr.message;
+          console.warn('AWB generation notice:', awbErr.message);
+        }
+
+        // 3. Schedule Courier Pickup from Kannur Warehouse
+        try {
+          const pickupRes = await shiprocket.requestPickup(srOrder.shipmentId);
+          pickupToken = pickupRes.pickupTokenNumber || null;
+          if (pickupRes.pickupScheduledDate) {
+            pickupDate = new Date(pickupRes.pickupScheduledDate);
+          }
+        } catch (pickupErr: any) {
+          console.warn('Pickup scheduling notice:', pickupErr.message);
+        }
+
+        // 4. Generate Label & Invoice URLs
+        try {
+          labelUrl = await shiprocket.generateLabel(srOrder.shipmentId);
+        } catch { }
+        try {
+          invoiceUrl = await shiprocket.printInvoice(srOrder.orderId);
+        } catch { }
+
+        // Attach details to Order aggregate
+        order.attachShiprocket({
+          shiprocketOrderId: srOrder.orderId,
+          shiprocketShipmentId: srOrder.shipmentId,
+          awbCode,
+          courierName,
+          labelUrl,
+          invoiceUrl,
+        });
+
+        // 5. Create or Update Shipment Entity
+        let shipment = await this.shipmentRepo.findByOrderId(order.id);
+        if (!shipment) {
+          shipment = Shipment.create({
+            orderId: order.id,
+            deliveryPartnerId: courierName,
+            trackingNumber: awbCode,
+            status: 'READY_TO_SHIP',
+            estimatedDeliveryDate: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000),
+            notes: awbNotice
+              ? `Shiprocket Order #${srOrder.orderId} created. AWB Pending: ${awbNotice}`
+              : `Shiprocket Order #${srOrder.orderId} booked. Courier: ${courierName}.`,
+          });
+        }
+        shipment.attachShiprocketDetails({
+          shiprocketOrderId: srOrder.orderId,
+          shiprocketShipmentId: srOrder.shipmentId,
+          awbCode,
+          courierName,
+          pickupTokenNumber: pickupToken,
+          pickupScheduledDate: pickupDate,
+          pickupWarehouseSnapshot: primaryWarehouse ? buildWarehouseSnapshot(primaryWarehouse) : null,
+          labelUrl,
+          invoiceUrl,
+        });
+        shipment.updateStatus('READY_TO_SHIP', `Courier ${courierName} assigned. AWB: ${awbCode || 'Assigned'}`);
+        shipment.updateTrackingActivities([
+          {
+            date: new Date().toISOString(),
+            status: 'MANIFEST_GENERATED',
+            activity: `Order accepted and booked via Shiprocket. Assigned courier: ${courierName}. AWB: ${awbCode || 'Pending'}.`,
+            location: primaryWarehouse ? `${primaryWarehouse.displayName} (${primaryWarehouse.city})` : pickupLocationNickname,
+          },
+        ]);
+        await this.shipmentRepo.save(shipment);
+
+        // Real-time notification to customer
+        try {
+          await NotificationService.getInstance().notify({
+            userId: order.userId,
+            type: 'ORDER_STATUS',
+            title: '🚚 Order Confirmed & Courier Booked',
+            message: `Your order #${order.orderNumber} is confirmed! Assigned to ${courierName} (AWB: ${awbCode || 'Assigned'}). Pickup scheduled.`,
+            metadata: {
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              courierName,
+              awbCode,
+              trackingNumber: awbCode,
+            },
+          });
+        } catch { }
+      } catch (srErr: any) {
+        console.error('Shiprocket order creation error:', srErr.message);
+        order.updateStatus('CONFIRMED', `Shiprocket notice: ${srErr.message}`);
+      }
     }
 
     const saved = await this.orderRepo.save(order);
@@ -797,14 +810,14 @@ export class ConfirmOrderUseCase implements IUseCase<{ id: string; actor?: { id?
         before: { status: prevStatus },
         after: { status: 'CONFIRMED', courierName, awbCode },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(saved);
   }
 }
 
 export class PackOrderUseCase implements IUseCase<{ id: string; actor?: { id?: string; role?: string; email?: string } }, OrderResponseDTO> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(private readonly orderRepo: IOrderRepository) { }
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
@@ -827,7 +840,7 @@ export class PackOrderUseCase implements IUseCase<{ id: string; actor?: { id?: s
         before: { status: prevStatus },
         after: { status: 'PACKED' },
       });
-    } catch {}
+    } catch { }
 
     try {
       await NotificationService.getInstance().notify({
@@ -841,7 +854,7 @@ export class PackOrderUseCase implements IUseCase<{ id: string; actor?: { id?: s
           status: 'PACKED',
         },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(saved);
   }
@@ -851,7 +864,7 @@ export class ShipOrderUseCase implements IUseCase<{ id: string; data: ShipOrderR
   constructor(
     private readonly orderRepo: IOrderRepository,
     private readonly shipmentRepo?: IShipmentRepository
-  ) {}
+  ) { }
   async execute(input: { id: string; data: ShipOrderRequestDTO; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
@@ -882,7 +895,7 @@ export class ShipOrderUseCase implements IUseCase<{ id: string; data: ShipOrderR
           }
         }
         await repo.save(shipment);
-      } catch {}
+      } catch { }
     }
 
     try {
@@ -899,14 +912,14 @@ export class ShipOrderUseCase implements IUseCase<{ id: string; data: ShipOrderR
         before: { status: prevStatus },
         after: { status: 'SHIPPED', trackingNumber: input.data?.trackingNumber },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(saved);
   }
 }
 
 export class OutForDeliveryUseCase implements IUseCase<{ id: string; actor?: { id?: string; role?: string; email?: string } }, OrderResponseDTO> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(private readonly orderRepo: IOrderRepository) { }
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
@@ -929,7 +942,7 @@ export class OutForDeliveryUseCase implements IUseCase<{ id: string; actor?: { i
         before: { status: prevStatus },
         after: { status: 'OUT_FOR_DELIVERY' },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(saved);
   }
@@ -940,7 +953,7 @@ export class DeliverOrderUseCase implements IUseCase<{ id: string; actor?: { id?
     private readonly orderRepo: IOrderRepository,
     private readonly inventoryRepo: IInventoryRepository,
     private readonly stockLogRepo: IStockLogRepository
-  ) {}
+  ) { }
   async execute(input: { id: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
@@ -972,7 +985,7 @@ export class DeliverOrderUseCase implements IUseCase<{ id: string; actor?: { id?
           await this.stockLogRepo.save(log);
         }
       }
-    } catch {}
+    } catch { }
 
     try {
       const actorInfo = await resolveActorDetails(input.actor);
@@ -988,14 +1001,14 @@ export class DeliverOrderUseCase implements IUseCase<{ id: string; actor?: { id?
         before: { status: prevStatus },
         after: { status: 'DELIVERED' },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(savedOrder);
   }
 }
 
 export class UpdateOrderStatusUseCase implements IUseCase<{ id: string; data: UpdateOrderStatusRequestDTO; actor?: { id?: string; role?: string; email?: string } }, OrderResponseDTO> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(private readonly orderRepo: IOrderRepository) { }
   async execute(input: { id: string; data: UpdateOrderStatusRequestDTO; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
@@ -1018,14 +1031,14 @@ export class UpdateOrderStatusUseCase implements IUseCase<{ id: string; data: Up
         before: { status: prevStatus },
         after: { status: input.data.status.toUpperCase() },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(saved);
   }
 }
 
 export class UpdateOrderPaymentStatusUseCase implements IUseCase<{ id: string; paymentStatus: string; transactionId?: string; notes?: string; actor?: { id?: string; role?: string; email?: string } }, OrderResponseDTO> {
-  constructor(private readonly orderRepo: IOrderRepository) {}
+  constructor(private readonly orderRepo: IOrderRepository) { }
   async execute(input: { id: string; paymentStatus: string; transactionId?: string; notes?: string; actor?: { id?: string; role?: string; email?: string } }): Promise<OrderResponseDTO> {
     let order = await this.orderRepo.findById(input.id);
     if (!order) order = await this.orderRepo.findByOrderNumber(input.id);
@@ -1051,7 +1064,7 @@ export class UpdateOrderPaymentStatusUseCase implements IUseCase<{ id: string; p
         before: { paymentStatus: prevPaymentStatus },
         after: { paymentStatus: input.paymentStatus.toUpperCase(), paymentId: input.transactionId },
       });
-    } catch {}
+    } catch { }
 
     return mapToOrderResponseDTO(saved);
   }

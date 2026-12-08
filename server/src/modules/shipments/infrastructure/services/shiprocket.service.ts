@@ -8,6 +8,8 @@
 
 import axios, { AxiosInstance } from 'axios';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
+import { WarehouseService } from '../../../settings/application/services/warehouse.service';
+import { ValidationError } from '@core/domain/errors/validation.error';
 
 export interface ShiprocketOrderItem {
   name: string;
@@ -234,8 +236,17 @@ export class ShiprocketService {
    * Creates an Adhoc Order in Shiprocket.
    */
   public async createAdhocOrder(params: CreateShiprocketOrderParams): Promise<ShiprocketOrderResult> {
-    const creds = await this.getCredentials();
-    const pickupLoc = params.pickupLocation || creds.pickupLocation || 'warehouse';
+    await this.getCredentials();
+    let pickupLoc = params.pickupLocation?.trim() || '';
+    if (!pickupLoc) {
+      const primaryWarehouse = await WarehouseService.getActivePrimaryWarehouse();
+      pickupLoc = primaryWarehouse?.pickupNickname?.trim() || '';
+    }
+    if (!pickupLoc) {
+      throw new Error(
+        'No active primary pickup warehouse is configured. Configure and activate a pickup warehouse in Store Settings before booking a Shiprocket shipment.'
+      );
+    }
 
     // Format customer names safely
     const nameParts = (params.customerName || 'Valued Customer').trim().split(/\s+/);
@@ -462,13 +473,17 @@ export class ShiprocketService {
     const delivery = params.deliveryPincode?.trim();
     if (!delivery || delivery.length < 5) return null;
 
-    let pickup = params.pickupPincode || process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '400051';
-    if (!params.pickupPincode && !process.env['SHIPROCKET_PICKUP_POSTCODE']) {
+    let pickup = params.pickupPincode?.trim() || '';
+    if (!pickup) {
       try {
-        const creds = await this.getCredentials();
-        if (creds.pickupPostcode) pickup = creds.pickupPostcode;
+        const primaryWarehouse = await WarehouseService.getActivePrimaryWarehouse();
+        if (primaryWarehouse?.postalCode) pickup = primaryWarehouse.postalCode.trim();
       } catch {}
     }
+    if (!pickup) {
+      pickup = process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '';
+    }
+    if (!pickup) return null;
     const isCod = params.isCod ? '1' : '0';
     const weightParam = Math.max(0.2, params.weight || 0.5).toString();
 
@@ -588,13 +603,34 @@ export class ShiprocketService {
       addr = `${addr}, Doorstep Pickup, Pincode ${params.customerAddress.postalCode}`;
     }
 
-    const wh = params.warehouseAddress || {};
-    const destName = wh.name || 'YOX Warehouse Returns';
-    const destAddress = wh.address || 'Room No. 44-958, Chovva Co-operative Bank Bldg';
-    const destCity = wh.city || 'Kannur';
-    const destState = wh.state || 'Kerala';
-    const destPincode = wh.postalCode || '670006';
-    const destPhone = wh.phone || '8891810649';
+    const wh = params.warehouseAddress;
+    const destName = wh?.name?.trim() || '';
+    const destAddress = wh?.address?.trim() || '';
+    const destCity = wh?.city?.trim() || '';
+    const destState = wh?.state?.trim() || '';
+    const destPincode = wh?.postalCode?.trim() || '';
+    const rawDestPhone = (wh?.phone || '').replace(/\D/g, '');
+    const destPhone =
+      rawDestPhone.length === 12 && rawDestPhone.startsWith('91')
+        ? rawDestPhone.slice(2)
+        : rawDestPhone.length === 11 && rawDestPhone.startsWith('0')
+          ? rawDestPhone.slice(1)
+          : rawDestPhone;
+
+    if (
+      !wh ||
+      destName.length < 2 ||
+      destAddress.length < 5 ||
+      destCity.length < 2 ||
+      destState.length < 2 ||
+      !/^[1-9][0-9]{5}$/.test(destPincode) ||
+      !/^[6-9][0-9]{9}$/.test(destPhone)
+    ) {
+      console.warn('[Shiprocket Return] Reverse pickup blocked: valid return pickup location is not configured');
+      throw new ValidationError(
+        'A valid return pickup location must be configured in Store Settings before booking a reverse pickup.'
+      );
+    }
 
     const payload = {
       order_id: `RET-${params.orderNumber}-${Date.now().toString().slice(-4)}`,

@@ -23,6 +23,7 @@ import { Inventory } from '../../../inventory/domain/entities/inventory.entity';
 import { StockLog } from '../../../inventory/domain/entities/stock-log.entity';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entity';
+import { WarehouseService } from '../../../settings/application/services/warehouse.service';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import { UserModel } from '../../../users/infrastructure/models/user.model';
 import { SettingsModel } from '../../../settings/infrastructure/models/settings.model';
@@ -298,14 +299,67 @@ export class ApproveReturnUseCase implements IUseCase<string | { id: string; act
             storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
           } catch {}
 
-          const warehouseAddress = {
-            name: storeSetting?.value?.storeName || 'YOX Warehouse Returns',
-            phone: storeSetting?.value?.supportPhone?.replace(/\D/g, '').slice(-10) || '8891810649',
-            address: storeSetting?.value?.storeAddress || 'Room No. 44-958, Chovva Co-operative Bank Bldg',
-            city: 'Kannur',
-            state: 'Kerala',
-            postalCode: '670006',
+          const usePrimaryWarehouse = storeSetting?.value?.returnUsePrimaryWarehouse !== false;
+          let warehouseAddress: {
+            name: string;
+            phone: string;
+            address: string;
+            address2?: string;
+            city: string;
+            state: string;
+            postalCode: string;
           };
+
+          if (!usePrimaryWarehouse) {
+            const customReturn = storeSetting?.value?.returnPickupAddress;
+            const customPhone = String(customReturn?.contactPhone || '').replace(/\D/g, '').slice(-10);
+            if (
+              !customReturn ||
+              !String(customReturn.contactPerson || customReturn.companyName || '').trim() ||
+              !String(customReturn.addressLine1 || '').trim() ||
+              !String(customReturn.city || '').trim() ||
+              !String(customReturn.state || '').trim() ||
+              !/^[1-9][0-9]{5}$/.test(String(customReturn.postalCode || '').trim()) ||
+              !/^[6-9][0-9]{9}$/.test(customPhone)
+            ) {
+              console.warn('[Return Approval] Reverse pickup blocked: custom return pickup address is incomplete');
+              throw new ValidationError(
+                'A valid custom return pickup address must be configured in Store Settings before approving reverse pickup.'
+              );
+            }
+            warehouseAddress = {
+              name: String(customReturn.contactPerson || customReturn.companyName).trim(),
+              phone: customPhone,
+              address: String(customReturn.addressLine1).trim(),
+              address2: String(customReturn.addressLine2 || '').trim(),
+              city: String(customReturn.city).trim(),
+              state: String(customReturn.state).trim(),
+              postalCode: String(customReturn.postalCode).trim(),
+            };
+          } else {
+            const primaryWarehouse = await WarehouseService.getActivePrimaryWarehouse();
+            if (
+              !primaryWarehouse ||
+              !primaryWarehouse.addressLine1?.trim() ||
+              !primaryWarehouse.city?.trim() ||
+              !primaryWarehouse.state?.trim() ||
+              !/^[1-9][0-9]{5}$/.test(String(primaryWarehouse.postalCode || '').trim())
+            ) {
+              console.warn('[Return Approval] Reverse pickup blocked: no active primary warehouse is configured');
+              throw new ValidationError(
+                'A valid active primary pickup warehouse must be configured in Store Settings before approving reverse pickup.'
+              );
+            }
+            warehouseAddress = {
+              name: primaryWarehouse.contactPerson || primaryWarehouse.companyName,
+              phone: primaryWarehouse.contactPhone,
+              address: primaryWarehouse.addressLine1,
+              address2: primaryWarehouse.addressLine2 || '',
+              city: primaryWarehouse.city,
+              state: primaryWarehouse.state,
+              postalCode: primaryWarehouse.postalCode,
+            };
+          }
 
           const shiprocket = ShiprocketService.getInstance();
           const returnWeightKg = await resolveOrderWeightKg([
@@ -355,6 +409,9 @@ export class ApproveReturnUseCase implements IUseCase<string | { id: string; act
           });
         }
       } catch (srErr: any) {
+        if (srErr instanceof ValidationError) {
+          throw srErr;
+        }
         console.warn('[Shiprocket Return] Reverse pickup booking fallback:', srErr.message);
         reverseAwb = `SR-REV-${returnEntity.id.substring(0, 8).toUpperCase()}`;
         returnEntity.schedulePickup({
