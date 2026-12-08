@@ -61,6 +61,8 @@ export interface OrderPricingSnapshot {
   freeShippingThreshold: number;
   standardShippingFee: number;
   shippingRule: string;
+  taxRatePercent?: number;
+  isTaxInclusive?: boolean;
   currency: string;
   calculatedAt: Date | string;
 }

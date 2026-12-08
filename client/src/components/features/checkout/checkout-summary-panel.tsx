@@ -105,14 +105,27 @@ export function CheckoutSummaryPanel() {
       'Unable to verify current prices. Please refresh.'
     : null;
 
-  // Prefer server figures; fall back to the bag's own figures + store shipping rule while loading
+  // Prefer server figures; fall back to the bag's own figures + store shipping/tax rules while loading
   const fallbackShipping = itemCount > 0 ? getShippingFee(subtotal) : 0;
+  const taxRatePercent = quote?.taxRatePercent ?? (Number(config.taxRatePercent) || 0);
+  const isTaxInclusive = quote ? quote.isTaxInclusive : Boolean(config.isTaxInclusive);
+  const fallbackTax = isTaxInclusive
+    ? 0
+    : Number(((subtotal * taxRatePercent) / 100).toFixed(2));
   const mrpTotal = quote ? quote.subtotal : subtotal + savings;
   const discountTotal = quote ? quote.discount : savings;
-  const taxAmount = quote ? quote.tax : 0;
+  const taxAmount = quote ? quote.tax : fallbackTax;
+  const includedTaxAmount =
+    quote?.includedTaxAmount ??
+    (isTaxInclusive && taxRatePercent > 0
+      ? Number((((Math.max(0, mrpTotal - discountTotal)) * taxRatePercent) / (100 + taxRatePercent)).toFixed(2))
+      : taxAmount);
   const shippingFee = quote ? quote.shippingCharge : fallbackShipping;
-  const grandTotal = quote ? quote.totalAmount : subtotal + fallbackShipping;
+  const grandTotal = quote ? quote.totalAmount : subtotal + fallbackShipping + fallbackTax;
   const displayItemCount = quote ? quote.totalItems : itemCount;
+  const effectiveCodEnabled = quote ? quote.codEnabled : Boolean(config.codEnabled);
+  const effectiveCodMaxLimit = quote ? quote.codMaxLimit : Number(config.codMaxLimit) || 0;
+  const isCodAllowed = effectiveCodEnabled && grandTotal <= effectiveCodMaxLimit;
   const formatRs = (n: number) =>
     n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -323,6 +336,16 @@ export function CheckoutSummaryPanel() {
       return;
     }
 
+    if (paymentMethod === 'COD' && !isCodAllowed) {
+      toast.error(
+        !effectiveCodEnabled
+          ? 'Cash on Delivery is currently disabled. Please choose an online payment method.'
+          : `Cash on Delivery is unavailable for orders above ₹${effectiveCodMaxLimit.toLocaleString('en-IN')}. Please choose an online payment method.`
+      );
+      setIsProcessing(false);
+      return;
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // FLOW 2: CASH ON DELIVERY (COD)
     // ──────────────────────────────────────────────────────────────────────────
@@ -417,12 +440,17 @@ export function CheckoutSummaryPanel() {
           </div>
         )}
 
-        {taxAmount > 0 && (
+        {!isTaxInclusive && taxAmount > 0 ? (
           <div className="flex justify-between text-gray-600">
-            <span>Tax</span>
+            <span>GST ({taxRatePercent}%)</span>
             <span className="font-bold text-gray-900">₹{formatRs(taxAmount)}</span>
           </div>
-        )}
+        ) : isTaxInclusive && taxRatePercent > 0 ? (
+          <div className="flex justify-between text-gray-500">
+            <span>GST included ({taxRatePercent}%)</span>
+            <span className="font-semibold text-gray-700">₹{formatRs(includedTaxAmount)}</span>
+          </div>
+        ) : null}
 
         <div className="flex justify-between text-gray-600">
           <span>Delivery Charge</span>
@@ -438,7 +466,11 @@ export function CheckoutSummaryPanel() {
           <div className="text-right">
             <span className="text-xl font-bold text-gray-900">₹{formatRs(grandTotal)}</span>
             <p className="text-[10px] text-gray-400">
-              {isQuoteLoading ? 'Verifying latest prices…' : taxAmount > 0 ? 'Tax included above' : 'Inclusive of all taxes'}
+              {isQuoteLoading
+                ? 'Verifying latest prices…'
+                : !isTaxInclusive && taxAmount > 0
+                  ? `Includes ${taxRatePercent}% GST (₹${formatRs(taxAmount)})`
+                  : `Inclusive of ${taxRatePercent}% GST`}
             </p>
           </div>
         </div>
@@ -462,7 +494,15 @@ export function CheckoutSummaryPanel() {
       {/* Dynamic CTA Button */}
       <button
         onClick={handlePlaceOrder}
-        disabled={isProcessing || !selectedAddress || itemCount === 0 || isMaintenance || !cartSynced || isQuoteLoading}
+        disabled={
+          isProcessing ||
+          !selectedAddress ||
+          itemCount === 0 ||
+          isMaintenance ||
+          !cartSynced ||
+          isQuoteLoading ||
+          (paymentMethod === 'COD' && !isCodAllowed)
+        }
         className="w-full flex items-center justify-center gap-2 bg-[#1A2E4C] hover:bg-[#132238] text-white text-xs font-bold tracking-wider py-4 rounded transition-colors shadow-sm mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isMaintenance ? (

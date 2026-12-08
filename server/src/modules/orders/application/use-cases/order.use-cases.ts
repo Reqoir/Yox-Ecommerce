@@ -194,10 +194,12 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
     }
 
     if (!pricing.storeConfig.codEnabled) {
-      throw new ValidationError('Cash on Delivery is currently unavailable. Please select an online payment method.');
+      throw new ValidationError('Cash on Delivery is currently disabled. Please choose an online payment method.');
     }
-    if (pricing.totalAmount > pricing.storeConfig.codMaxLimit) {
-      throw new ValidationError(`Cash on Delivery is only available for orders up to ₹${pricing.storeConfig.codMaxLimit}. Please pay online.`);
+    if (toPaise(pricing.totalAmount) > toPaise(pricing.storeConfig.codMaxLimit)) {
+      throw new ValidationError(
+        `Cash on Delivery is unavailable for orders above ₹${pricing.storeConfig.codMaxLimit.toLocaleString('en-IN')}. Please choose an online payment method.`
+      );
     }
 
     // 5. SEC-HIGH-009: Atomic multi-item stock reservation with rollback on failure
@@ -243,6 +245,8 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
           freeShippingThreshold: pricing.shippingConfigSnapshot.freeShippingThreshold,
           standardShippingFee: pricing.shippingConfigSnapshot.standardShippingFee,
           shippingRule: pricing.shippingConfigSnapshot.rule,
+          taxRatePercent: pricing.taxRatePercent,
+          isTaxInclusive: pricing.isTaxInclusive,
           currency: pricing.currency,
           calculatedAt: new Date(pricing.pricingCalculatedAt),
         },

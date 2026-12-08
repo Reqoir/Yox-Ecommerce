@@ -39,6 +39,8 @@ export interface CheckoutQuoteDTO {
   discount: number;
   shippingCharge: number;
   tax: number;
+  includedTaxAmount: number;
+  taxRatePercent: number;
   totalAmount: number;
   couponId: string | null;
   isTaxInclusive: boolean;
@@ -91,6 +93,8 @@ export class QuoteCheckoutUseCase implements IUseCase<CheckoutQuoteInput, Checko
       discount: pricing.discount,
       shippingCharge: pricing.shippingCharge,
       tax: pricing.tax,
+      includedTaxAmount: pricing.includedTaxAmount,
+      taxRatePercent: pricing.taxRatePercent,
       totalAmount: pricing.totalAmount,
       couponId: pricing.couponId,
       isTaxInclusive: pricing.storeConfig.isTaxInclusive,

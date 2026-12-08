@@ -61,9 +61,12 @@ export interface IOrderDocument extends Document {
   invoiceUrl?: string | null;
   pricingSnapshot?: {
     eligibleShippingSubtotal: number;
+    shippingMode?: string | null;
     freeShippingThreshold: number;
     standardShippingFee: number;
     shippingRule: string;
+    taxRatePercent?: number;
+    isTaxInclusive?: boolean;
     currency: string;
     calculatedAt: Date;
   } | null;
@@ -175,6 +178,8 @@ const orderSchema = new Schema<IOrderDocument>(
           freeShippingThreshold: { type: Number, required: true },
           standardShippingFee: { type: Number, required: true },
           shippingRule: { type: String, required: true },
+          taxRatePercent: { type: Number, default: 18 },
+          isTaxInclusive: { type: Boolean, default: true },
           currency: { type: String, default: 'INR' },
           calculatedAt: { type: Date, default: Date.now },
         },

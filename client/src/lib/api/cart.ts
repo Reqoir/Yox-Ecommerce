@@ -58,6 +58,8 @@ export interface CheckoutQuote {
   discount: number;
   shippingCharge: number;
   tax: number;
+  includedTaxAmount?: number;
+  taxRatePercent?: number;
   totalAmount: number;
   couponId: string | null;
   isTaxInclusive: boolean;

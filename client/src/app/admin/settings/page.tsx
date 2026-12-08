@@ -42,7 +42,8 @@ import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { AdminChangePasswordCard } from '@/components/admin/AdminChangePasswordCard';
 import { AdminCredentialsCard } from '@/components/admin/AdminCredentialsCard';
-import { StoreConfig, DEFAULT_STORE_CONFIG, resolveShippingMode, type ShippingMode } from '@/api/admin/settings';
+import { StoreConfig, DEFAULT_STORE_CONFIG, resolveShippingMode, settingsApi, type ShippingMode } from '@/api/admin/settings';
+import { getApiBaseUrl } from '@/lib/axios';
 import { offersApi, Offer } from '@/api/admin/offers';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -137,12 +138,24 @@ export default function AdminSettingsPage() {
       && JSON.stringify(announcementItems(a)) === JSON.stringify(announcementItems(b));
   };
 
+  const [shiprocketStatus, setShiprocketStatus] = useState<{
+    credentialsConfigured: boolean;
+    webhookSecretConfigured: boolean;
+    pickupLocation: string;
+    pickupPostcode: string;
+    liveVerified: boolean;
+    statusLabel: string;
+  } | null>(null);
+
   // Sync form state when config loads from server (run once on mount)
   useEffect(() => {
     fetchSettings().then((fresh) => {
       setFormData(fresh);
       setHasInitialized(true);
     });
+    settingsApi.getShiprocketStatus().then((st) => {
+      if (st) setShiprocketStatus(st);
+    }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track dirty state
@@ -770,13 +783,23 @@ export default function AdminSettingsPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <CardTitle className="text-base font-bold">Shiprocket Courier Logistics</CardTitle>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            Connected & Live
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                              shiprocketStatus?.credentialsConfigured
+                                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20'
+                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                shiprocketStatus?.credentialsConfigured ? 'bg-blue-500' : 'bg-amber-500'
+                              }`}
+                            />
+                            {shiprocketStatus?.statusLabel || 'Checking Configuration...'}
                           </span>
                         </div>
                         <CardDescription className="text-xs">
-                          Fully automated courier dispatch, AWB assignment, and real-time tracking via Shiprocket API.
+                          Server-managed courier dispatch, AWB assignment, pickup requests, and tracking webhooks via Shiprocket API.
                         </CardDescription>
                       </div>
                     </div>
@@ -789,15 +812,24 @@ export default function AdminSettingsPage() {
                         Courier Provider Integration
                       </span>
                       <p className="font-bold text-foreground">{formData.deliveryPartner || 'Shiprocket Courier API'}</p>
-                      <p className="text-[11px] text-muted-foreground">Credentials managed securely via server environment configuration</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {shiprocketStatus?.credentialsConfigured
+                          ? 'API credentials are configured securely on the server (never exposed to browsers).'
+                          : 'Shiprocket credentials are not configured on the server yet.'}
+                      </p>
                     </div>
 
                     <div className="p-3.5 rounded-xl bg-muted/40 border space-y-1">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">
-                        Default Pickup Dispatch Address
+                        Default Pickup Dispatch Warehouse
                       </span>
-                      <p className="font-bold text-foreground">Primary Fulfillment Warehouse</p>
-                      <p className="text-[11px] text-muted-foreground">{formData.storeAddress || 'Configured in Store Info & Shiprocket dashboard'}</p>
+                      <p className="font-bold text-foreground">
+                        {shiprocketStatus?.pickupLocation || 'Primary Fulfillment Warehouse'}
+                        {shiprocketStatus?.pickupPostcode ? ` (${shiprocketStatus.pickupPostcode})` : ''}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {formData.storeAddress || 'Configured in Store Info & server SHIPROCKET_PICKUP_LOCATION_NAME'}. Couriers collect packages from this warehouse.
+                      </p>
                     </div>
                   </div>
 
@@ -811,7 +843,7 @@ export default function AdminSettingsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const url = `${typeof window !== 'undefined' ? window.location.origin.replace(':3000', ':5001') : 'http://localhost:5001'}/api/v1/shipments/webhook/courier`;
+                          const url = `${getApiBaseUrl()}/shipments/webhook/courier`;
                           navigator.clipboard.writeText(url);
                           toast.success('Webhook URL copied to clipboard');
                         }}
@@ -822,10 +854,15 @@ export default function AdminSettingsPage() {
                       </button>
                     </div>
                     <code className="block p-2 rounded-lg bg-muted text-[11px] font-mono text-muted-foreground break-all select-all">
-                      {typeof window !== 'undefined' ? window.location.origin.replace(':3000', ':5001') : 'http://localhost:5001'}/api/v1/shipments/webhook/courier
+                      {getApiBaseUrl()}/shipments/webhook/courier
                     </code>
                     <p className="text-[10px] text-muted-foreground leading-relaxed">
-                      Shiprocket automatically notifies this endpoint when a package status updates (e.g. IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, RTO).
+                      Shiprocket pushes signed tracking updates (IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, RTO) to this endpoint.
+                      {shiprocketStatus
+                        ? shiprocketStatus.webhookSecretConfigured
+                          ? ' Webhook secret authentication is enabled on the server.'
+                          : ' Warning: SHIPROCKET_WEBHOOK_SECRET is not set on the server.'
+                        : ''}
                     </p>
                   </div>
 
@@ -833,19 +870,19 @@ export default function AdminSettingsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
                     <div className="flex items-center gap-2 text-foreground font-medium">
                       <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                      <span>Auto AWB assignment upon admin order confirmation</span>
+                      <span>AWB & courier booking attempted when admin confirms an order</span>
                     </div>
                     <div className="flex items-center gap-2 text-foreground font-medium">
                       <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                      <span>Kannur warehouse pickup scheduled automatically</span>
+                      <span>Pickup requested from configured warehouse ({shiprocketStatus?.pickupLocation || 'warehouse'})</span>
                     </div>
                     <div className="flex items-center gap-2 text-foreground font-medium">
                       <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                      <span>Reverse doorstep pickup booked on return approval</span>
+                      <span>Reverse doorstep pickup requested on return approval</span>
                     </div>
                     <div className="flex items-center gap-2 text-foreground font-medium">
                       <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                      <span>Live Shiprocket invoice & courier label printing</span>
+                      <span>Authorized invoice & shipping label generation</span>
                     </div>
                   </div>
                 </CardContent>
@@ -912,7 +949,7 @@ export default function AdminSettingsPage() {
                         </span>
                         <input
                           type="number"
-                          min={500}
+                          min={0}
                           step={500}
                           value={formData.codMaxLimit}
                           onChange={(e) => handleChange('codMaxLimit', Number(e.target.value) || 0)}
@@ -920,7 +957,7 @@ export default function AdminSettingsPage() {
                         />
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        Orders above this amount must be paid online to prevent high-value shipping fraud.
+                        Applies to the final payable order total (after discounts, shipping charges, and taxes). Orders above ₹{formData.codMaxLimit.toLocaleString('en-IN')} cannot use COD and must pay online. Setting 0 disallows COD on all orders above ₹0.
                       </p>
                     </div>
                   )}
@@ -972,6 +1009,11 @@ export default function AdminSettingsPage() {
                           className="w-4 h-4 text-primary rounded border-gray-300 focus:ring-primary"
                         />
                       </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {formData.isTaxInclusive
+                          ? `Product prices already include ${formData.taxRatePercent}% GST. Checkout displays the included GST component without adding extra tax.`
+                          : `${formData.taxRatePercent}% GST is added on top of the discounted merchandise subtotal at checkout.`}
+                      </p>
                     </div>
                   </div>
                 </CardContent>

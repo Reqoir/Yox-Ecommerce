@@ -15,5 +15,8 @@ export interface CheckoutSummaryResponseDTO {
   discountAmount: number;
   shippingAmount: number;
   taxAmount: number;
+  includedTaxAmount?: number;
+  taxRatePercent?: number;
+  isTaxInclusive?: boolean;
   total: number;
 }

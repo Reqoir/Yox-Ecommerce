@@ -321,6 +321,8 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
           freeShippingThreshold: pricing.shippingConfigSnapshot.freeShippingThreshold,
           standardShippingFee: pricing.shippingConfigSnapshot.standardShippingFee,
           shippingRule: pricing.shippingConfigSnapshot.rule,
+          taxRatePercent: pricing.taxRatePercent,
+          isTaxInclusive: pricing.isTaxInclusive,
           currency: pricing.currency,
           calculatedAt: new Date(pricing.pricingCalculatedAt),
         },

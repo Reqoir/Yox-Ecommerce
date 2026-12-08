@@ -132,6 +132,9 @@ export class GetCheckoutSummaryUseCase implements IUseCase<string, CheckoutSumma
       discountAmount: totals.discount,
       shippingAmount: totals.shippingResult.shippingCharge,
       taxAmount: totals.tax,
+      includedTaxAmount: totals.includedTaxAmount,
+      taxRatePercent: totals.taxRatePercent,
+      isTaxInclusive: totals.isTaxInclusive,
       total: totals.totalAmount,
     };
   }

@@ -70,6 +70,17 @@ export interface BackendOrder {
   labelUrl?: string | null;
   invoiceUrl?: string | null;
   estimatedDeliveryDate?: string | null;
+  pricingSnapshot?: {
+    eligibleShippingSubtotal: number;
+    shippingMode?: string;
+    freeShippingThreshold: number;
+    standardShippingFee: number;
+    shippingRule: string;
+    taxRatePercent?: number;
+    isTaxInclusive?: boolean;
+    currency: string;
+    calculatedAt: string;
+  } | null;
   customer?: {
     id?: string;
     fullName?: string;

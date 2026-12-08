@@ -50,6 +50,9 @@ export interface CartResponseDTO {
   standardShippingFee?: number;
   remainingForFreeShipping?: number;
   taxAmount?: number;
+  includedTaxAmount?: number;
+  taxRatePercent?: number;
+  isTaxInclusive?: boolean;
   finalAmount: number;
   createdAt: Date;
   updatedAt: Date;

@@ -16,6 +16,33 @@ export const PUBLIC_SETTINGS_KEYS = new Set([
   'storefront.hero_banners',
 ]);
 
+const SENSITIVE_STORE_CONFIG_KEYS = new Set([
+  'shiprocket',
+  'razorpay',
+  'msg91',
+  'password',
+  'secret',
+  'token',
+  'apiKey',
+  'apiSecret',
+]);
+
+export function sanitizeStoreConfigForResponse(raw: Record<string, any> | null | undefined): Record<string, any> {
+  const safe: Record<string, any> = {};
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw)) {
+      if (!SENSITIVE_STORE_CONFIG_KEYS.has(k)) {
+        safe[k] = v;
+      }
+    }
+  }
+  return {
+    ...DEFAULT_STORE_CONFIG,
+    ...safe,
+    shippingMode: resolveShippingMode(safe),
+  };
+}
+
 const checkHasManageSettings = async (user: any): Promise<boolean> => {
   if (!user || !user.role) return false;
   const userRoleStr = String(user.role).toLowerCase();
@@ -109,12 +136,7 @@ export class SettingsController {
       }
 
       if (key === 'store_config') {
-        const rawValue = setting.value || {};
-        const merged = {
-          ...DEFAULT_STORE_CONFIG,
-          ...rawValue,
-          shippingMode: resolveShippingMode(rawValue),
-        };
+        const merged = sanitizeStoreConfigForResponse(setting.value);
         res.status(200).json({ success: true, data: merged });
         return;
       }
@@ -199,6 +221,7 @@ export class SettingsController {
       const { value } = bodyParse.data;
       
       let finalValue = value;
+      let previousSafeValue: any = null;
       if (key === 'store_config') {
         const configParse = storeConfigSchema.safeParse(value);
         if (!configParse.success) {
@@ -215,11 +238,15 @@ export class SettingsController {
         }
 
         const existing = await SettingsModel.findOne({ key });
+        previousSafeValue = existing?.value ? sanitizeStoreConfigForResponse(existing.value) : null;
         finalValue = {
           ...DEFAULT_STORE_CONFIG,
           ...(existing?.value || {}),
           ...configParse.data,
         };
+      } else {
+        const existing = await SettingsModel.findOne({ key }).lean();
+        previousSafeValue = existing?.value ?? null;
       }
 
       const setting = await SettingsModel.findOneAndUpdate(
@@ -228,7 +255,9 @@ export class SettingsController {
         { new: true, upsert: true }
       );
       
-      // Record critical audit log for security settings modification
+      const responseValue = key === 'store_config' ? sanitizeStoreConfigForResponse(setting.value) : setting.value;
+
+      // Record critical audit log for security settings modification (never log secret fields)
       try {
         await AuditLogService.getInstance()?.record(
           {
@@ -238,10 +267,13 @@ export class SettingsController {
             resourceType: 'Settings',
             resourceId: key,
             description: `Updated configuration settings for: ${key}`,
-            after: {
-              key,
-              updatedFields: typeof finalValue === 'object' && finalValue !== null ? Object.keys(finalValue) : [key],
-            },
+            before: key === 'store_config' ? previousSafeValue : undefined,
+            after: key === 'store_config'
+              ? responseValue
+              : {
+                  key,
+                  updatedFields: typeof finalValue === 'object' && finalValue !== null ? Object.keys(finalValue) : [key],
+                },
           },
           req
         );
@@ -249,9 +281,52 @@ export class SettingsController {
         console.error('[AuditLog] Failed to record settings update audit log:', auditErr?.message);
       }
 
-      res.status(200).json({ success: true, data: setting.value });
+      res.status(200).json({ success: true, data: responseValue });
     } catch {
       res.status(500).json({ success: false, message: 'Failed to update setting' });
+    }
+  }
+
+  public async getShiprocketStatus(_req: Request, res: Response): Promise<void> {
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.setHeader('Pragma', 'no-cache');
+    }
+    try {
+      let emailConfigured = Boolean(process.env['SHIPROCKET_EMAIL']?.trim());
+      let passwordConfigured = Boolean(process.env['SHIPROCKET_PASSWORD']?.trim());
+      let pickupLocation = process.env['SHIPROCKET_PICKUP_LOCATION_NAME']?.trim() || 'warehouse';
+      let pickupPostcode = process.env['SHIPROCKET_PICKUP_POSTCODE']?.trim() || '400051';
+
+      try {
+        const storeSetting = await SettingsModel.findOne({ key: 'store_config' }).lean();
+        const sr = storeSetting?.value?.shiprocket;
+        if (sr) {
+          if (sr.email) emailConfigured = true;
+          if (sr.password) passwordConfigured = true;
+          if (sr.pickupLocation) pickupLocation = String(sr.pickupLocation).trim();
+          if (sr.pickupPostcode) pickupPostcode = String(sr.pickupPostcode).trim();
+        }
+      } catch {}
+
+      const credentialsConfigured = emailConfigured && passwordConfigured;
+      const webhookSecretConfigured = Boolean(process.env['SHIPROCKET_WEBHOOK_SECRET']?.trim());
+
+      res.status(200).json({
+        success: true,
+        data: {
+          credentialsConfigured,
+          webhookSecretConfigured,
+          pickupLocation,
+          pickupPostcode,
+          liveVerified: false,
+          statusLabel: credentialsConfigured
+            ? 'Credentials Configured (Verify on Dispatch)'
+            : 'Credentials Not Configured',
+        },
+      });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to inspect Shiprocket configuration status' });
     }
   }
 }

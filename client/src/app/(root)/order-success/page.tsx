@@ -330,8 +330,16 @@ function OrderSuccessContent() {
               )}
               {(order?.tax ?? 0) > 0 && (
                 <div className="flex justify-between">
-                  <span>Tax</span>
+                  <span>
+                    GST{order?.pricingSnapshot?.taxRatePercent != null ? ` (${order.pricingSnapshot.taxRatePercent}%)` : ''}
+                  </span>
                   <span className="font-bold text-gray-900">₹{order?.tax}</span>
+                </div>
+              )}
+              {(order?.tax ?? 0) === 0 && order?.pricingSnapshot?.isTaxInclusive && (order?.pricingSnapshot?.taxRatePercent ?? 0) > 0 && (
+                <div className="flex justify-between text-gray-500">
+                  <span>GST included ({order.pricingSnapshot.taxRatePercent}%)</span>
+                  <span className="font-medium text-gray-700">Included in price</span>
                 </div>
               )}
               <div className="flex justify-between">

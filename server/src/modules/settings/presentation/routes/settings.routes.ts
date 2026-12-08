@@ -44,6 +44,14 @@ const settingsCacheMiddleware = async (req: Request, res: Response, next: NextFu
   next();
 };
 
+// Admin-only Shiprocket configuration status (never returns credentials; never cached)
+router.get(
+  '/shiprocket-status',
+  requireAuth,
+  requirePermission('manage_settings'),
+  controller.getShiprocketStatus.bind(controller)
+);
+
 // Route to fetch settings (Public keys cached for 10 minutes; non-public keys strictly require manage_settings)
 router.get(
   '/:key',

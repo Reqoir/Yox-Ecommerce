@@ -143,5 +143,17 @@ export const settingsApi = {
   updateStoreConfig: async (config: Partial<StoreConfig>): Promise<StoreConfig> => {
     const response = await apiClient.put<{ success: boolean; data: StoreConfig }>('/settings/store_config', { value: config });
     return response.data?.data ?? DEFAULT_STORE_CONFIG;
-  }
+  },
+
+  getShiprocketStatus: async (): Promise<{
+    credentialsConfigured: boolean;
+    webhookSecretConfigured: boolean;
+    pickupLocation: string;
+    pickupPostcode: string;
+    liveVerified: boolean;
+    statusLabel: string;
+  }> => {
+    const response = await apiClient.get<{ data: any }>('/settings/shiprocket-status');
+    return response.data?.data;
+  },
 };

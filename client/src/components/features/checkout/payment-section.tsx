@@ -1,18 +1,65 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
 import { CreditCard, Banknote, ShieldCheck, CheckCircle2, Lock } from 'lucide-react';
-import { useCheckoutStore, PaymentMethod } from '@/store/useCheckoutStore';
+import { useCheckoutStore } from '@/store/useCheckoutStore';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
 import { useCartStore } from '@/store/useCartStore';
+import { useAuthStore } from '@/store/useAuthStore';
+import { cartApi } from '@/lib/api/cart';
 
 export function PaymentSection() {
-  const { paymentMethod, setPaymentMethod } = useCheckoutStore();
-  const { config } = useStoreSettingsStore();
-  const { getSubtotal } = useCartStore();
+  const searchParams = useSearchParams();
+  const isFromCart = searchParams?.get('fromCart') === '1' || searchParams?.get('cart') === '1';
 
-  const subtotal = getSubtotal();
-  const isCodAllowed = config.codEnabled && (config.codMaxLimit ? subtotal <= config.codMaxLimit : true);
+  const { paymentMethod, setPaymentMethod, directBuyItem } = useCheckoutStore();
+  const { config, fetchSettings, getShippingFee } = useStoreSettingsStore();
+  const { items: cartItems, getSubtotal, getItemCount } = useCartStore();
+  const { user } = useAuthStore();
+
+  useEffect(() => {
+    fetchSettings();
+  }, [fetchSettings]);
+
+  const isDirectCheckout = Boolean(directBuyItem && !isFromCart);
+  const baseSubtotal = isDirectCheckout && directBuyItem
+    ? directBuyItem.price * directBuyItem.quantity
+    : getSubtotal();
+  const itemCount = isDirectCheckout && directBuyItem ? directBuyItem.quantity : getItemCount();
+
+  const quoteKey = useMemo(
+    () =>
+      isDirectCheckout && directBuyItem
+        ? ['direct', directBuyItem.variantId || directBuyItem.id, directBuyItem.quantity]
+        : ['cart', ...cartItems.map((i) => `${i.variantId || i.id}:${i.quantity}`)],
+    [isDirectCheckout, directBuyItem, cartItems]
+  );
+
+  const { data: quote } = useQuery({
+    queryKey: ['checkout-quote', ...quoteKey],
+    queryFn: () =>
+      cartApi.getCheckoutQuote(
+        isDirectCheckout && directBuyItem
+          ? { variantId: directBuyItem.variantId || directBuyItem.id, quantity: directBuyItem.quantity }
+          : null
+      ),
+    enabled: Boolean(user) && itemCount > 0,
+    retry: false,
+    staleTime: 15 * 1000,
+  });
+
+  const fallbackShipping = itemCount > 0 ? getShippingFee(baseSubtotal) : 0;
+  const fallbackTax = config.isTaxInclusive
+    ? 0
+    : Number(((baseSubtotal * (Number(config.taxRatePercent) || 0)) / 100).toFixed(2));
+  const effectivePayable = quote ? quote.totalAmount : baseSubtotal + fallbackShipping + fallbackTax;
+  const effectiveCodEnabled = quote ? quote.codEnabled : Boolean(config.codEnabled);
+  const effectiveCodMaxLimit = quote ? quote.codMaxLimit : Number(config.codMaxLimit) || 0;
+
+  const isOverCodLimit = effectivePayable > effectiveCodMaxLimit;
+  const isCodAllowed = effectiveCodEnabled && !isOverCodLimit;
 
   // If currently selected payment method is COD but COD is disallowed, switch to online payment
   useEffect(() => {
@@ -98,21 +145,21 @@ export function PaymentSection() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-sm text-gray-900">Cash on delivery</span>
-                {!config.codEnabled ? (
+                {!effectiveCodEnabled ? (
                   <span className="bg-gray-200 text-gray-700 text-[10px] font-bold px-2 py-0.5 uppercase tracking-wider">
                     Unavailable
                   </span>
-                ) : subtotal > config.codMaxLimit ? (
+                ) : isOverCodLimit ? (
                   <span className="bg-[#E5DCC5] text-gray-900 text-[10px] font-bold px-2 py-0.5 uppercase tracking-wider">
                     Over limit
                   </span>
                 ) : null}
               </div>
               <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                {!config.codEnabled
-                  ? 'Cash on delivery is paused for all orders.'
-                  : subtotal > config.codMaxLimit
-                  ? `Available on orders up to ${config.currencySymbol}${config.codMaxLimit}. Pay online for this order.`
+                {!effectiveCodEnabled
+                  ? 'Cash on Delivery is currently disabled. Please choose an online payment method.'
+                  : isOverCodLimit
+                  ? `Cash on Delivery is unavailable for orders above ${config.currencySymbol || '₹'}${effectiveCodMaxLimit.toLocaleString('en-IN')}. Please choose an online payment method.`
                   : 'Pay cash when the order arrives. Keep the exact amount ready.'}
               </p>
             </div>

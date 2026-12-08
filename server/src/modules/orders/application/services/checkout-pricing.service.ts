@@ -59,6 +59,9 @@ export interface CheckoutPricingResult {
   eligibleShippingSubtotal: number;
   shippingCharge: number;
   tax: number;
+  includedTaxAmount: number;
+  taxRatePercent: number;
+  isTaxInclusive: boolean;
   totalAmount: number;
   currency: string;
   pricingCalculatedAt: string;
@@ -135,9 +138,15 @@ export function computeAuthoritativeTotalsPaise(params: {
     standardShippingFee: params.storeConfig.standardShippingFee,
   });
 
-  const taxPaise = params.storeConfig.isTaxInclusive
+  const taxRatePercent = Math.max(0, Number(params.storeConfig.taxRatePercent) || 0);
+  const isTaxInclusive = Boolean(params.storeConfig.isTaxInclusive);
+  const taxPaise = isTaxInclusive
     ? 0
-    : Math.round((eligibleSubtotalPaise * params.storeConfig.taxRatePercent) / 100);
+    : Math.round((eligibleSubtotalPaise * taxRatePercent) / 100);
+  const includedTaxPaise =
+    isTaxInclusive && taxRatePercent > 0
+      ? Math.round((eligibleSubtotalPaise * taxRatePercent) / (100 + taxRatePercent))
+      : taxPaise;
   const totalAmountPaise = Math.max(0, eligibleSubtotalPaise + shippingResult.shippingChargePaise + taxPaise);
 
   return {
@@ -145,12 +154,16 @@ export function computeAuthoritativeTotalsPaise(params: {
     discountPaise,
     eligibleSubtotalPaise,
     taxPaise,
+    includedTaxPaise,
     totalAmountPaise,
     subtotal: fromPaise(subtotalPaise),
     discount: fromPaise(discountPaise),
     eligibleShippingSubtotal,
     shippingResult,
     tax: fromPaise(taxPaise),
+    includedTaxAmount: fromPaise(includedTaxPaise),
+    taxRatePercent,
+    isTaxInclusive,
     totalAmount: fromPaise(totalAmountPaise),
   };
 }
@@ -498,6 +511,9 @@ export class CheckoutPricingService {
       eligibleShippingSubtotal: totals.eligibleShippingSubtotal,
       shippingCharge: totals.shippingResult.shippingCharge,
       tax: totals.tax,
+      includedTaxAmount: totals.includedTaxAmount,
+      taxRatePercent: totals.taxRatePercent,
+      isTaxInclusive: totals.isTaxInclusive,
       totalAmount: totals.totalAmount,
       currency: 'INR',
       pricingCalculatedAt: new Date().toISOString(),
