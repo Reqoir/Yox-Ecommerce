@@ -563,8 +563,12 @@ export function Navbar() {
       </div>
 
       {/* Mobile Search Modal */}
-      {isMobileSearchOpen && (
-        <div className="fixed inset-0 z-50 bg-white flex flex-col p-4 animate-in slide-in-from-top-4 duration-200">
+      <Sheet open={isMobileSearchOpen} onOpenChange={setIsMobileSearchOpen}>
+        <SheetContent
+          side="top"
+          showCloseButton={false}
+          className="inset-0 h-full w-full max-w-none border-0 bg-white p-4 flex flex-col data-starting-style:translate-y-0 data-ending-style:translate-y-0"
+        >
           <div className="flex items-center gap-2 border-b pb-3">
             <form suppressHydrationWarning onSubmit={handleSearchSubmit} className="flex-1 flex items-center bg-white border border-black rounded-none px-3 h-10">
               <Search size={18} className="text-gray-500 mr-2" />
@@ -574,12 +578,6 @@ export function Navbar() {
                 autoFocus
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setIsMobileSearchOpen(false);
-                  }
-                }}
                 placeholder="Search..."
                 className="bg-transparent border-none outline-none w-full text-base md:text-sm text-gray-900"
               />
@@ -647,8 +645,8 @@ export function Navbar() {
               </div>
             )}
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
 
       {/* Full Screen Mobile Profile Dropdown Modal */}
       {mounted && isMobileProfileOpen && user && (

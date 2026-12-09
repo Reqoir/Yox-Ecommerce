@@ -21,7 +21,7 @@ function CheckoutContent() {
   const isFromCart = searchParams?.get('fromCart') === '1' || searchParams?.get('cart') === '1';
 
   const { items } = useCartStore();
-  const { directBuyItem, setDirectBuyItem, completingOrderId, setCompletingOrderId } = useCheckoutStore();
+  const { directBuyItem, setDirectBuyItem, completingOrderId, setCompletingOrderId, setDirectBuyCheckoutReached } = useCheckoutStore();
   const { isAuthenticated, user } = useAuthStore();
   const { config, fetchSettings, hasLoaded } = useStoreSettingsStore();
   const [checkingSettings, setCheckingSettings] = useState(!hasLoaded);
@@ -57,6 +57,15 @@ function CheckoutContent() {
   }, [isFromCart, directBuyItem, setDirectBuyItem]);
 
   const isDirectCheckout = Boolean(directBuyItem && !isFromCart);
+
+  // Mark this Buy Now intent as having actually reached checkout, so the abandonment
+  // guard (BuyNowAbandonmentGuard) knows a later navigation away is a real abandonment
+  // rather than e.g. closing the pre-checkout login prompt without authenticating.
+  useEffect(() => {
+    if (mounted && isAuthenticated && isDirectCheckout) {
+      setDirectBuyCheckoutReached(true);
+    }
+  }, [mounted, isAuthenticated, isDirectCheckout, setDirectBuyCheckoutReached]);
 
   const userRole = (user as any)?.role || user?.roleId || '';
   const userRoleUpper = typeof userRole === 'string' ? userRole.toUpperCase() : '';

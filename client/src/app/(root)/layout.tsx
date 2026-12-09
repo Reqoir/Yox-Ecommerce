@@ -13,6 +13,7 @@ import { ScrollToTop } from '@/components/layout/scroll-to-top';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { GuestLoginModal } from '@/components/features/auth/guest-login-modal';
 import { AuthModal } from '@/components/features/auth/auth-modal';
+import { BuyNowAbandonmentGuard } from '@/components/features/checkout/buy-now-abandonment-guard';
 
 interface RootLayoutProps {
   children: ReactNode;
@@ -50,6 +51,7 @@ export default function CommonLayout({ children }: RootLayoutProps) {
       <div className="print:hidden">
         <AuthModal />
       </div>
+      <BuyNowAbandonmentGuard />
     </div>
   );
 }
