@@ -246,7 +246,7 @@ export function PaymentReportsTab({ onFilterChange }: PaymentReportsTabProps = {
       {/* Breakdowns Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Payment Method Breakdown */}
-        <div className="bg-card p-6 rounded-2xl border border-border shadow-2xs space-y-4">
+        <div className="bg-card p-4 sm:p-6 rounded-2xl border border-border shadow-2xs space-y-4">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2 border-b border-border/50 pb-3">
             <CreditCard size={16} className="text-[#1A2E4C]" />
             Payment Method Breakdown
@@ -277,7 +277,7 @@ export function PaymentReportsTab({ onFilterChange }: PaymentReportsTabProps = {
         </div>
 
         {/* Payment Status Breakdown */}
-        <div className="bg-card p-6 rounded-2xl border border-border shadow-2xs space-y-4">
+        <div className="bg-card p-4 sm:p-6 rounded-2xl border border-border shadow-2xs space-y-4">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2 border-b border-border/50 pb-3">
             <ShieldCheck size={16} className="text-[#1A2E4C]" />
             Payment Status Distribution
@@ -321,7 +321,7 @@ export function PaymentReportsTab({ onFilterChange }: PaymentReportsTabProps = {
             Financial Transactions Audit Trail
           </h3>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 text-xs w-full sm:w-auto">
             <select
               value={methodFilter}
               onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
@@ -350,7 +350,7 @@ export function PaymentReportsTab({ onFilterChange }: PaymentReportsTabProps = {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table data-mobile-stack className="w-full text-left text-xs">
             <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase tracking-wider font-bold">
               <tr>
                 <th className="p-4">Order Ref</th>
@@ -434,7 +434,7 @@ export function PaymentReportsTab({ onFilterChange }: PaymentReportsTabProps = {
         </div>
 
         {/* Transactions Pagination */}
-        <div className="p-4 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground bg-muted/30">
+        <div className="p-4 border-t border-border/50 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground bg-muted/30">
           <span>
             Showing <strong className="text-foreground">{transactions?.data.length || 0}</strong> of <strong className="text-foreground">{transactions?.total || 0}</strong> records
           </span>

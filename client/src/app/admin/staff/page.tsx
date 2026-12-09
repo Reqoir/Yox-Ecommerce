@@ -820,7 +820,7 @@ export default function StaffManagementPage() {
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-card p-3 rounded-lg border">
-        <div className="relative flex-1 max-w-md">
+        <div className="relative flex-1 sm:max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search staff by name or email..."
@@ -841,7 +841,7 @@ export default function StaffManagementPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           {/* Role Filter */}
           <Select
             value={roleFilter}
@@ -850,7 +850,7 @@ export default function StaffManagementPage() {
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="w-[140px] h-9 text-xs">
+            <SelectTrigger className="w-full sm:w-[140px] h-9 text-xs">
               <SelectValue placeholder="All Roles" />
             </SelectTrigger>
             <SelectContent>
@@ -871,7 +871,7 @@ export default function StaffManagementPage() {
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="w-[155px] h-9 text-xs">
+            <SelectTrigger className="w-full sm:w-[155px] h-9 text-xs">
               <SelectValue placeholder="All Status" />
             </SelectTrigger>
             <SelectContent>
@@ -905,7 +905,7 @@ export default function StaffManagementPage() {
             </Card>
           ))
         ) : staffList.length === 0 ? (
-          <div className="col-span-full py-12 text-center text-muted-foreground bg-card rounded-xl border p-6">
+          <div className="col-span-full py-12 text-center text-muted-foreground bg-card rounded-xl border p-4 sm:p-6">
             <UserCog className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
             <span className="font-medium text-base block">No staff members found</span>
             <span className="text-xs">
@@ -1203,7 +1203,7 @@ export default function StaffManagementPage() {
       {/* Desktop / Large Screens: Modern Staff Table                               */}
       {/* ========================================================================= */}
       <div className="hidden md:block rounded-xl border bg-card overflow-hidden shadow-xs">
-        <Table>
+        <Table mobileStack>
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40">
               <TableHead className="w-[30%]">Team Member</TableHead>
@@ -1791,7 +1791,7 @@ export default function StaffManagementPage() {
                 )}
               </div>
 
-              <div className="shrink-0 px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
+              <div className="shrink-0 px-4 sm:px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
                 <Button
                   type="button"
                   variant="outline"
@@ -2070,7 +2070,7 @@ export default function StaffManagementPage() {
                 )}
               </div>
 
-              <div className="shrink-0 px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
+              <div className="shrink-0 px-4 sm:px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
                 <Button
                   type="button"
                   variant="outline"
@@ -2252,7 +2252,7 @@ export default function StaffManagementPage() {
               </div>
             </div>
 
-            <div className="shrink-0 px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
               <Button
                 type="button"
                 variant="outline"
@@ -2391,7 +2391,7 @@ export default function StaffManagementPage() {
                 })()}
               </div>
 
-              <div className="shrink-0 px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end rounded-b-2xl">
+              <div className="shrink-0 px-4 sm:px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end rounded-b-2xl">
                 <Button
                   variant="outline"
                   onClick={() => setIsViewOpen(false)}
@@ -2471,7 +2471,7 @@ export default function StaffManagementPage() {
               </div>
             </div>
 
-            <div className="shrink-0 px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-t border-border/60 bg-muted/20 flex items-center justify-end gap-3 rounded-b-2xl">
               <Button
                 type="button"
                 variant="outline"
@@ -2510,7 +2510,7 @@ export default function StaffManagementPage() {
       {/* Delete Confirmation Dialog */}
       {/* ========================================================================= */}
       <Dialog open={!!staffToDelete} onOpenChange={(open) => !open && setStaffToDelete(null)}>
-        <DialogContent className="w-[95vw] sm:max-w-[460px] rounded-2xl border bg-card shadow-2xl p-6">
+        <DialogContent className="w-[95vw] sm:max-w-[460px] rounded-2xl border bg-card shadow-2xl p-4 sm:p-6">
           <DialogHeader className="gap-2">
             <div className="flex items-center gap-2.5">
               <div className="h-10 w-10 rounded-xl bg-destructive/10 text-destructive flex items-center justify-center shrink-0">

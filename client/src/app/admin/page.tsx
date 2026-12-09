@@ -109,7 +109,7 @@ export default function AdminDashboardPage() {
               <div className="h-8 w-48 bg-muted rounded-md" />
               <div className="h-5 w-24 bg-muted rounded-full" />
             </div>
-            <div className="h-4 w-96 bg-muted rounded-md" />
+            <div className="h-4 w-96 max-w-full bg-muted rounded-md" />
           </div>
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-36 bg-muted rounded-xl" />
@@ -139,7 +139,7 @@ export default function AdminDashboardPage() {
             <div className="flex items-center justify-between">
               <div>
                 <div className="h-5 w-64 bg-muted rounded-md mb-2" />
-                <div className="h-3 w-80 bg-muted rounded-md" />
+                <div className="h-3 w-80 max-w-full bg-muted rounded-md" />
               </div>
               <div className="h-4 w-24 bg-muted rounded-md" />
             </div>
@@ -165,7 +165,7 @@ export default function AdminDashboardPage() {
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
             <div>
               <div className="h-5 w-64 bg-muted rounded-md mb-2" />
-              <div className="h-3 w-80 bg-muted rounded-md" />
+              <div className="h-3 w-80 max-w-full bg-muted rounded-md" />
             </div>
             <div className="flex items-center gap-1.5 p-1 bg-muted rounded-xl">
               <div className="h-6 w-16 bg-muted-foreground/20 rounded-lg" />
@@ -205,7 +205,7 @@ export default function AdminDashboardPage() {
 
   if (error) {
     return (
-      <div className="rounded-2xl bg-destructive/10 p-6 text-destructive border border-destructive/20 my-6">
+      <div className="rounded-2xl bg-destructive/10 p-4 sm:p-6 text-destructive border border-destructive/20 my-6">
         <h3 className="text-base font-semibold mb-1">Error Loading Dashboard</h3>
         <p className="text-sm opacity-90">{error}</p>
       </div>
@@ -219,7 +219,7 @@ export default function AdminDashboardPage() {
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-5">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">Dashboard</h1>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
               Live Operations
@@ -230,7 +230,7 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/admin/order"
             className="inline-flex items-center gap-2 px-3.5 py-2 border border-border bg-card text-foreground font-medium text-xs rounded-xl shadow-xs hover:bg-muted transition-colors"
@@ -539,7 +539,7 @@ export default function AdminDashboardPage() {
             <p className="md:hidden p-8 text-center text-sm text-muted-foreground italic">No recent orders found.</p>
           )}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table data-mobile-stack className="w-full text-left text-xs">
               <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase tracking-wider font-bold">
                 <tr>
                   <th className="p-4">Order Ref</th>

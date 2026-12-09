@@ -394,7 +394,7 @@ export default function AdminAuditLogsPage() {
       {/* Main Audit Log Table */}
       <div className="bg-card border border-border rounded-2xl shadow-xs w-full overflow-hidden">
         <div className="w-full overflow-x-auto [scrollbar-width:thin]">
-          <table className="w-full min-w-[900px] text-left text-xs border-collapse">
+          <table data-mobile-stack className="w-full min-w-[900px] text-left text-xs border-collapse">
             <thead className="bg-muted/40 border-b border-border text-muted-foreground text-[11px] font-bold uppercase tracking-wider">
               <tr>
                 <th className="p-3 pl-4 w-[14%] whitespace-nowrap">Time & Date</th>
@@ -609,25 +609,25 @@ export default function AdminAuditLogsPage() {
       {/* Audit State Snapshot & Deep Inspector Modal */}
       {selectedLog && (
         <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl border border-border text-foreground max-h-[90vh] overflow-y-auto">
+          <div className="bg-card rounded-2xl max-w-3xl w-full p-4 sm:p-6 space-y-4 shadow-2xl border border-border text-foreground max-h-[90vh] overflow-y-auto">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[#D2925D] flex items-center justify-center shrink-0">
                   <FileCode size={20} />
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-foreground tracking-tight">
+                <div className="min-w-0">
+                  <h3 className="text-base font-black text-foreground tracking-tight break-words">
                     Audit Snapshot — {selectedLog.action}
                   </h3>
                   <p className="text-xs text-muted-foreground font-medium">
-                    Event ID: <span className="font-mono text-muted-foreground">{selectedLog.id}</span>
+                    Event ID: <span className="font-mono text-muted-foreground break-all">{selectedLog.id}</span>
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setSelectedLog(null)}
-                className="w-8 h-8 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
+                className="w-8 h-8 shrink-0 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
               >
                 <X size={16} />
               </button>
@@ -735,7 +735,7 @@ export default function AdminAuditLogsPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="flex items-center justify-between pt-3 border-t border-border">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
               <button
                 type="button"
                 onClick={() => copyToClipboard(JSON.stringify(selectedLog, null, 2))}

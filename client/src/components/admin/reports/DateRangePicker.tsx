@@ -37,7 +37,7 @@ export function DateRangePicker({
         <span>Period:</span>
       </div>
 
-      <div className="flex items-center gap-1.5 bg-muted/60 p-1 rounded-lg">
+      <div className="flex items-center gap-1.5 bg-muted/60 p-1 rounded-lg w-full sm:w-auto">
         {[
           { days: 7, label: 'Last 7d' },
           { days: 30, label: 'Last 30d' },
@@ -48,7 +48,7 @@ export function DateRangePicker({
             key={preset.days}
             type="button"
             onClick={() => handlePreset(preset.days)}
-            className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
+            className={`flex-1 sm:flex-none whitespace-nowrap px-3 py-1 text-xs font-medium rounded-md transition-all ${
               activeDaysPreset === preset.days
                 ? 'bg-background text-foreground shadow-xs font-semibold'
                 : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
@@ -59,32 +59,32 @@ export function DateRangePicker({
         ))}
       </div>
 
-      <div className="flex items-center gap-2 text-sm ml-auto">
-        <div className="flex items-center gap-1">
+      <div className="grid grid-cols-2 gap-2 w-full text-sm sm:flex sm:items-center sm:w-auto sm:ml-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 min-w-0">
           <span className="text-xs text-muted-foreground">From:</span>
           <input
             type="date"
             value={startDate}
             onChange={(e) => onDateChange(e.target.value, endDate)}
-            className="border rounded-md px-2 py-1 text-xs bg-background focus:ring-1 focus:ring-primary outline-hidden"
+            className="w-full sm:w-auto min-w-0 border rounded-md px-2 py-1 text-xs bg-background focus:ring-1 focus:ring-primary outline-hidden"
           />
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 min-w-0">
           <span className="text-xs text-muted-foreground">To:</span>
           <input
             type="date"
             value={endDate}
             onChange={(e) => onDateChange(startDate, e.target.value)}
-            className="border rounded-md px-2 py-1 text-xs bg-background focus:ring-1 focus:ring-primary outline-hidden"
+            className="w-full sm:w-auto min-w-0 border rounded-md px-2 py-1 text-xs bg-background focus:ring-1 focus:ring-primary outline-hidden"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 ml-2 border-l pl-3">
+        <div className="col-span-2 flex items-center gap-1.5 sm:ml-2 sm:border-l sm:pl-3">
           <Filter className="h-3.5 w-3.5 text-muted-foreground" />
           <select
             value={groupBy}
             onChange={(e) => onGroupByChange(e.target.value as any)}
-            className="border rounded-md px-2 py-1 text-xs bg-background focus:ring-1 focus:ring-primary outline-hidden"
+            className="flex-1 sm:flex-none border rounded-md px-2 py-1 text-xs bg-background focus:ring-1 focus:ring-primary outline-hidden"
           >
             <option value="day">By Day</option>
             <option value="week">By Week</option>

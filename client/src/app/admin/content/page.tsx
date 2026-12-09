@@ -187,7 +187,7 @@ export default function AdminContentPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5">
           <div className="space-y-2">
             <div className="h-8 w-64 bg-muted rounded-md" />
-            <div className="h-4 w-96 bg-muted rounded-md" />
+            <div className="h-4 w-96 max-w-full bg-muted rounded-md" />
           </div>
           <div className="flex items-center gap-3">
             <div className="h-9 w-32 bg-muted rounded-md" />
@@ -198,7 +198,7 @@ export default function AdminContentPage() {
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
           {/* Left Column Skeleton */}
           <div className="xl:col-span-7 space-y-6">
-            <div className="rounded-xl border bg-card p-6 space-y-4">
+            <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between pb-3">
                 <div className="h-6 w-48 bg-muted rounded-md" />
                 <div className="h-8 w-24 bg-muted rounded-md" />
@@ -210,7 +210,7 @@ export default function AdminContentPage() {
               </div>
             </div>
             
-            <div className="rounded-xl border bg-card p-6 space-y-5">
+            <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-5">
               <div className="flex items-center justify-between pb-4">
                 <div className="h-6 w-40 bg-muted rounded-md" />
                 <div className="h-6 w-32 bg-muted rounded-md" />
@@ -288,7 +288,7 @@ export default function AdminContentPage() {
           {/* Banner Carousel Settings Bar */}
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Layers className="h-5 w-5 text-primary" />
                   <CardTitle className="text-base">Homepage Hero Slides</CardTitle>
@@ -406,10 +406,10 @@ export default function AdminContentPage() {
           {currentSlide && (
             <Card>
               <CardHeader className="pb-4">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base flex flex-wrap items-center gap-2 min-w-0">
                     <span>Edit Slide Content</span>
-                    <span className="text-xs font-normal px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                    <span className="text-xs font-normal px-2 py-0.5 rounded bg-muted text-muted-foreground break-all">
                       {currentSlide.id}
                     </span>
                   </CardTitle>
@@ -466,8 +466,8 @@ export default function AdminContentPage() {
                 </div>
 
                 {/* Show Text Overlay Toggle */}
-                <div className="flex items-center justify-between pt-2 border-t">
-                  <div className="space-y-0.5">
+                <div className="flex items-center justify-between gap-3 pt-2 border-t">
+                  <div className="space-y-0.5 min-w-0">
                     <Label htmlFor="show-text-overlay" className="text-xs font-semibold">
                       Show Text Overlay on Banner
                     </Label>
@@ -733,7 +733,7 @@ export default function AdminContentPage() {
           <div className="sticky top-6 space-y-4">
             <Card className="overflow-hidden border-2 border-primary/20 shadow-lg">
               <CardHeader className="bg-muted/40 pb-3 border-b">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Eye className="h-4 w-4 text-primary" />
                     <CardTitle className="text-sm font-semibold">Storefront Live Preview</CardTitle>

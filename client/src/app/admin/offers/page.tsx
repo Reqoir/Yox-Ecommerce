@@ -451,7 +451,7 @@ export default function AdminOffersPage() {
       </div>
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="border bg-card/60 backdrop-blur-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Offers</CardTitle>
@@ -755,7 +755,7 @@ export default function AdminOffersPage() {
           <div className="relative bg-card text-foreground rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b bg-muted/40">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b bg-muted/40">
               <div>
                 <h3 className="text-lg font-bold text-foreground">
                   {editingOfferId ? 'Edit Promotional Offer' : 'Create New Promotional Offer'}
@@ -772,7 +772,7 @@ export default function AdminOffersPage() {
             </div>
 
             {/* Modal Scrollable Form Body */}
-            <form data-unsaved-form={offerFormGuard.formId} onSubmit={handleSubmitOffer} className="overflow-y-auto p-6 space-y-6 flex-1">
+            <form data-unsaved-form={offerFormGuard.formId} onSubmit={handleSubmitOffer} className="overflow-y-auto p-4 sm:p-6 space-y-6 flex-1">
               
               {/* Step 1: Offer Type Selector */}
               <div>
@@ -1035,7 +1035,7 @@ export default function AdminOffersPage() {
 
                   {/* Empty Guidance States */}
                   {offerType === 'CATEGORY' && selectedCategoryIds.length === 0 ? (
-                    <div className="p-6 text-center border-2 border-dashed rounded-lg bg-muted/40">
+                    <div className="p-4 sm:p-6 text-center border-2 border-dashed rounded-lg bg-muted/40">
                       <Layers size={22} className="mx-auto text-blue-500 mb-2" />
                       <p className="text-xs font-bold text-foreground">No Categories Selected</p>
                       <p className="text-[11px] text-muted-foreground max-w-sm mx-auto mt-0.5">
@@ -1043,7 +1043,7 @@ export default function AdminOffersPage() {
                       </p>
                     </div>
                   ) : offerType === 'BRAND' && selectedBrandIds.length === 0 ? (
-                    <div className="p-6 text-center border-2 border-dashed rounded-lg bg-muted/40">
+                    <div className="p-4 sm:p-6 text-center border-2 border-dashed rounded-lg bg-muted/40">
                       <Tag size={22} className="mx-auto text-indigo-500 mb-2" />
                       <p className="text-xs font-bold text-foreground">No Brands Selected</p>
                       <p className="text-[11px] text-muted-foreground max-w-sm mx-auto mt-0.5">
@@ -1051,7 +1051,7 @@ export default function AdminOffersPage() {
                       </p>
                     </div>
                   ) : availableModalProducts.length === 0 ? (
-                    <div className="p-6 text-center border-2 border-dashed rounded-lg bg-muted/40">
+                    <div className="p-4 sm:p-6 text-center border-2 border-dashed rounded-lg bg-muted/40">
                       <Package size={22} className="mx-auto text-muted-foreground mb-2" />
                       <p className="text-xs font-bold text-foreground">No Products Found</p>
                       <p className="text-[11px] text-muted-foreground max-w-sm mx-auto mt-0.5">
@@ -1224,7 +1224,7 @@ export default function AdminOffersPage() {
               </div>
 
               {/* Step 7: Priority & Active Status */}
-              <div className="flex items-center justify-between pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <label className="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer">
                   <input
                     type="checkbox"

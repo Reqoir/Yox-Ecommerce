@@ -187,9 +187,9 @@ export function AdminHeader() {
   };
 
   return (
-    <header className="h-16 border-b bg-card/80 backdrop-blur-sm px-6 flex items-center justify-between shrink-0 z-20 sticky top-0">
+    <header className="h-16 border-b bg-card/80 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20 sticky top-0">
       {/* Left: Sidebar Toggle & Breadcrumb Navigation */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 min-w-0">
         {/* Mobile Sidebar Toggle */}
         <div className="xl:hidden">
           <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
@@ -222,7 +222,7 @@ export function AdminHeader() {
         <div className="hidden xl:block h-4 w-px bg-border/70" />
 
         {/* Breadcrumb Trail */}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
           <Link
             href="/admin"
             className="text-muted-foreground hover:text-foreground font-medium transition-colors px-1 py-0.5 rounded-md hover:bg-muted/50"
@@ -237,7 +237,7 @@ export function AdminHeader() {
       </div>
 
       {/* Right: Notification Indicator & Profile */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Notification Bell Dropdown */}
         <div className="relative" ref={dropdownRef}>
           <button
@@ -267,7 +267,7 @@ export function AdminHeader() {
 
           {/* Dropdown Menu */}
           {isOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-card border shadow-xl z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
+            <div className="fixed left-3 right-3 top-[4.25rem] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-2xl bg-card border shadow-xl z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
               {/* Header */}
               <div className="p-3.5 border-b bg-muted/40 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -374,7 +374,7 @@ export function AdminHeader() {
 
             {/* Profile Dropdown Menu */}
             {isProfileOpen && (
-              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-card border shadow-xl z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
+              <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-card border shadow-xl z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
                 {/* Account info snippet */}
                 <div className="p-3.5 border-b bg-muted/40">
                   <div className="flex items-center gap-2.5">

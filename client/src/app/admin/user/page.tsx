@@ -186,7 +186,7 @@ export default function CustomersPage() {
 
       {/* Search & Filter Bar */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-card p-3 rounded-lg border">
-        <div className="relative flex-1 max-w-md">
+        <div className="relative flex-1 sm:max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search customers by name, email, or phone..."
@@ -211,7 +211,7 @@ export default function CustomersPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
           <Select
             value={statusFilter}
             onValueChange={(val) => {
@@ -219,7 +219,7 @@ export default function CustomersPage() {
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="w-[160px] h-9 text-xs">
+            <SelectTrigger className="w-full sm:w-[160px] h-9 text-xs">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent>
@@ -234,7 +234,7 @@ export default function CustomersPage() {
 
       {/* Customers Table */}
       <div className="rounded-lg border bg-card shadow-xs overflow-hidden">
-        <Table>
+        <Table mobileStack>
           <TableHeader className="bg-muted/40">
             <TableRow>
               <TableHead className="w-[260px]">Customer</TableHead>

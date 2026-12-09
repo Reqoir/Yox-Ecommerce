@@ -393,11 +393,11 @@ export default function AdminSettingsPage() {
         {/* Left Column: Tabs Navigation & Settings Form */}
         <div className="lg:col-span-8 space-y-6">
           {/* Custom Tabs Header */}
-          <div className="flex items-center gap-1.5 bg-muted/60 p-1.5 rounded-2xl border flex-wrap">
+          <div className="flex items-center gap-1.5 bg-muted/60 p-1.5 rounded-2xl border overflow-x-auto no-scrollbar sm:flex-wrap">
             <button
               type="button"
               onClick={() => setActiveTab('general')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'general'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
@@ -410,7 +410,7 @@ export default function AdminSettingsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('shipping')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'shipping'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
@@ -423,7 +423,7 @@ export default function AdminSettingsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('payments')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'payments'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
@@ -436,7 +436,7 @@ export default function AdminSettingsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('returns')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'returns'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
@@ -449,7 +449,7 @@ export default function AdminSettingsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('announcement')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'announcement'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
@@ -462,7 +462,7 @@ export default function AdminSettingsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('security')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'security'
                   ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50'

@@ -144,7 +144,7 @@ export function InventoryReportTab({ data, loading }: InventoryReportTabProps) {
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table data-mobile-stack className="w-full text-sm text-left">
               <thead className="bg-muted/50 text-xs uppercase font-semibold text-muted-foreground border-b">
                 <tr>
                   <th className="px-4 py-3">Product</th>
@@ -190,7 +190,7 @@ export function InventoryReportTab({ data, loading }: InventoryReportTabProps) {
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table data-mobile-stack className="w-full text-sm text-left">
               <thead className="bg-muted/50 text-xs uppercase font-semibold text-muted-foreground border-b">
                 <tr>
                   <th className="px-4 py-3">Product</th>

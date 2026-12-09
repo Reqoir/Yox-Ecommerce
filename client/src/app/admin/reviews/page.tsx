@@ -317,7 +317,7 @@ export default function AdminReviewsPage() {
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border shadow-sm">
         {/* Status Tabs */}
-        <div className="flex items-center gap-1 bg-muted/80 p-1 rounded-lg overflow-x-auto">
+        <div className="flex items-center gap-1 bg-muted/80 p-1 rounded-lg overflow-x-auto no-scrollbar">
           {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((tab) => {
             const count =
               tab === 'ALL'
@@ -389,7 +389,7 @@ export default function AdminReviewsPage() {
       <div className="bg-card rounded-xl shadow-sm border border-border overflow-hidden min-h-[460px]">
         {isLoading ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table data-mobile-stack className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-muted/40 border-b border-border text-muted-foreground text-[11px] font-bold uppercase tracking-wider">
                   <th className="px-5 py-3.5">Product</th>
@@ -474,7 +474,7 @@ export default function AdminReviewsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table data-mobile-stack className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-muted/40 border-b border-border text-muted-foreground text-[11px] font-bold uppercase tracking-wider">
                   <th className="px-5 py-3.5">Product</th>
@@ -678,7 +678,7 @@ export default function AdminReviewsPage() {
 
         {/* Pagination Controls */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between px-6 py-3.5 bg-muted/20 border-t border-border text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 bg-muted/20 border-t border-border text-xs">
             <span className="text-muted-foreground font-medium">
               Showing page <strong className="text-foreground">{page}</strong> of{' '}
               <strong className="text-foreground">{totalPages}</strong> ({totalCount} total)
@@ -706,7 +706,7 @@ export default function AdminReviewsPage() {
       {/* Review Details Modal */}
       {selectedReview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-card rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border relative max-h-[90vh] overflow-y-auto text-foreground">
+          <div className="bg-card rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-border relative max-h-[90vh] overflow-y-auto text-foreground">
             {/* Close Button */}
             <button
               onClick={() => setSelectedReview(null)}

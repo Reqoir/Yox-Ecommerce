@@ -933,7 +933,7 @@ export default function AdminProductPage() {
 
       {/* Product Table */}
       <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">
-        <Table>
+        <Table mobileStack>
           <TableHeader>
             <TableRow>
               <TableHead>Product</TableHead>
@@ -1075,10 +1075,10 @@ export default function AdminProductPage() {
       {/* VIEW PRODUCT DETAILS DIALOG */}
       <Dialog open={isViewOpen} onOpenChange={setIsViewOpen}>
         <DialogContent className="sm:max-w-[850px] max-h-[92vh] flex flex-col p-0 overflow-hidden gap-0">
-          <DialogHeader className="px-6 pt-5 pb-3 border-b shrink-0">
+          <DialogHeader className="px-4 sm:px-6 pt-5 pb-3 border-b shrink-0">
             <DialogTitle>Product Details</DialogTitle>
           </DialogHeader>
-          <ScrollArea className="flex-1 min-h-0 px-6 py-4 overflow-y-auto max-h-[calc(92vh-130px)]">
+          <ScrollArea className="flex-1 min-h-0 px-4 sm:px-6 py-4 overflow-y-auto max-h-[calc(92vh-130px)]">
             {viewProduct && (
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row gap-6">
@@ -1196,7 +1196,7 @@ export default function AdminProductPage() {
                   <div>
                     <h3 className="font-semibold text-sm mb-2">Variants ({viewProduct.variants.length})</h3>
                     <div className="border rounded-lg overflow-hidden">
-                      <Table>
+                      <Table mobileStack>
                         <TableHeader className="bg-muted/50">
                           <TableRow className="text-xs">
                             <TableHead>SKU</TableHead>
@@ -1264,7 +1264,7 @@ export default function AdminProductPage() {
       {/* ADD / EDIT PRODUCT DIALOG WITH ALL TABS */}
       <Dialog open={isAddOpen} onOpenChange={productFormGuard.guardOpenChange(setIsAddOpen)}>
         <DialogContent className="sm:max-w-[950px] max-h-[92vh] flex flex-col p-0 overflow-hidden gap-0">
-          <DialogHeader className="px-6 pt-5 pb-2 shrink-0">
+          <DialogHeader className="px-4 sm:px-6 pt-5 pb-2 shrink-0">
             <DialogTitle className="text-xl font-bold">{editProduct ? 'Edit Product' : 'Add New Product'}</DialogTitle>
             <DialogDescription>
               {editProduct ? 'Update product details, fits, promotions, variants, media, and SEO.' : 'Create a new apparel product with automated slug, custom fit/tags, variants, and bulk media.'}
@@ -1273,7 +1273,7 @@ export default function AdminProductPage() {
 
           <form data-unsaved-form={productFormGuard.formId} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="px-6 border-b flex flex-wrap gap-2 shrink-0 bg-muted/10">
+              <div className="px-4 sm:px-6 border-b flex flex-wrap gap-2 shrink-0 bg-muted/10">
                 <TabsList className="w-full justify-start rounded-none border-b-0 bg-transparent p-0 overflow-x-auto">
                   <TabsTrigger value="general" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2 font-medium">General</TabsTrigger>
                   <TabsTrigger value="attributes" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2 font-medium">Fit & Promotion</TabsTrigger>
@@ -1286,7 +1286,7 @@ export default function AdminProductPage() {
 
               <ScrollArea className="flex-1 min-h-0 max-h-[calc(92vh-190px)] overflow-y-auto">
                 {/* GENERAL TAB */}
-                <TabsContent value="general" className="space-y-4 m-0 px-6 py-4">
+                <TabsContent value="general" className="space-y-4 m-0 px-4 sm:px-6 py-4">
                   {/* Barcode Field at the Beginning of the Product Form */}
                   <div className="rounded-xl border bg-muted/15 p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1704,7 +1704,7 @@ export default function AdminProductPage() {
                 </TabsContent>
 
                 {/* ATTRIBUTES TAB (FIT & PROMOTIONS WITH CUSTOM WRITE-IN) */}
-                <TabsContent value="attributes" className="space-y-6 m-0 px-6 py-4">
+                <TabsContent value="attributes" className="space-y-6 m-0 px-4 sm:px-6 py-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Apparel Fit Type with Custom input */}
                     <div className="space-y-3 p-4 border rounded-xl bg-card">
@@ -1789,7 +1789,7 @@ export default function AdminProductPage() {
                 </TabsContent>
 
                 {/* VARIANTS TAB (COLORS & MANDATORY SIZES) */}
-                <TabsContent value="variants" className="space-y-6 m-0 px-6 py-4">
+                <TabsContent value="variants" className="space-y-6 m-0 px-4 sm:px-6 py-4">
                   <div className="flex items-center justify-between border-b pb-3">
                     <div>
                       <h3 className="font-semibold text-sm flex items-center gap-1.5">
@@ -1879,7 +1879,7 @@ export default function AdminProductPage() {
                               </div>
                             ) : (
                               <div className="border rounded-lg overflow-x-auto">
-                                <Table>
+                                <Table mobileStack>
                                   <TableHeader className="bg-muted/50">
                                     <TableRow className="text-xs">
                                       <TableHead className="w-[120px]">Size <span className="text-red-500">*</span></TableHead>
@@ -1998,7 +1998,7 @@ export default function AdminProductPage() {
                 </TabsContent>
 
                 {/* MEDIA TAB (SHOWS COLOR NAME INSTEAD OF ID + BULK UPLOAD + CROPPING) */}
-                <TabsContent value="media" className="space-y-6 m-0 px-6 py-4">
+                <TabsContent value="media" className="space-y-6 m-0 px-4 sm:px-6 py-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
                     <div>
                       <h3 className="font-semibold text-sm flex items-center gap-1.5">
@@ -2285,7 +2285,7 @@ export default function AdminProductPage() {
                 </TabsContent>
 
                 {/* SETTINGS TAB */}
-                <TabsContent value="settings" className="space-y-6 m-0 px-6 py-4">
+                <TabsContent value="settings" className="space-y-6 m-0 px-4 sm:px-6 py-4">
                   <div className="flex items-center justify-between rounded-xl border p-4 bg-card">
                     <div className="space-y-0.5">
                       <Label className="text-base font-semibold">Active Status</Label>
@@ -2314,7 +2314,7 @@ export default function AdminProductPage() {
                 </TabsContent>
 
                 {/* SEO TAB WITH LIVE GOOGLE SEARCH PREVIEW */}
-                <TabsContent value="seo" className="space-y-6 m-0 px-6 py-4">
+                <TabsContent value="seo" className="space-y-6 m-0 px-4 sm:px-6 py-4">
                   <div className="flex items-center justify-between pb-2 border-b">
                     <div>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -2431,7 +2431,7 @@ export default function AdminProductPage() {
               </ScrollArea>
 
               {/* Form Footer */}
-              <div className="flex items-center justify-between px-6 py-3.5 border-t bg-muted/20 shrink-0 mt-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 border-t bg-muted/20 shrink-0 mt-auto">
                 <div className="text-xs text-muted-foreground">
                   {formData.colorGroups.length} Color(s) &bull; {formData.colorGroups.reduce((acc, g) => acc + g.sizes.length, 0)} Size Variant(s)
                 </div>

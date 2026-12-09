@@ -494,7 +494,7 @@ export function AdminChangePasswordCard({ onSuccess, className = '', isModal = f
 
       {/* Confirm Password */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <label className="text-xs font-bold text-foreground">Confirm New Password</label>
           {passwordsMatch && (
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
