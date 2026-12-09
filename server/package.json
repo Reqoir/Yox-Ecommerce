@@ -5,7 +5,7 @@
   "main": "dist/presentation/http/server.js",
   "scripts": {
     "dev": "tsx watch src/presentation/http/server.ts",
-    "build": "tsc --project tsconfig.build.json && tsc-alias -p tsconfig.build.json",
+    "build": "npm run clean && tsc --project tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "start": "node dist/presentation/http/server.js",
     "lint": "eslint . --ext .ts --max-warnings 0",
     "lint:fix": "eslint . --ext .ts --fix",
@@ -79,6 +79,9 @@
     "tsx": "^4.17.0",
     "typescript": "^5.5.4",
     "typescript-eslint": "^8.67.0"
+  },
+  "overrides": {
+    "mongodb": "6.22.0"
   },
   "engines": {
     "node": ">=18.0.0",
