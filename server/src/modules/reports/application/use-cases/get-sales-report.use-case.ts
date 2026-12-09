@@ -22,13 +22,13 @@ export class GetSalesReportUseCase {
           grossRevenue: { $sum: '$totalAmount' },
           netRevenue: {
             $sum: {
-              $cond: [{ $nin: ['$orderStatus', ['CANCELLED', 'RETURNED']] }, '$totalAmount', 0],
+              $cond: [{ $not: [{ $in: ['$orderStatus', ['CANCELLED', 'RETURNED']] }] }, '$totalAmount', 0],
             },
           },
           totalOrders: { $sum: 1 },
           netOrdersCount: {
             $sum: {
-              $cond: [{ $nin: ['$orderStatus', ['CANCELLED', 'RETURNED']] }, 1, 0],
+              $cond: [{ $not: [{ $in: ['$orderStatus', ['CANCELLED', 'RETURNED']] }] }, 1, 0],
             },
           },
           totalTax: { $sum: '$tax' },
