@@ -30,12 +30,17 @@ function OrderSuccessContent() {
   const searchParams = useSearchParams();
   const orderIdParam = searchParams?.get('orderId') || searchParams?.get('orderNumber') || '';
 
-  const { lastOrderDetails, resetCheckout } = useCheckoutStore();
+  const { lastOrderDetails, resetCheckout, setCompletingOrderId } = useCheckoutStore();
   const { config } = useStoreSettingsStore();
 
   const [order, setOrder] = useState<BackendOrder | null>(null);
   const [loading, setLoading] = useState(Boolean(orderIdParam));
   const [showInvoicePreview, setShowInvoicePreview] = useState(false);
+
+  // The checkout -> success hand-off is complete.
+  useEffect(() => {
+    setCompletingOrderId(null);
+  }, [setCompletingOrderId]);
 
   // Celebratory Party Popper Effect
   useEffect(() => {

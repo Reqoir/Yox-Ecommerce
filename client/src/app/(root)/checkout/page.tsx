@@ -21,7 +21,7 @@ function CheckoutContent() {
   const isFromCart = searchParams?.get('fromCart') === '1' || searchParams?.get('cart') === '1';
 
   const { items } = useCartStore();
-  const { directBuyItem, setDirectBuyItem } = useCheckoutStore();
+  const { directBuyItem, setDirectBuyItem, completingOrderId, setCompletingOrderId } = useCheckoutStore();
   const { isAuthenticated, user } = useAuthStore();
   const { config, fetchSettings, hasLoaded } = useStoreSettingsStore();
   const [checkingSettings, setCheckingSettings] = useState(!hasLoaded);
@@ -42,6 +42,12 @@ function CheckoutContent() {
       setCheckingSettings(false);
     });
   }, [fetchSettings]);
+
+  // A hand-off flag left over from an earlier order (e.g. the redirect was interrupted)
+  // must not hide the empty-cart state on a fresh visit to checkout.
+  useEffect(() => {
+    setCompletingOrderId(null);
+  }, [setCompletingOrderId]);
 
   // Clean up directBuyItem ONLY if user explicitly navigated from cart to cart checkout
   useEffect(() => {
@@ -143,6 +149,18 @@ function CheckoutContent() {
 
   // Check if items are present
   const hasItems = isDirectCheckout || items.length > 0;
+
+  // The order was just placed: the cart/direct-buy item has been cleared and we are
+  // redirecting to the order-success page. Show a finalizing screen, not "empty".
+  if (!hasItems && completingOrderId) {
+    return (
+      <main className="w-full bg-[#F8F7F4] min-h-[70vh] flex flex-col items-center justify-center gap-3 px-4">
+        <Loader2 className="h-8 w-8 animate-spin text-[#1A2E4C]" />
+        <p className="text-sm font-semibold text-gray-900">Order placed successfully</p>
+        <p className="text-xs text-gray-500 font-medium tracking-wide">Taking you to your order confirmation...</p>
+      </main>
+    );
+  }
 
   if (!hasItems) {
     return (

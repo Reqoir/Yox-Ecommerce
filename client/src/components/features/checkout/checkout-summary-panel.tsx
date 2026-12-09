@@ -30,6 +30,7 @@ export function CheckoutSummaryPanel() {
     setOrderSuccess,
     directBuyItem,
     setDirectBuyItem,
+    setCompletingOrderId,
   } = useCheckoutStore();
   const { user } = useAuthStore();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -269,6 +270,10 @@ export function CheckoutSummaryPanel() {
                 day: 'numeric',
               });
 
+              // Mark the hand-off first so the checkout page shows a "finalizing" screen
+              // instead of flashing the empty-cart state while we redirect.
+              setCompletingOrderId(verifiedOrder.orderNumber || rzpInitData.orderId);
+
               if (isDirectCheckout) {
                 setDirectBuyItem(null);
               } else {
@@ -375,6 +380,10 @@ export function CheckoutSummaryPanel() {
         month: 'short',
         day: 'numeric',
       });
+
+      // Mark the hand-off first so the checkout page shows a "finalizing" screen
+      // instead of flashing the empty-cart state while we redirect.
+      setCompletingOrderId(order?.orderNumber || 'pending');
 
       // Clear only if normal cart checkout! For direct buy, keep customer's cart intact!
       if (isDirectCheckout) {

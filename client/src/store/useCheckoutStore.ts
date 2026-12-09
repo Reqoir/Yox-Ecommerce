@@ -25,6 +25,13 @@ interface CheckoutState {
   lastOrderDetails: OrderDetails | null;
   isLoadingAddresses: boolean;
   directBuyItem: CartItem | null;
+  /**
+   * Order number of an order that was just placed and is being handed off to the
+   * order-success page. While set, the checkout page shows a "finalizing" screen
+   * instead of the empty-cart state (the cart is cleared before the redirect).
+   * Not persisted.
+   */
+  completingOrderId: string | null;
   
   // Actions
   fetchAddresses: () => Promise<void>;
@@ -35,6 +42,7 @@ interface CheckoutState {
   setIsAddAddressOpen: (open: boolean) => void;
   setOrderSuccess: (success: boolean, details?: OrderDetails) => void;
   setDirectBuyItem: (item: CartItem | null) => void;
+  setCompletingOrderId: (orderId: string | null) => void;
   resetCheckout: () => void;
 }
 
@@ -49,6 +57,7 @@ export const useCheckoutStore = create<CheckoutState>()(
       lastOrderDetails: null,
       isLoadingAddresses: false,
       directBuyItem: null,
+      completingOrderId: null,
 
       fetchAddresses: async () => {
         try {
@@ -122,7 +131,9 @@ export const useCheckoutStore = create<CheckoutState>()(
 
       setDirectBuyItem: (item) => set({ directBuyItem: item }),
 
-      resetCheckout: () => set({ isOrderSuccess: false, lastOrderDetails: null, addresses: [], selectedAddressId: null, directBuyItem: null }),
+      setCompletingOrderId: (orderId) => set({ completingOrderId: orderId }),
+
+      resetCheckout: () => set({ isOrderSuccess: false, lastOrderDetails: null, addresses: [], selectedAddressId: null, directBuyItem: null, completingOrderId: null }),
     }),
     {
       name: 'yox-checkout-storage',
