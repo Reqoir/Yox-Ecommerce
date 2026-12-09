@@ -173,3 +173,126 @@ textarea,
 button {
   touch-action: manipulation;
 }
+
+/* ==========================================================================
+   Mobile "stacked" tables (admin)
+   Tables marked with `data-mobile-stack` turn into one card per row below
+   768px: the header row is hidden and each cell shows its column name
+   (`data-mobile-label`, filled in by <MobileTableLabels />) next to its value,
+   so every column and the row actions stay visible without sideways scrolling.
+   The first cell becomes the card title. Desktop layout is unchanged.
+   ========================================================================== */
+@media screen and (max-width: 767.98px) {
+  table[data-mobile-stack] {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  table[data-mobile-stack] > thead {
+    display: none;
+  }
+  table[data-mobile-stack] > tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+  table[data-mobile-stack] > tbody > tr {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.25rem 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+  }
+  table[data-mobile-stack] > tbody > tr > td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+    width: auto !important;
+    max-width: none !important;
+    padding: 0.5rem 0 !important;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-bottom: 1px dashed var(--border);
+  }
+  table[data-mobile-stack] > tbody > tr > td:last-child {
+    border-bottom: 0;
+  }
+  /* Unlabelled cells (e.g. an untitled actions column) sit on the right */
+  table[data-mobile-stack] > tbody > tr > td:not([data-mobile-label]) {
+    justify-content: flex-end;
+  }
+  table[data-mobile-stack] > tbody > tr > td > * {
+    min-width: 0;
+  }
+  table[data-mobile-stack] > tbody > tr > td[data-mobile-label]::before {
+    content: attr(data-mobile-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  /* First cell = card title: full width, no label */
+  table[data-mobile-stack] > tbody > tr > td:first-child {
+    display: block;
+    text-align: left;
+    padding-top: 0.75rem !important;
+  }
+  table[data-mobile-stack] > tbody > tr > td:first-child::before {
+    display: none;
+  }
+  /* Cells spanning the whole row (empty / loading states) */
+  table[data-mobile-stack] > tbody > tr > td[data-mobile-full] {
+    display: block;
+    text-align: center;
+    border-bottom: 0;
+  }
+  table[data-mobile-stack] > tbody > tr > td[data-mobile-full]::before {
+    display: none;
+  }
+  table[data-mobile-stack] > tbody > tr:has(> td[data-mobile-full]) {
+    border-style: dashed;
+  }
+  /* Opt-out for single cells that should keep their own layout */
+  table[data-mobile-stack] > tbody > tr > td[data-mobile-plain] {
+    display: block;
+    text-align: left;
+  }
+  table[data-mobile-stack] > tbody > tr > td[data-mobile-plain]::before {
+    display: block;
+    margin-bottom: 0.375rem;
+  }
+  /* Tables that hold a stacked table should not add their own scroll/frame chrome */
+  [data-slot="table-container"]:has(> table[data-mobile-stack]) {
+    overflow-x: visible;
+  }
+}
+@media screen and (max-width: 767.98px) {
+  /* Button / badge groups inside stacked cells wrap instead of overflowing */
+  table[data-mobile-stack] > tbody > tr > td > .flex,
+  table[data-mobile-stack] > tbody > tr > td > .inline-flex {
+    flex-wrap: wrap;
+  }
+  table[data-mobile-stack] > tbody > tr > td:not(:first-child) > .flex {
+    justify-content: flex-end;
+  }
+}
+
+/* Hide scrollbars on horizontally scrolling chip / tab rows while keeping them scrollable */
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

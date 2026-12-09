@@ -281,9 +281,9 @@ Amount: ₹${calculatedRefundValue}`;
 
   return (
     <Dialog open={isOpen} onOpenChange={(val) => !val && onClose()}>
-      <DialogContent className="sm:max-w-4xl max-w-4xl max-h-[92vh] overflow-y-auto p-0 rounded-2xl">
+      <DialogContent className="sm:max-w-4xl max-w-4xl max-h-[92vh] overflow-y-auto overflow-x-hidden p-0 rounded-2xl">
         {/* Top Header */}
-        <div className="p-6 pr-12 border-b bg-card">
+        <div className="p-4 sm:p-6 pr-12 border-b bg-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2.5 flex-wrap">
@@ -358,7 +358,7 @@ Amount: ₹${calculatedRefundValue}`;
             </div>
 
             {/* Header Right Actions */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {returnItem.status === 'REQUESTED' && (
                 <>
                   <Button
@@ -509,7 +509,7 @@ Amount: ₹${calculatedRefundValue}`;
         </div>
 
         {/* Modal Body Grid */}
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-6">
           {/* Customer Note / Reason Highlight Banner */}
           {returnItem.customerNote && (
             <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-start gap-3 text-amber-900 dark:text-amber-300">
@@ -645,7 +645,7 @@ Amount: ₹${calculatedRefundValue}`;
                       ))}
                     </div>
                   ) : (
-                    <div className="p-6 text-center text-muted-foreground text-xs italic">
+                    <div className="p-4 sm:p-6 text-center text-muted-foreground text-xs italic">
                       No photos were provided by the customer for this return request.
                     </div>
                   )}
@@ -654,7 +654,7 @@ Amount: ₹${calculatedRefundValue}`;
 
               {/* Inspection Quality Check Result Card */}
               <div className="border rounded-2xl bg-card p-4 shadow-xs space-y-3">
-                <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                   <div className="flex items-center gap-2">
                     <ShieldCheck size={16} className="text-primary" />
                     <h3 className="font-bold text-sm">Quality & Inventory Inspection</h3>
@@ -730,7 +730,7 @@ Amount: ₹${calculatedRefundValue}`;
             <div className="lg:col-span-5 space-y-6">
               {/* Customer Info Card */}
               <div className="border rounded-2xl bg-card p-4 shadow-xs space-y-3">
-                <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                   <div className="flex items-center gap-2">
                     <User size={16} className="text-primary" />
                     <h3 className="font-bold text-sm">Customer Details</h3>
@@ -774,7 +774,7 @@ Amount: ₹${calculatedRefundValue}`;
 
               {/* Logistics & Tracking Card */}
               <div className="border rounded-2xl bg-card p-4 shadow-xs space-y-3">
-                <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                   <div className="flex items-center gap-2">
                     <Truck size={16} className="text-primary" />
                     <h3 className="font-bold text-sm">Return Courier Logistics</h3>
@@ -842,7 +842,7 @@ Amount: ₹${calculatedRefundValue}`;
 
               {/* Customer Refund Bank Account Details Card */}
               <div className="border rounded-2xl bg-card p-4 shadow-xs space-y-3">
-                <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                   <div className="flex items-center gap-2">
                     <Building2 size={16} className="text-amber-500" />
                     <h3 className="font-bold text-sm">Customer Bank Account</h3>
@@ -942,7 +942,7 @@ Amount: ₹${calculatedRefundValue}`;
 
               {/* Refund Disbursement Card */}
               <div className="border rounded-2xl bg-card p-4 shadow-xs space-y-3">
-                <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                   <div className="flex items-center gap-2">
                     <CreditCard size={16} className="text-purple-500" />
                     <h3 className="font-bold text-sm">Refund Disbursement</h3>

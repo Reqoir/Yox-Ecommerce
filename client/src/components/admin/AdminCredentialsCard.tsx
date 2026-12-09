@@ -578,13 +578,13 @@ export function AdminCredentialsCard() {
         {activeEdit === 'phone' && (
           <div className="mt-4 pt-4 border-t border-border/60 bg-muted/20 p-4 rounded-xl space-y-4">
             {/* Header & Step Badges */}
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
                 <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-primary" />
                   Multi-Factor Admin Phone Change
                 </span>
-                <div className="flex items-center gap-1.5 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <Badge
                     variant="outline"
                     className={`text-[10px] font-semibold ${

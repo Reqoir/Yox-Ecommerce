@@ -399,7 +399,7 @@ export default function RoleManagementPage() {
       </div>
 
       <div className="rounded-md border bg-card">
-        <Table>
+        <Table mobileStack>
           <TableHeader>
             <TableRow>
               <TableHead>Role Name</TableHead>
@@ -922,7 +922,7 @@ export default function RoleManagementPage() {
             </div>
 
             {/* Fixed Footer */}
-            <DialogFooter className="p-4 px-6 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-between sm:justify-between gap-2">
+            <DialogFooter className="p-4 px-4 sm:px-6 border-t bg-muted/20 shrink-0 flex flex-row items-center justify-between sm:justify-between gap-2">
               <div className="text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">{selectedPermissions.length}</span> permissions active
               </div>

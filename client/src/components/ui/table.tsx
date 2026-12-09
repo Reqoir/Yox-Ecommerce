@@ -4,7 +4,14 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  mobileStack = false,
+  ...props
+}: React.ComponentProps<"table"> & {
+  /** Below 768px, show one card per row with column labels (see globals.css). */
+  mobileStack?: boolean
+}) {
   return (
     <div
       data-slot="table-container"
@@ -12,6 +19,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
     >
       <table
         data-slot="table"
+        data-mobile-stack={mobileStack ? "" : undefined}
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />

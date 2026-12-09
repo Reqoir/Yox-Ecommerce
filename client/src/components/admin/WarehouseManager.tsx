@@ -338,7 +338,7 @@ export function WarehouseManager({ onWarehouseMutated }: WarehouseManagerProps) 
               </button>
             </div>
           ) : warehouses.length === 0 ? (
-            <div className="p-6 rounded-xl border border-dashed bg-muted/20 text-center space-y-3">
+            <div className="p-4 sm:p-6 rounded-xl border border-dashed bg-muted/20 text-center space-y-3">
               <div className="mx-auto w-10 h-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
                 <WarehouseIcon size={18} />
               </div>

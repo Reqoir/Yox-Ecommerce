@@ -1262,8 +1262,8 @@ function AdminOrdersContent() {
       </div>
 
       {/* Main Navigation Tabs */}
-      <div className="flex items-center justify-between border-b pb-0">
-        <div className="flex items-center gap-6">
+      <div className="flex items-center justify-between border-b pb-0 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-4 sm:gap-6 shrink-0">
           <button
             onClick={() => handleTabChange('orders')}
             className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${
@@ -1311,7 +1311,7 @@ function AdminOrdersContent() {
           <div className="bg-card border rounded-2xl p-4 shadow-xs space-y-4">
             {/* Top Bar: Search & Payment Filter */}
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-lg">
+              <div className="relative flex-1 md:max-w-lg">
                 <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
                   placeholder="Search order #, customer name, email, phone, city..."
@@ -1332,7 +1332,7 @@ function AdminOrdersContent() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 whitespace-nowrap">
                   <CreditCard size={14} /> Payment:
                 </span>
@@ -1342,7 +1342,7 @@ function AdminOrdersContent() {
                     setPaymentFilter(e.target.value);
                     setOrderPage(1);
                   }}
-                  className="h-10 text-xs font-semibold border rounded-lg px-3 bg-background text-foreground"
+                  className="h-10 flex-1 md:flex-none min-w-0 text-xs font-semibold border rounded-lg px-3 bg-background text-foreground"
                 >
                   <option value="all">All Payment Statuses</option>
                   <option value="PAID">Paid Only</option>
@@ -1526,7 +1526,7 @@ function AdminOrdersContent() {
                     <div
                       key={order.id}
                       onClick={() => setSelectedOrder(order)}
-                      className="bg-card border rounded-2xl p-5 hover:border-primary/50 hover:shadow-xs transition-all cursor-pointer group space-y-4"
+                      className="bg-card border rounded-2xl p-4 sm:p-5 hover:border-primary/50 hover:shadow-xs transition-all cursor-pointer group space-y-4 min-w-0"
                     >
                       {/* Top Header Bar: Order Number, Status, Tracking, Date & Action Buttons (Always strictly inside the box) */}
                       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/50">
@@ -1555,14 +1555,14 @@ function AdminOrdersContent() {
                           </span>
                         </div>
 
-                        {/* Top-Right Action Buttons */}
-                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        {/* Top-Right Action Buttons (wrap onto their own line on small screens) */}
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto" onClick={(e) => e.stopPropagation()}>
                           {order.orderStatus === 'DELIVERED' ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-xl">
                               <CheckCircle2 size={14} /> Completed
                             </span>
                           ) : order.orderStatus === 'CANCELLED' ? (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-1.5 rounded-xl">
                                 <XCircle size={14} /> Cancelled
                               </span>
@@ -1833,7 +1833,7 @@ function AdminOrdersContent() {
           {/* Top Controls Bar: Search, Filters & View Toggle */}
           <div className="bg-card border rounded-2xl p-4 shadow-xs space-y-4">
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-lg">
+              <div className="relative flex-1 md:max-w-lg">
                 <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
                   placeholder="Search return #, order #, customer, courier, tracking..."
@@ -1862,7 +1862,7 @@ function AdminOrdersContent() {
                     setReturnReasonFilter(e.target.value);
                     setReturnPage(1);
                   }}
-                  className="h-10 text-xs font-semibold border rounded-lg px-3 bg-background text-foreground"
+                  className="h-10 flex-1 sm:flex-none min-w-[150px] text-xs font-semibold border rounded-lg px-3 bg-background text-foreground"
                 >
                   <option value="all">All Return Reasons</option>
                   <option value="WRONG_SIZE">Wrong Size / Fit Issue</option>
@@ -1881,7 +1881,7 @@ function AdminOrdersContent() {
                     setReturnInspectionFilter(e.target.value);
                     setReturnPage(1);
                   }}
-                  className="h-10 text-xs font-semibold border rounded-lg px-3 bg-background text-foreground"
+                  className="h-10 flex-1 sm:flex-none min-w-[150px] text-xs font-semibold border rounded-lg px-3 bg-background text-foreground"
                 >
                   <option value="all">All Inspection States</option>
                   <option value="RESELLABLE">Passed (Resellable)</option>
@@ -2121,7 +2121,7 @@ function AdminOrdersContent() {
                       key={ret.id}
                       id={`return-row-${ret.id}`}
                       onClick={() => setSelectedReturn(ret)}
-                      className={`bg-card border rounded-2xl p-5 hover:border-primary/50 hover:shadow-xs transition-all cursor-pointer group space-y-4 ${
+                      className={`bg-card border rounded-2xl p-4 sm:p-5 hover:border-primary/50 hover:shadow-xs transition-all cursor-pointer group space-y-4 min-w-0 ${
                         isHighlighted ? 'border-primary/60 ring-2 ring-primary/20' : ''
                       }`}
                     >
@@ -2175,9 +2175,9 @@ function AdminOrdersContent() {
                           </span>
                         </div>
 
-                        {/* Top-Right Action Buttons */}
+                        {/* Top-Right Action Buttons (wrap onto their own line on small screens) */}
                         <div
-                          className="flex items-center gap-2"
+                          className="flex flex-wrap items-center gap-2 w-full sm:w-auto"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {ret.status === 'REQUESTED' && (
@@ -2230,7 +2230,7 @@ function AdminOrdersContent() {
                           )}
 
                           {ret.status === 'RECEIVED' && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <Button
                                 size="sm"
                                 disabled={isUpdating}
@@ -2431,7 +2431,7 @@ function AdminOrdersContent() {
             <div className="space-y-4">
               <div className="border rounded-2xl bg-card overflow-hidden shadow-xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
+                  <table data-mobile-stack className="w-full text-left border-collapse text-sm">
                     <thead>
                       <tr className="border-b bg-muted/40 text-[11px] text-muted-foreground uppercase font-bold tracking-wider">
                         <th className="p-4">Return ID</th>
@@ -2648,11 +2648,11 @@ function AdminOrdersContent() {
       {/* COMPREHENSIVE ORDER DETAILS DIALOG (Very good way!) */}
       {/* ========================================================================= */}
       <Dialog open={!!selectedOrder} onOpenChange={(val) => !val && handleCloseOrderModal()}>
-        <DialogContent className="sm:max-w-4xl max-w-4xl max-h-[92vh] overflow-y-auto p-0 rounded-2xl">
+        <DialogContent className="sm:max-w-4xl max-w-4xl max-h-[92vh] overflow-y-auto overflow-x-hidden p-0 rounded-2xl">
           {selectedOrder && (
             <div className="space-y-0">
               {/* Modal Top Header */}
-              <div className="p-6 pr-12 border-b bg-card">
+              <div className="p-4 pr-12 sm:p-6 sm:pr-12 border-b bg-card">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5 flex-wrap">
@@ -2675,7 +2675,7 @@ function AdminOrdersContent() {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Calendar size={12} />
                         Placed on {new Date(selectedOrder.placedAt).toLocaleString('en-US', {
@@ -2687,7 +2687,7 @@ function AdminOrdersContent() {
                         })}
                       </span>
                       <span>•</span>
-                      <span>Customer ID: {selectedOrder.customer?.id || selectedOrder.userId}</span>
+                      <span className="break-all">Customer ID: {selectedOrder.customer?.id || selectedOrder.userId}</span>
                     </div>
                   </div>
 
@@ -2713,7 +2713,7 @@ function AdminOrdersContent() {
                       <span>Awaiting Acceptance & Shiprocket Booking</span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 text-xs font-bold shadow-2xs">
+                    <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 text-xs font-bold shadow-2xs">
                       <Truck size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
                       <span>Shiprocket Automated Tracking</span>
                       {selectedOrder.trackingNumber && (
@@ -2783,7 +2783,7 @@ function AdminOrdersContent() {
               </div>
 
               {/* Modal Body: 2-Column Grid */}
-              <div className="p-6 space-y-6">
+              <div className="p-4 sm:p-6 space-y-6">
                 {/* Special Delivery Note Alert if Customer Specified */}
                 {selectedOrder.notes && (
                   <div className="p-4 bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-xl flex items-start gap-3 text-amber-900 dark:text-amber-300">
@@ -2970,7 +2970,7 @@ function AdminOrdersContent() {
 
                         <div>
                           <span className="text-muted-foreground block text-[11px]">Logistics Documents</span>
-                          <div className="flex items-center gap-2 mt-1">
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
                             {selectedOrder.orderStatus !== 'PLACED' && selectedOrder.orderStatus !== 'CANCELLED' && (
                               <button
                                 onClick={() => handlePrintLabel(selectedOrder.id, selectedOrder.labelUrl)}
