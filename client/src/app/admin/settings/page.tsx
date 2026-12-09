@@ -49,6 +49,7 @@ import { offersApi, Offer } from '@/api/admin/offers';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { resolveTopBarColor, TOPBAR_COLOR_OPTIONS } from '@/components/layout/top-bar';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 
 type SettingsTab = 'general' | 'shipping' | 'payments' | 'returns' | 'announcement' | 'security';
 
@@ -216,6 +217,13 @@ export default function AdminSettingsPage() {
       toast.error('Failed to save store settings. Please check your connection.');
     }
   };
+
+  // Block sidebar/header navigation, logout and refresh while settings have unsaved changes
+  useUnsavedChanges({
+    label: 'store settings',
+    isDirty: hasInitialized && isDirty,
+    onSave: () => handleSave(),
+  });
 
   const handleResetDefaults = async () => {
     const confirmed = await askConfirm({

@@ -27,6 +27,7 @@ import {
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { 
   offersApi, 
@@ -127,6 +128,19 @@ export default function AdminOffersPage() {
 
   // Search filter for product picker in modal
   const [modalProductSearch, setModalProductSearch] = useState('');
+
+  // Unsaved-changes guard for the create / edit offer modal
+  const offerFormGuard = useUnsavedChanges({
+    label: 'this offer',
+    active: isModalOpen,
+    value: {
+      title, description, code, offerType, discountType, discountValue, minOrderValue, maxDiscountAmount,
+      selectedProductIds, selectedCategoryIds, selectedBrandIds, isLimitedTime, startDate, endDate,
+      badgeText, badgeColor, priority, isActive, bannerImageUrl, bannerCtaLink, bannerPosition, showBannerOnHome,
+    },
+    resetKey: editingOfferId ?? 'new',
+  });
+  const closeOfferModal = () => offerFormGuard.requestClose(() => setIsModalOpen(false));
 
   // Dynamically filter products in modal based on selected categories and brands
   const availableModalProducts = useMemo(() => {
@@ -738,7 +752,7 @@ export default function AdminOffersPage() {
       {/* Modal: Create or Edit Offer */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-card text-foreground rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="relative bg-card text-foreground rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
             
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b bg-muted/40">
@@ -750,7 +764,7 @@ export default function AdminOffersPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
+                onClick={closeOfferModal}
                 className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted-foreground/20 rounded-full transition-colors cursor-pointer"
               >
                 <X size={18} />
@@ -758,7 +772,7 @@ export default function AdminOffersPage() {
             </div>
 
             {/* Modal Scrollable Form Body */}
-            <form onSubmit={handleSubmitOffer} className="overflow-y-auto p-6 space-y-6 flex-1">
+            <form data-unsaved-form={offerFormGuard.formId} onSubmit={handleSubmitOffer} className="overflow-y-auto p-6 space-y-6 flex-1">
               
               {/* Step 1: Offer Type Selector */}
               <div>
@@ -1236,7 +1250,7 @@ export default function AdminOffersPage() {
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={closeOfferModal}
                   className="px-4 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted rounded-md transition-colors cursor-pointer"
                 >
                   Cancel
@@ -1251,6 +1265,7 @@ export default function AdminOffersPage() {
                 </button>
               </div>
             </form>
+            {offerFormGuard.prompt}
           </div>
         </div>
       )}

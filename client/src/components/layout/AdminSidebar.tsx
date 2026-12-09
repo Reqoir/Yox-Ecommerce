@@ -30,6 +30,7 @@ import { useNotifications } from '@/hooks/admin/useNotifications';
 import { useAdminSidebarStore } from '@/store/useAdminSidebarStore';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
+import { guardNavigation } from '@/components/admin/unsaved-changes';
 
 export interface NavItem {
   name: string;
@@ -115,7 +116,10 @@ export function AdminNavContent({
     setActiveTooltip(null);
   };
 
-  const handleLogout = async () => {
+  // Ask before logging out when an admin form has unsaved changes
+  const handleLogout = () => guardNavigation(() => void performLogout());
+
+  const performLogout = async () => {
     try {
       await authApi.logout();
       logoutUser();

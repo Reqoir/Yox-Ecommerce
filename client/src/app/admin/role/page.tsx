@@ -49,6 +49,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { Pagination } from '@/components/ui/pagination';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 
 interface PermissionItem {
   id: string;
@@ -219,6 +220,12 @@ export default function RoleManagementPage() {
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [searchPermissionQuery, setSearchPermissionQuery] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const roleFormGuard = useUnsavedChanges({
+    label: 'this role',
+    active: isDialogOpen,
+    value: { name, description, level, selectedPermissions },
+    resetKey: editingRole?.id ?? 'new',
+  });
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -575,9 +582,9 @@ export default function RoleManagementPage() {
         itemsPerPageOptions={[5, 10, 20, 50]}
       />
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={roleFormGuard.guardOpenChange(setIsDialogOpen)}>
         <DialogContent className="w-[95vw] sm:max-w-[720px] md:max-w-[780px] max-h-[88vh] flex flex-col p-0 overflow-hidden rounded-2xl border bg-card shadow-2xl gap-0">
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <form data-unsaved-form={roleFormGuard.formId} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             {/* Fixed Header */}
             <DialogHeader className="p-5 sm:p-6 pb-4 border-b bg-card shrink-0">
               <div className="flex items-center justify-between gap-3">
@@ -923,7 +930,7 @@ export default function RoleManagementPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsDialogOpen(false)}
+                  onClick={() => roleFormGuard.requestClose(() => setIsDialogOpen(false))}
                   disabled={isSubmitting}
                   className="cursor-pointer"
                 >
@@ -947,6 +954,7 @@ export default function RoleManagementPage() {
               </div>
             </DialogFooter>
           </form>
+          {roleFormGuard.prompt}
         </DialogContent>
       </Dialog>
     </div>

@@ -38,6 +38,7 @@ import { useInventory, useStockLogs } from '@/hooks/admin/useInventory';
 import { InventoryItem, StockLog, inventoryApi } from '@/api/admin/inventory';
 import { Pagination } from '@/components/ui/pagination';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 
 type LogType = 'IN' | 'OUT' | 'ADJUSTMENT' | 'RESERVE' | 'RELEASE';
 type Filter = 'all' | 'low-stock';
@@ -71,6 +72,22 @@ export default function AdminInventoryPage() {
     amount: 0,
     reason: '',
     reference: '',
+  });
+
+  // Unsaved-changes guards for the edit / adjust dialogs
+  const editGuard = useUnsavedChanges({
+    label: 'the inventory settings',
+    active: !!editItem,
+    value: editForm,
+    resetKey: editItem?.id,
+    onSave: () => handleSaveEdit(),
+  });
+  const adjustGuard = useUnsavedChanges({
+    label: 'this stock adjustment',
+    active: !!adjustItem,
+    value: adjustForm,
+    resetKey: adjustItem?.id,
+    onSave: () => handleAdjust(),
   });
 
   // Logs modal
@@ -436,7 +453,7 @@ export default function AdminInventoryPage() {
       />
 
       {/* ── Edit Inventory Dialog ───────────────────────────────────────────────── */}
-      <Dialog open={!!editItem} onOpenChange={(open) => !open && setEditItem(null)}>
+      <Dialog open={!!editItem} onOpenChange={editGuard.guardOpenChange((open: boolean) => { if (!open) setEditItem(null); })}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Inventory Settings</DialogTitle>
@@ -483,7 +500,7 @@ export default function AdminInventoryPage() {
               />
             </div>
             <div className="flex gap-2 justify-end pt-2">
-              <Button variant="outline" onClick={() => setEditItem(null)}>
+              <Button variant="outline" onClick={() => editGuard.requestClose(() => setEditItem(null))}>
                 Cancel
               </Button>
               <Button onClick={handleSaveEdit} disabled={isUpdating}>
@@ -492,11 +509,12 @@ export default function AdminInventoryPage() {
               </Button>
             </div>
           </div>
+          {editGuard.prompt}
         </DialogContent>
       </Dialog>
 
       {/* ── Adjust Stock Dialog ─────────────────────────────────────────────────── */}
-      <Dialog open={!!adjustItem} onOpenChange={(open) => !open && setAdjustItem(null)}>
+      <Dialog open={!!adjustItem} onOpenChange={adjustGuard.guardOpenChange((open: boolean) => { if (!open) setAdjustItem(null); })}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Adjust Stock</DialogTitle>
@@ -600,7 +618,7 @@ export default function AdminInventoryPage() {
               </div>
 
               <div className="flex gap-2 justify-end pt-2">
-                <Button variant="outline" onClick={() => setAdjustItem(null)}>
+                <Button variant="outline" onClick={() => adjustGuard.requestClose(() => setAdjustItem(null))}>
                   Cancel
                 </Button>
                 <Button onClick={handleAdjust} disabled={isAdjusting}>
@@ -610,6 +628,7 @@ export default function AdminInventoryPage() {
               </div>
             </div>
           )}
+          {adjustGuard.prompt}
         </DialogContent>
       </Dialog>
 

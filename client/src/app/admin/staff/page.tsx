@@ -5,6 +5,7 @@ import { userApi, User } from '@/api/admin/users';
 import { roleApi, Role } from '@/api/admin/roles';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -151,6 +152,28 @@ export default function StaffManagementPage() {
   // Delete Staff Dialog
   const [staffToDelete, setStaffToDelete] = useState<User | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Unsaved-changes guards for the staff forms
+  const addStaffGuard = useUnsavedChanges({
+    label: 'the new staff member',
+    active: isAddOpen,
+    value: addMode === 'create'
+      ? { addMode, newStaff }
+      : { addMode, userId: selectedUserToPromote?.id ?? null, promoteRoleId, promoteEmail, promotePassword },
+    resetKey: addMode,
+  });
+  const editStaffGuard = useUnsavedChanges({
+    label: 'this staff member',
+    active: !!staffToEdit,
+    value: editStaffForm,
+    resetKey: staffToEdit?.id,
+  });
+  const resetPasswordGuard = useUnsavedChanges({
+    label: 'the new password',
+    active: !!staffToResetPassword,
+    value: resetPasswordValue,
+    resetKey: staffToResetPassword?.id,
+  });
 
   const fetchStaffAndRoles = useCallback(async () => {
     try {
@@ -1559,7 +1582,7 @@ export default function StaffManagementPage() {
       {/* ========================================================================= */}
       {/* Add Staff Member Modal Dialog (Create New or Promote Existing)             */}
       {/* ========================================================================= */}
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+      <Dialog open={isAddOpen} onOpenChange={addStaffGuard.guardOpenChange(setIsAddOpen)}>
         <DialogContent className="w-[95vw] sm:max-w-[580px] max-h-[88vh] flex flex-col p-0 overflow-hidden rounded-2xl border bg-card shadow-2xl gap-0">
           <DialogHeader className="p-5 pb-3 border-b bg-card shrink-0">
             <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
@@ -1601,7 +1624,7 @@ export default function StaffManagementPage() {
             /* ========================================== */
             /* MODE 1: Create Brand New Staff Account     */
             /* ========================================== */
-            <form onSubmit={handleCreateNewStaff} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <form data-unsaved-form={addStaffGuard.formId} onSubmit={handleCreateNewStaff} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="flex-1 overflow-y-auto p-5 space-y-4">
                 {/* 2-Column Grid: Name & Phone */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1772,7 +1795,7 @@ export default function StaffManagementPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsAddOpen(false)}
+                  onClick={() => addStaffGuard.requestClose(() => setIsAddOpen(false))}
                   className="h-9 px-4 text-xs font-medium cursor-pointer"
                 >
                   Cancel
@@ -1800,7 +1823,7 @@ export default function StaffManagementPage() {
             /* ========================================== */
             /* MODE 2: Search & Promote Existing User     */
             /* ========================================== */
-            <form onSubmit={handlePromoteExistingUser} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <form data-unsaved-form={addStaffGuard.formId} onSubmit={handlePromoteExistingUser} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="flex-1 overflow-y-auto p-5 space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="user-email-search" className="text-xs font-semibold text-foreground">
@@ -2051,7 +2074,7 @@ export default function StaffManagementPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsAddOpen(false)}
+                  onClick={() => addStaffGuard.requestClose(() => setIsAddOpen(false))}
                   className="h-9 px-4 text-xs font-medium cursor-pointer"
                 >
                   Cancel
@@ -2076,6 +2099,7 @@ export default function StaffManagementPage() {
               </div>
             </form>
           )}
+          {addStaffGuard.prompt}
         </DialogContent>
       </Dialog>
 
@@ -2084,11 +2108,11 @@ export default function StaffManagementPage() {
       {/* ========================================================================= */}
       <Dialog
         open={!!staffToEdit}
-        onOpenChange={(open) => {
+        onOpenChange={editStaffGuard.guardOpenChange((open: boolean) => {
           if (!open) {
             setStaffToEdit(null);
           }
-        }}
+        })}
       >
         <DialogContent className="w-[95vw] sm:max-w-[540px] max-h-[88vh] flex flex-col p-0 overflow-hidden rounded-2xl border bg-card shadow-2xl gap-0">
           <DialogHeader className="p-5 pb-3 border-b bg-card shrink-0">
@@ -2108,7 +2132,7 @@ export default function StaffManagementPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <form data-unsaved-form={editStaffGuard.formId} onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {/* Full Name */}
               <div className="space-y-1.5">
@@ -2232,7 +2256,7 @@ export default function StaffManagementPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setStaffToEdit(null)}
+                onClick={() => editStaffGuard.requestClose(() => setStaffToEdit(null))}
                 className="h-9 px-4 text-xs font-medium cursor-pointer"
               >
                 Cancel
@@ -2255,6 +2279,7 @@ export default function StaffManagementPage() {
               </Button>
             </div>
           </form>
+          {editStaffGuard.prompt}
         </DialogContent>
       </Dialog>
 
@@ -2385,12 +2410,12 @@ export default function StaffManagementPage() {
       {/* ========================================================================= */}
       <Dialog
         open={!!staffToResetPassword}
-        onOpenChange={(open) => {
+        onOpenChange={resetPasswordGuard.guardOpenChange((open: boolean) => {
           if (!open) {
             setStaffToResetPassword(null);
             setResetPasswordValue('');
           }
-        }}
+        })}
       >
         <DialogContent className="w-[95vw] sm:max-w-[460px] max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border bg-card shadow-2xl gap-0">
           <DialogHeader className="p-5 pb-3 border-b bg-card shrink-0">
@@ -2404,7 +2429,7 @@ export default function StaffManagementPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleResetStaffPassword} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <form data-unsaved-form={resetPasswordGuard.formId} onSubmit={handleResetStaffPassword} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -2450,10 +2475,10 @@ export default function StaffManagementPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
+                onClick={() => resetPasswordGuard.requestClose(() => {
                   setStaffToResetPassword(null);
                   setResetPasswordValue('');
-                }}
+                })}
                 disabled={isResettingPassword}
                 className="h-9 px-4 text-xs font-medium cursor-pointer"
               >
@@ -2477,6 +2502,7 @@ export default function StaffManagementPage() {
               </Button>
             </div>
           </form>
+          {resetPasswordGuard.prompt}
         </DialogContent>
       </Dialog>
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Key, X } from 'lucide-react';
 import { AdminChangePasswordCard } from './AdminChangePasswordCard';
@@ -14,6 +14,12 @@ interface Props {
 
 export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName }: Props) {
   const [mounted, setMounted] = useState(false);
+  // Set by the card: asks Save / Discard / Keep editing when a password has been typed
+  const requestCloseRef = useRef<((close: () => void) => void) | null>(null);
+  const handleClose = useCallback(() => {
+    if (requestCloseRef.current) requestCloseRef.current(onClose);
+    else onClose();
+  }, [onClose]);
 
   useEffect(() => {
     setMounted(true);
@@ -23,7 +29,7 @@ export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
-        onClose();
+        handleClose();
       }
     };
     const previousOverflow = document.body.style.overflow;
@@ -37,7 +43,7 @@ export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName 
         document.body.style.overflow = previousOverflow;
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   if (!isOpen || !mounted) return null;
 
@@ -46,7 +52,7 @@ export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName 
       {/* Fullscreen Backdrop */}
       <div
         className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={handleClose}
         aria-hidden="true"
       />
 
@@ -75,7 +81,7 @@ export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName 
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
             aria-label="Close dialog"
           >
@@ -85,7 +91,7 @@ export function AdminChangePasswordModal({ isOpen, onClose, userEmail, userName 
 
         {/* Scrollable Body */}
         <div className="p-5 overflow-y-auto flex-1 [scrollbar-width:thin]">
-          <AdminChangePasswordCard onSuccess={onClose} isModal />
+          <AdminChangePasswordCard onSuccess={onClose} isModal requestCloseRef={requestCloseRef} />
         </div>
       </div>
     </div>,

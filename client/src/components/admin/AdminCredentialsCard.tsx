@@ -26,6 +26,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 
 export function AdminCredentialsCard() {
   const { user, updateUser } = useAdminAuthStore();
@@ -101,6 +102,24 @@ export function AdminCredentialsCard() {
     setNewOtpDigits(['', '', '', '']);
     setShowRecoveryDialog(false);
   };
+
+  // Block navigation away while an email / phone change is in progress
+  useUnsavedChanges({
+    label: activeEdit === 'phone' ? 'your phone number change' : 'your email change',
+    isDirty:
+      activeEdit !== null &&
+      Boolean(
+        newEmail.trim() ||
+          emailOtpStep === 'otp' ||
+          adminPassword ||
+          phoneChangeSessionId ||
+          newPhone.trim()
+      ),
+    disableSave: true,
+    onDiscard: () => {
+      void cancelEdit();
+    },
+  });
 
   const currentDisplayPhone = user?.phone || '';
 

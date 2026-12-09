@@ -5,6 +5,7 @@ import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminHeader } from '@/components/layout/AdminHeader';
 import { AdminGuard } from '@/components/auth/AdminGuard';
 import { RealtimeNotificationsProvider } from '@/components/providers/RealtimeNotificationsProvider';
+import { AdminNavigationGuard } from '@/components/admin/unsaved-changes';
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
@@ -33,6 +34,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     <AdminGuard>
       {/* Real-time SSE notification listener */}
       <RealtimeNotificationsProvider />
+      {/* Blocks navigation away from admin forms with unsaved changes */}
+      <AdminNavigationGuard />
       <div className="fixed inset-0 flex overflow-hidden bg-muted/20">
         <AdminSidebar />
         <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">

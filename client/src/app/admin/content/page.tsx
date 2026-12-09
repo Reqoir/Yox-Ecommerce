@@ -30,6 +30,7 @@ import {
   DEFAULT_HERO_CONFIG,
 } from '@/api/admin/content';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 
 import { useCategories } from '@/hooks/admin/useCategories';
@@ -43,6 +44,14 @@ export default function AdminContentPage() {
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
+
+  // Block sidebar/header navigation while banner edits are unpublished
+  const contentGuard = useUnsavedChanges({
+    label: 'the homepage banners',
+    active: !isLoading,
+    value: config,
+    onSave: () => handleSave(),
+  });
 
   useEffect(() => {
     const loadConfig = async () => {
@@ -161,6 +170,7 @@ export default function AdminContentPage() {
     setIsSaving(true);
     try {
       await contentApi.updateHeroBanners(config);
+      contentGuard.markClean();
       toast.success('Homepage banner content published successfully!');
     } catch (err: any) {
       console.error('Failed to save banner config:', err);

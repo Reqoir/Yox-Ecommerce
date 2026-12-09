@@ -67,6 +67,7 @@ import { ImageCropperModal } from '@/components/ui/image-cropper-modal';
 import { BarcodePreview } from '@/components/ui/barcode-preview';
 import { generateEan13Barcode } from '@/lib/barcode';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 
 type SizeVariant = {
   id: string;
@@ -194,6 +195,12 @@ export default function AdminProductPage() {
   };
 
   const [formData, setFormData] = useState(defaultForm);
+  const productFormGuard = useUnsavedChanges({
+    label: 'this product',
+    active: isAddOpen,
+    value: formData,
+    resetKey: editProduct?.id ?? 'new',
+  });
 
   // Auto-generate slug when product name changes unless manually customized
   const handleNameChange = (name: string) => {
@@ -1255,7 +1262,7 @@ export default function AdminProductPage() {
       </Dialog>
 
       {/* ADD / EDIT PRODUCT DIALOG WITH ALL TABS */}
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+      <Dialog open={isAddOpen} onOpenChange={productFormGuard.guardOpenChange(setIsAddOpen)}>
         <DialogContent className="sm:max-w-[950px] max-h-[92vh] flex flex-col p-0 overflow-hidden gap-0">
           <DialogHeader className="px-6 pt-5 pb-2 shrink-0">
             <DialogTitle className="text-xl font-bold">{editProduct ? 'Edit Product' : 'Add New Product'}</DialogTitle>
@@ -1264,7 +1271,7 @@ export default function AdminProductPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <form data-unsaved-form={productFormGuard.formId} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="px-6 border-b flex flex-wrap gap-2 shrink-0 bg-muted/10">
                 <TabsList className="w-full justify-start rounded-none border-b-0 bg-transparent p-0 overflow-x-auto">
@@ -2429,7 +2436,7 @@ export default function AdminProductPage() {
                   {formData.colorGroups.length} Color(s) &bull; {formData.colorGroups.reduce((acc, g) => acc + g.sizes.length, 0)} Size Variant(s)
                 </div>
                 <div className="flex items-center gap-3">
-                  <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)}>
+                  <Button type="button" variant="outline" onClick={() => productFormGuard.requestClose(() => setIsAddOpen(false))}>
                     Cancel
                   </Button>
                   <Button type="submit" disabled={isCreating || isUpdating} className="gap-2 shadow-sm">
@@ -2443,6 +2450,7 @@ export default function AdminProductPage() {
               </div>
             </Tabs>
           </form>
+          {productFormGuard.prompt}
         </DialogContent>
       </Dialog>
 

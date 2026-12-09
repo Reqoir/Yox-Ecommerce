@@ -21,6 +21,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 import { authApi } from '@/api/auth';
 import { useAdminAuthStore } from '@/store/useAdminAuthStore';
 import { useMsg91Otp } from '@/hooks/useMsg91Otp';
@@ -30,9 +31,11 @@ interface Props {
   onSuccess?: () => void;
   className?: string;
   isModal?: boolean;
+  /** Filled with a guarded close function so a parent modal can ask before discarding typed passwords. */
+  requestCloseRef?: React.MutableRefObject<((close: () => void) => void) | null>;
 }
 
-export function AdminChangePasswordCard({ onSuccess, className = '', isModal = false }: Props) {
+export function AdminChangePasswordCard({ onSuccess, className = '', isModal = false, requestCloseRef }: Props) {
   const { user } = useAdminAuthStore();
   const { sendOtp, retryOtp, verifyOtp, isLoading: isOtpLoading } = useMsg91Otp();
 
@@ -53,6 +56,20 @@ export function AdminChangePasswordCard({ onSuccess, className = '', isModal = f
   // Forgot password email reset flow
   const [forgotEmail, setForgotEmail] = useState(user?.email || '');
   const [forgotEmailSent, setForgotEmailSent] = useState(false);
+
+  // Block navigation / closing while a new password has been typed but not saved
+  const passwordGuard = useUnsavedChanges({
+    label: 'your password',
+    isDirty: !isForgotMode && Boolean(currentPassword || newPassword || confirmPassword),
+  });
+  const { requestClose: requestGuardedClose } = passwordGuard;
+  useEffect(() => {
+    if (!requestCloseRef) return;
+    requestCloseRef.current = requestGuardedClose;
+    return () => {
+      requestCloseRef.current = null;
+    };
+  }, [requestCloseRef, requestGuardedClose]);
 
   // Update email if user changes
   useEffect(() => {
@@ -348,7 +365,7 @@ export function AdminChangePasswordCard({ onSuccess, className = '', isModal = f
   // RENDER: Standard Password Change Mode
   // ===================================================================
   return (
-    <form onSubmit={handleSubmit} className={`space-y-5 ${className}`}>
+    <form data-unsaved-form={passwordGuard.formId} onSubmit={handleSubmit} className={`space-y-5 ${className}`}>
       {errorMsg && (
         <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs animate-in fade-in-50">
           <AlertCircle size={16} className="shrink-0 mt-0.5" />
@@ -561,6 +578,7 @@ export function AdminChangePasswordCard({ onSuccess, className = '', isModal = f
           )}
         </Button>
       </div>
+      {passwordGuard.prompt}
     </form>
   );
 }

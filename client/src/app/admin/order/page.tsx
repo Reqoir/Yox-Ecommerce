@@ -60,6 +60,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Pagination } from '@/components/ui/pagination';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 import { useReasonDialog } from '@/components/ui/confirm-dialog';
 import {
   ReturnDetailsDialog,
@@ -225,6 +226,37 @@ function AdminOrdersContent() {
   const [orderRefundAmount, setOrderRefundAmount] = useState(0);
   const [orderRefundTxnId, setOrderRefundTxnId] = useState('');
   const [isRefundingOrder, setIsRefundingOrder] = useState(false);
+
+  // Unsaved-changes guards for the action dialogs
+  const shippingGuard = useUnsavedChanges({
+    label: 'the shipment details',
+    active: !!shippingOrder,
+    value: { trackingNumber, deliveryPartner },
+    resetKey: shippingOrder?.id,
+    onSave: () => handleConfirmShipment(),
+  });
+  const pickupGuard = useUnsavedChanges({
+    label: 'the return pickup schedule',
+    active: !!schedulingReturn,
+    value: { pickupDateInput, pickupTimeSlotInput, pickupAgentNameInput, pickupAgentPhoneInput },
+    resetKey: schedulingReturn?.id,
+    onSave: () => handleConfirmSchedulePickup(),
+  });
+  // Refunds move money, so the prompt only offers "Keep editing" / "Discard" for them.
+  const returnRefundGuard = useUnsavedChanges({
+    label: 'this refund',
+    active: !!refundingReturn,
+    value: { refundAmountInput, refundMethodInput, refundTxnIdInput },
+    resetKey: refundingReturn?.id,
+    disableSave: true,
+  });
+  const orderRefundGuard = useUnsavedChanges({
+    label: 'this refund',
+    active: !!refundingOrder,
+    value: { orderRefundAmount, orderRefundTxnId },
+    resetKey: refundingOrder?.id,
+    disableSave: true,
+  });
 
   // Orders Pagination
   const [orderPage, setOrderPage] = useState(1);
@@ -3245,7 +3277,7 @@ function AdminOrdersContent() {
       {/* ========================================================================= */}
       {/* SHIPMENT TRACKING MODAL */}
       {/* ========================================================================= */}
-      <Dialog open={!!shippingOrder} onOpenChange={(val) => !val && setShippingOrder(null)}>
+      <Dialog open={!!shippingOrder} onOpenChange={shippingGuard.guardOpenChange((val: boolean) => { if (!val) setShippingOrder(null); })}>
         <DialogContent className="sm:max-w-md max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -3285,7 +3317,7 @@ function AdminOrdersContent() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setShippingOrder(null)}>
+            <Button variant="outline" size="sm" onClick={() => shippingGuard.requestClose(() => setShippingOrder(null))}>
               Cancel
             </Button>
             <Button
@@ -3297,6 +3329,7 @@ function AdminOrdersContent() {
               {isUpdating ? 'Saving...' : 'Confirm & Mark Shipped'}
             </Button>
           </DialogFooter>
+          {shippingGuard.prompt}
         </DialogContent>
       </Dialog>
 
@@ -3340,7 +3373,7 @@ function AdminOrdersContent() {
       {/* ========================================================================= */}
       {/* SCHEDULE RETURN PICKUP MODAL */}
       {/* ========================================================================= */}
-      <Dialog open={!!schedulingReturn} onOpenChange={(val) => !val && setSchedulingReturn(null)}>
+      <Dialog open={!!schedulingReturn} onOpenChange={pickupGuard.guardOpenChange((val: boolean) => { if (!val) setSchedulingReturn(null); })}>
         <DialogContent className="sm:max-w-md max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -3412,7 +3445,7 @@ function AdminOrdersContent() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setSchedulingReturn(null)}>
+            <Button variant="outline" size="sm" onClick={() => pickupGuard.requestClose(() => setSchedulingReturn(null))}>
               Cancel
             </Button>
             <Button
@@ -3424,13 +3457,14 @@ function AdminOrdersContent() {
               {isUpdating ? 'Scheduling...' : 'Save & Assign Pickup'}
             </Button>
           </DialogFooter>
+          {pickupGuard.prompt}
         </DialogContent>
       </Dialog>
 
       {/* ========================================================================= */}
       {/* PROCESS REFUND MODAL */}
       {/* ========================================================================= */}
-      <Dialog open={!!refundingReturn} onOpenChange={(val) => !val && setRefundingReturn(null)}>
+      <Dialog open={!!refundingReturn} onOpenChange={returnRefundGuard.guardOpenChange((val: boolean) => { if (!val) setRefundingReturn(null); })}>
         <DialogContent className="sm:max-w-md max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -3510,7 +3544,7 @@ function AdminOrdersContent() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setRefundingReturn(null)}>
+            <Button variant="outline" size="sm" onClick={() => returnRefundGuard.requestClose(() => setRefundingReturn(null))}>
               Cancel
             </Button>
             <Button
@@ -3522,13 +3556,14 @@ function AdminOrdersContent() {
               {isUpdating ? 'Processing...' : 'Confirm & Complete Refund'}
             </Button>
           </DialogFooter>
+          {returnRefundGuard.prompt}
         </DialogContent>
       </Dialog>
 
       {/* ========================================================================= */}
       {/* PROCESS CANCELLED ORDER REFUND MODAL */}
       {/* ========================================================================= */}
-      <Dialog open={!!refundingOrder} onOpenChange={(val) => !val && setRefundingOrder(null)}>
+      <Dialog open={!!refundingOrder} onOpenChange={orderRefundGuard.guardOpenChange((val: boolean) => { if (!val) setRefundingOrder(null); })}>
         <DialogContent className="sm:max-w-lg max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -3625,7 +3660,7 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
           </div>
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setRefundingOrder(null)}>
+            <Button variant="outline" size="sm" onClick={() => orderRefundGuard.requestClose(() => setRefundingOrder(null))}>
               Cancel
             </Button>
             <Button
@@ -3637,6 +3672,7 @@ Bank: ${refundingOrder.cancellationBankDetails?.bankName || 'N/A'}`;
               {isRefundingOrder ? 'Processing...' : isOnlinePaidOrder(refundingOrder) ? 'Refund via Razorpay' : 'Confirm Bank Transfer Refund'}
             </Button>
           </DialogFooter>
+          {orderRefundGuard.prompt}
         </DialogContent>
       </Dialog>
 

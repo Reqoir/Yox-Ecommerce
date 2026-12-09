@@ -35,6 +35,7 @@ import { Notification } from '@/api/admin/notifications';
 import { authApi } from '@/api/auth';
 import { toast } from 'sonner';
 import { AdminChangePasswordModal } from '@/components/admin/AdminChangePasswordModal';
+import { guardNavigation } from '@/components/admin/unsaved-changes';
 
 const PAGE_TITLES: Record<string, string> = {
   '/admin': 'Dashboard',
@@ -121,7 +122,10 @@ export function AdminHeader() {
     };
   }, [isOpen, isProfileOpen]);
 
-  const handleLogout = async () => {
+  // Ask before logging out when an admin form has unsaved changes
+  const handleLogout = () => guardNavigation(() => void performLogout());
+
+  const performLogout = async () => {
     try {
       await authApi.logout();
       logoutUser();
@@ -138,6 +142,11 @@ export function AdminHeader() {
   const handleItemClick = (n: Notification) => {
     if (!n.isRead) markRead(n.id);
     setIsOpen(false);
+    // Notification links navigate programmatically, so guard unsaved admin forms here too
+    guardNavigation(() => openNotificationTarget(n));
+  };
+
+  const openNotificationTarget = (n: Notification) => {
     let meta = n.metadata as any;
     if (typeof meta === 'string') {
       try {

@@ -61,6 +61,7 @@ import {
 } from '@/components/ui/select';
 import { ImageCropperModal } from '@/components/ui/image-cropper-modal';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 
 export default function AdminCategoryPage() {
   const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
@@ -97,6 +98,12 @@ export default function AdminCategoryPage() {
   };
 
   const [formData, setFormData] = useState(defaultForm);
+  const formGuard = useUnsavedChanges({
+    label: 'this category',
+    active: isAddOpen,
+    value: formData,
+    resetKey: editCategory?.id ?? 'new',
+  });
 
   // Slug generator helper
   const generateSlug = (text: string): string => {
@@ -552,7 +559,7 @@ export default function AdminCategoryPage() {
       />
 
       {/* Add / Edit Category Dialog */}
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+      <Dialog open={isAddOpen} onOpenChange={formGuard.guardOpenChange(setIsAddOpen)}>
         <DialogContent className="sm:max-w-[650px] p-0 overflow-hidden flex flex-col max-h-[92vh]">
           {/* Header */}
           <DialogHeader className="px-6 pt-6 pb-3 border-b shrink-0">
@@ -567,7 +574,7 @@ export default function AdminCategoryPage() {
           </DialogHeader>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <form data-unsaved-form={formGuard.formId} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0">
               <div className="px-6 border-b shrink-0 bg-muted/20 overflow-x-auto">
                 <TabsList className="w-max min-w-full justify-start rounded-none border-b-0 bg-transparent p-0 gap-4 sm:gap-6">
@@ -956,7 +963,7 @@ export default function AdminCategoryPage() {
 
             {/* Sticky Dialog Footer */}
             <div className="flex justify-end gap-3 px-6 py-4 border-t bg-muted/20 shrink-0 mt-auto">
-              <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => formGuard.requestClose(() => setIsAddOpen(false))}>
                 Cancel
               </Button>
               <Button
@@ -976,6 +983,7 @@ export default function AdminCategoryPage() {
               </Button>
             </div>
           </form>
+          {formGuard.prompt}
         </DialogContent>
       </Dialog>
 

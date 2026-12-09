@@ -22,6 +22,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useUnsavedChanges } from '@/components/admin/unsaved-changes';
 import {
   settingsApi,
   Warehouse,
@@ -113,6 +114,15 @@ export function WarehouseManager({ onWarehouseMutated }: WarehouseManagerProps) 
   const [form, setForm] = useState<WarehouseInput>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [savingModal, setSavingModal] = useState(false);
+
+  // Unsaved-changes guard for the create / edit warehouse modal
+  const warehouseFormGuard = useUnsavedChanges({
+    label: 'this warehouse',
+    active: modalOpen,
+    value: form,
+    resetKey: editingWarehouse?.id ?? 'new',
+  });
+  const closeWarehouseModal = () => warehouseFormGuard.requestClose(() => setModalOpen(false));
 
   const loadWarehouses = useCallback(async () => {
     try {
@@ -537,7 +547,7 @@ export function WarehouseManager({ onWarehouseMutated }: WarehouseManagerProps) 
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeWarehouseModal}
                 className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
                 aria-label="Close warehouse modal"
               >
@@ -545,7 +555,7 @@ export function WarehouseManager({ onWarehouseMutated }: WarehouseManagerProps) 
               </button>
             </div>
 
-            <form onSubmit={handleSubmitModal} className="p-5 space-y-5">
+            <form data-unsaved-form={warehouseFormGuard.formId} onSubmit={handleSubmitModal} className="p-5 space-y-5">
               {/* General */}
               <div className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">General</h4>
@@ -747,7 +757,7 @@ export function WarehouseManager({ onWarehouseMutated }: WarehouseManagerProps) 
               <div className="border-t pt-4 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeWarehouseModal}
                   disabled={savingModal}
                   className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-muted cursor-pointer"
                 >
@@ -764,6 +774,7 @@ export function WarehouseManager({ onWarehouseMutated }: WarehouseManagerProps) 
               </div>
             </form>
           </div>
+          {warehouseFormGuard.prompt}
         </div>
       )}
     </>
