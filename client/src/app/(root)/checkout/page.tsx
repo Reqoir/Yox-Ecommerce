@@ -7,13 +7,11 @@ import { AddressSection } from '@/components/features/checkout/address-section';
 import { PaymentSection } from '@/components/features/checkout/payment-section';
 import { OrderItemsReview } from '@/components/features/checkout/order-items-review';
 import { CheckoutSummaryPanel } from '@/components/features/checkout/checkout-summary-panel';
-import { OrderSuccessModal } from '@/components/features/checkout/order-success-modal';
 import { useCartStore } from '@/store/useCartStore';
 import { useCheckoutStore } from '@/store/useCheckoutStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useStoreSettingsStore } from '@/store/useStoreSettingsStore';
-import { ShieldCheck, ArrowLeft, Loader2, Wrench, AlertTriangle, Zap, ShoppingBag } from 'lucide-react';
-import { toast } from 'sonner';
+import { ShieldCheck, Loader2, Wrench, AlertTriangle, ShoppingBag } from 'lucide-react';
 
 function CheckoutContent() {
   const router = useRouter();
@@ -67,7 +65,7 @@ function CheckoutContent() {
     }
   }, [mounted, isAuthenticated, isDirectCheckout, setDirectBuyCheckoutReached]);
 
-  const userRole = (user as any)?.role || user?.roleId || '';
+  const userRole = user?.role || user?.roleId || '';
   const userRoleUpper = typeof userRole === 'string' ? userRole.toUpperCase() : '';
   const isAdmin = userRoleUpper.includes('ADMIN') || (user?.permissions || []).includes('*');
   const isMaintenance = Boolean(config.maintenanceMode);

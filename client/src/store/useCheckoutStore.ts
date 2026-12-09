@@ -56,7 +56,7 @@ interface CheckoutState {
 
 export const useCheckoutStore = create<CheckoutState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       addresses: [],
       selectedAddressId: null,
       paymentMethod: 'RAZORPAY',

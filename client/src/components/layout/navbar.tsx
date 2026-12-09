@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useFavouritesStore } from '@/store/useFavouritesStore';
 import { matchesProductSearch } from '@/lib/search';
-import { toast } from 'sonner';
-import { Heart, Search, Menu, X, ArrowRight, LogOut, ChevronDown, Shield, User, Package, MapPin, Settings } from 'lucide-react';
+import { Heart, Search, X, ArrowRight, LogOut, User, Package, MapPin, Settings } from 'lucide-react';
 import { IoPersonOutline } from "react-icons/io5";
 import { BsHandbag } from "react-icons/bs";
 import { useProductFilters } from '@/hooks/useProductFilters';
@@ -16,6 +15,8 @@ import { useCartStore } from '@/store/useCartStore';
 import { authApi } from '@/api/auth';
 import { Sheet, SheetContent, SheetTrigger, SheetClose, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
+const SEARCH_VARIABLES = ["FORMAL SHIRTS", "POLO SHIRTS", "BLACK SHIRTS"];
+
 export function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
@@ -24,9 +25,22 @@ export function Navbar() {
   const logoutUserStore = useAuthStore((state) => state.logoutUser);
   const cartCount = useCartStore((state) => state.getItemCount());
   const favouritesCount = useFavouritesStore((state) => state.items.length);
-  const [mounted, setMounted] = useState(false);
+  // SSR-safe "mounted" flag: must read false on the server and during the first
+  // client render (to match SSR markup), then true after. useSyncExternalStore's
+  // getServerSnapshot/getSnapshot split gives this for free, with no state update
+  // inside an effect (and so no risk of a visible one-render flash on hydration).
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const [inputValue, setInputValue] = useState(searchQuery);
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
+    setInputValue(searchQuery);
+  }
   const [isFocused, setIsFocused] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
@@ -35,12 +49,7 @@ export function Navbar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   // Typing animation for search placeholder
-  const searchVariables = ["FORMAL SHIRTS", "POLO SHIRTS", "BLACK SHIRTS"];
   const [variableText, setVariableText] = useState("");
   const [variableIndex, setVariableIndex] = useState(0);
   const [isTyping, setIsTyping] = useState(true);
@@ -50,9 +59,9 @@ export function Navbar() {
     let typingTimeout: NodeJS.Timeout;
 
     if (isTyping) {
-      if (charIndex < searchVariables[variableIndex].length) {
+      if (charIndex < SEARCH_VARIABLES[variableIndex].length) {
         typingTimeout = setTimeout(() => {
-          setVariableText((prev) => prev + searchVariables[variableIndex][charIndex]);
+          setVariableText((prev) => prev + SEARCH_VARIABLES[variableIndex][charIndex]);
           setCharIndex(charIndex + 1);
         }, 80); // typing speed
       } else {
@@ -67,18 +76,15 @@ export function Navbar() {
           setCharIndex(charIndex - 1);
         }, 40); // backspace speed
       } else {
-        setIsTyping(true);
-        setVariableIndex((prev) => (prev + 1) % searchVariables.length);
+        typingTimeout = setTimeout(() => {
+          setIsTyping(true);
+          setVariableIndex((prev) => (prev + 1) % SEARCH_VARIABLES.length);
+        }, 0);
       }
     }
 
     return () => clearTimeout(typingTimeout);
-  }, [charIndex, isTyping, variableIndex, searchVariables]);
-
-
-  useEffect(() => {
-    setInputValue(searchQuery);
-  }, [searchQuery]);
+  }, [charIndex, isTyping, variableIndex]);
 
   useEffect(() => {
     if (user) {
