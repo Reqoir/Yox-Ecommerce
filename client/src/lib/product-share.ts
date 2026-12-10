@@ -1,11 +1,26 @@
 import type { BackendProduct } from '@/lib/api/products';
 
+export function getServerApiBases(): string[] {
+  const candidates = [
+    process.env.INTERNAL_API_URL,
+    process.env.NEXT_PUBLIC_API_URL,
+    'https://api.yoxfashion.com/api/v1',
+    'http://localhost:5001/api/v1',
+  ];
+  const seen = new Set<string>();
+  const bases: string[] = [];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const base = candidate.replace(/\/$/, '');
+    if (seen.has(base)) continue;
+    seen.add(base);
+    bases.push(base);
+  }
+  return bases;
+}
+
 export function getServerApiBase(): string {
-  return (
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:5001/api/v1'
-  ).replace(/\/$/, '');
+  return getServerApiBases()[0];
 }
 
 export function getSiteUrl(): string {
@@ -27,24 +42,25 @@ export async function getServerProduct(rawId: string): Promise<BackendProduct | 
   const decodedId = decodeURIComponent(rawId || '').trim();
   if (!decodedId) return null;
 
-  const apiBase = getServerApiBase();
-  const candidates = decodedId.includes('__')
+  const idCandidates = decodedId.includes('__')
     ? [decodedId, decodedId.split('__')[0]]
     : [decodedId];
 
-  for (const candidate of candidates) {
-    try {
-      const res = await fetch(`${apiBase}/products/${encodeURIComponent(candidate)}`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!res.ok) continue;
-      const json = await res.json();
-      if (json?.data) {
-        return json.data as BackendProduct;
+  for (const apiBase of getServerApiBases()) {
+    for (const candidate of idCandidates) {
+      try {
+        const res = await fetch(`${apiBase}/products/${encodeURIComponent(candidate)}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (json?.data) {
+          return json.data as BackendProduct;
+        }
+      } catch {
+        // Try the next API address. The storefront still loads the product in the browser.
       }
-    } catch {
-      // Fall back to client-side fetch if SSR request fails
     }
   }
 
@@ -75,6 +91,13 @@ export function resolveShareImage(
 
   const defaultVariant = variants.find((variant) => variant.isDefault && variant.images?.length) || variants.find((variant) => variant.images?.length);
   return toAbsoluteUrl(defaultVariant?.images?.[0], siteUrl);
+}
+
+export function shareImageType(url: string): string {
+  if (/\.png($|\?)/i.test(url)) return 'image/png';
+  if (/\.webp($|\?)/i.test(url)) return 'image/webp';
+  if (/\.gif($|\?)/i.test(url)) return 'image/gif';
+  return 'image/jpeg';
 }
 
 export function shareImagePath(id: string, color?: string): string {

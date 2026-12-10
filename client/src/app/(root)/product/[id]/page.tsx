@@ -1,7 +1,22 @@
 import { cache, Suspense } from 'react';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { ProductDetailClient } from './product-detail-client';
-import { getServerProduct, getSiteUrl, shareImagePath } from '@/lib/product-share';
+import { getServerProduct, getSiteUrl, resolveShareImage, shareImageType } from '@/lib/product-share';
+
+async function resolveSiteUrl(): Promise<string> {
+  try {
+    const headerList = await headers();
+    const host = (headerList.get('x-forwarded-host') || headerList.get('host') || '').split(',')[0].trim();
+    if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+      const proto = (headerList.get('x-forwarded-proto') || 'https').split(',')[0].trim();
+      return `${proto}://${host}`;
+    }
+  } catch {
+    // Metadata can still use the configured public site address.
+  }
+  return getSiteUrl() === 'https://yoxfashion.in' ? 'https://yoxfashion.com' : getSiteUrl();
+}
 
 const getProduct = cache(getServerProduct);
 
@@ -23,18 +38,18 @@ export async function generateMetadata({
     };
   }
 
-  const siteUrl = getSiteUrl();
+  const siteUrl = await resolveSiteUrl();
+  const color = resolvedSearch?.color?.trim();
   const title = product.seoTitle?.trim() || `${product.name} | YOX Apparel`;
   const description =
     product.seoDescription?.trim() ||
     product.shortDescription?.trim() ||
     product.description?.trim() ||
     `Shop ${product.name} online at YOX.`;
-  const shareImage = new URL(
-    shareImagePath(product.slug || id, resolvedSearch?.color),
-    siteUrl,
-  ).toString();
-  const canonicalUrl = `${siteUrl}/product/${encodeURIComponent(product.slug || id)}`;
+  const shareImage = resolveShareImage(product, color, siteUrl);
+  const canonicalUrl = `${siteUrl}/product/${encodeURIComponent(product.slug || id)}${
+    color ? `?color=${encodeURIComponent(color)}` : ''
+  }`;
 
   return {
     title: { absolute: title },
@@ -53,10 +68,11 @@ export async function generateMetadata({
             images: [
               {
                 url: shareImage,
-                alt: product.name,
-                width: 1000,
-                height: 1000,
-                type: 'image/jpeg',
+                secureUrl: shareImage,
+                alt: color ? `${product.name} — ${color}` : product.name,
+                width: 1200,
+                height: 1600,
+                type: shareImageType(shareImage),
               },
             ],
           }
