@@ -41,6 +41,14 @@ export const resetPasswordPhoneConfirmSchema = z.object({
     ),
 });
 
+export const adminResetPasswordVerifySchema = z.object({
+  phone: z.string().min(10, 'Valid mobile number is required').max(20),
+  verificationToken: z.string().min(1, 'Mobile verification token is required'),
+  email: z.string().email('Invalid work email').optional(),
+});
+
+export const adminResetPasswordConfirmSchema = resetPasswordPhoneConfirmSchema;
+
 
 export const registerSchema = z
   .object({

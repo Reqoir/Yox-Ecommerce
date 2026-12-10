@@ -20,6 +20,8 @@ import { ForgotPasswordUseCase } from '../../application/use-cases/forgot-passwo
 import { ResetPasswordUseCase } from '../../application/use-cases/reset-password.use-case';
 import { ResetPasswordPhoneVerifyUseCase } from '../../application/use-cases/reset-password-phone-verify.use-case';
 import { ResetPasswordPhoneConfirmUseCase } from '../../application/use-cases/reset-password-phone-confirm.use-case';
+import { AdminResetPasswordVerifyUseCase } from '../../application/use-cases/admin-reset-password-verify.use-case';
+import { AdminResetPasswordConfirmUseCase } from '../../application/use-cases/admin-reset-password-confirm.use-case';
 import { ChangePasswordUseCase } from '../../application/use-cases/change-password.use-case';
 import { RoleRepository } from '../../../roles/infrastructure/repositories/role.repository';
 import { requireAuth } from '../../../../presentation/http/middleware/require-auth.middleware';
@@ -43,7 +45,9 @@ const forgotPasswordUseCase = new ForgotPasswordUseCase(userRepository);
 const resetPasswordUseCase = new ResetPasswordUseCase(userRepository);
 const resetPasswordPhoneVerifyUseCase = new ResetPasswordPhoneVerifyUseCase(userRepository, roleRepository);
 const resetPasswordPhoneConfirmUseCase = new ResetPasswordPhoneConfirmUseCase(userRepository, roleRepository);
-const changePasswordUseCase = new ChangePasswordUseCase(userRepository);
+const adminResetPasswordVerifyUseCase = new AdminResetPasswordVerifyUseCase(userRepository, roleRepository);
+const adminResetPasswordConfirmUseCase = new AdminResetPasswordConfirmUseCase(userRepository, roleRepository);
+const changePasswordUseCase = new ChangePasswordUseCase(userRepository, roleRepository);
 
 // 3. Controllers (Presentation)
 const authController = new AuthController(
@@ -57,7 +61,9 @@ const authController = new AuthController(
   resetPasswordUseCase,
   resetPasswordPhoneVerifyUseCase,
   resetPasswordPhoneConfirmUseCase,
-  changePasswordUseCase
+  changePasswordUseCase,
+  adminResetPasswordVerifyUseCase,
+  adminResetPasswordConfirmUseCase
 );
 // ----------------------------------
 
@@ -68,10 +74,10 @@ router.post('/login', authLimiter, authController.login);
 router.post('/login-phone', authLimiter, authController.loginWithPhone);
 router.post('/login-phone-select', authLimiter, authController.selectPhoneAccount);
 router.post('/refresh', authController.refreshToken);
-router.post('/forgot-password', authLimiter, authController.forgotPassword);
-router.post('/reset-password', authLimiter, authController.resetPassword);
 router.post('/reset-password-phone-verify', authLimiter, authController.resetPasswordPhoneVerify);
 router.post('/reset-password-phone-confirm', authLimiter, authController.resetPasswordPhoneConfirm);
+router.post('/admin/forgot-password/verify-otp', authLimiter, authController.adminResetPasswordVerify);
+router.post('/admin/forgot-password/confirm', authLimiter, authController.adminResetPasswordConfirm);
 router.post('/change-password', requireAuth, authLimiter, authController.changePassword);
 router.post('/logout', authController.logout);
 router.get('/me', requireAuth, authController.getMe);

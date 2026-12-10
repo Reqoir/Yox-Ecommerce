@@ -21,6 +21,8 @@ import { ForgotPasswordUseCase } from '../../application/use-cases/forgot-passwo
 import { ResetPasswordUseCase } from '../../application/use-cases/reset-password.use-case';
 import { ResetPasswordPhoneVerifyUseCase } from '../../application/use-cases/reset-password-phone-verify.use-case';
 import { ResetPasswordPhoneConfirmUseCase } from '../../application/use-cases/reset-password-phone-confirm.use-case';
+import { AdminResetPasswordVerifyUseCase } from '../../application/use-cases/admin-reset-password-verify.use-case';
+import { AdminResetPasswordConfirmUseCase } from '../../application/use-cases/admin-reset-password-confirm.use-case';
 import { ChangePasswordUseCase } from '../../application/use-cases/change-password.use-case';
 import {
   loginSchema,
@@ -30,6 +32,8 @@ import {
   resetPasswordSchema,
   resetPasswordPhoneVerifySchema,
   resetPasswordPhoneConfirmSchema,
+  adminResetPasswordVerifySchema,
+  adminResetPasswordConfirmSchema,
   changePasswordSchema,
 } from '../validators/auth.validator';
 import {
@@ -56,7 +60,9 @@ export class AuthController {
     private readonly resetPasswordUseCase: ResetPasswordUseCase,
     private readonly resetPasswordPhoneVerifyUseCase: ResetPasswordPhoneVerifyUseCase,
     private readonly resetPasswordPhoneConfirmUseCase: ResetPasswordPhoneConfirmUseCase,
-    private readonly changePasswordUseCase: ChangePasswordUseCase
+    private readonly changePasswordUseCase: ChangePasswordUseCase,
+    private readonly adminResetPasswordVerifyUseCase?: AdminResetPasswordVerifyUseCase,
+    private readonly adminResetPasswordConfirmUseCase?: AdminResetPasswordConfirmUseCase
   ) {}
 
   /**
@@ -285,6 +291,42 @@ export class AuthController {
   };
 
   /**
+   * POST /api/v1/auth/admin/forgot-password/verify-otp
+   * Verifies Admin / Staff registered mobile OTP and returns candidate accounts.
+   */
+  public adminResetPasswordVerify = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!this.adminResetPasswordVerifyUseCase) {
+        throw ApiError.internal('Admin OTP password reset is not configured');
+      }
+      const validBody = validateRequest(req, adminResetPasswordVerifySchema, 'body');
+      const result = await this.adminResetPasswordVerifyUseCase.execute(validBody);
+
+      ApiResponse.success(res, result, 'Mobile OTP verified successfully', HttpStatus.OK);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
+   * POST /api/v1/auth/admin/forgot-password/confirm
+   * Finalizes Admin / Staff password reset using verified mobile OTP session token.
+   */
+  public adminResetPasswordConfirm = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!this.adminResetPasswordConfirmUseCase) {
+        throw ApiError.internal('Admin OTP password reset is not configured');
+      }
+      const validBody = validateRequest(req, adminResetPasswordConfirmSchema, 'body');
+      const result = await this.adminResetPasswordConfirmUseCase.execute(validBody);
+
+      ApiResponse.success(res, null, result.message, HttpStatus.OK);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
    * POST /api/v1/auth/change-password
    * Authenticated user changes their own password.
    */
@@ -297,6 +339,10 @@ export class AuthController {
 
       const validBody = validateRequest(req, changePasswordSchema, 'body');
       const result = await this.changePasswordUseCase.execute(userId, validBody);
+
+      // Re-issue auth cookies with the new tokenVersion so this session remains active
+      // while all other devices/tokens are revoked.
+      setAuthCookies(res, result.accessToken, result.refreshToken, getAuthScope(req));
 
       ApiResponse.success(res, null, result.message, HttpStatus.OK);
     } catch (error) {

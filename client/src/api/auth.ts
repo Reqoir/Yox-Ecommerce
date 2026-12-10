@@ -74,7 +74,28 @@ export interface ResetPasswordPhoneVerifyResponse {
   user?: CandidateAccount;
 }
 
-export interface ResetPasswordPhoneConfirmData {
+export interface AdminCandidateAccount {
+  id: string;
+  fullName: string;
+  maskedEmail: string;
+  roleName?: string;
+  createdAt?: string;
+}
+
+export interface AdminResetPasswordVerifyData {
+  phone: string;
+  verificationToken: string;
+  email?: string;
+}
+
+export interface AdminResetPasswordVerifyResponse {
+  multipleAccounts: boolean;
+  resetToken: string;
+  accounts?: AdminCandidateAccount[];
+  user?: AdminCandidateAccount;
+}
+
+export interface AdminResetPasswordConfirmData {
   resetToken: string;
   userId: string;
   newPassword: string;
@@ -111,23 +132,23 @@ export const authApi = {
     return response.data.data.user;
   },
 
-  forgotPassword: async (email: string): Promise<{ message: string }> => {
-    const response = await apiClient.post<{ message: string }>('/auth/forgot-password', { email });
-    return response.data;
-  },
-
-  resetPassword: async (password: string, token: string): Promise<{ message: string }> => {
-    const response = await apiClient.post<{ message: string }>('/auth/reset-password', { password, token });
-    return response.data;
-  },
-
-  verifyResetPasswordPhone: async (data: ResetPasswordPhoneVerifyData): Promise<ResetPasswordPhoneVerifyResponse> => {
-    const response = await apiClient.post<{ data: ResetPasswordPhoneVerifyResponse }>('/auth/reset-password-phone-verify', data);
+  verifyAdminForgotPasswordOtp: async (
+    data: AdminResetPasswordVerifyData
+  ): Promise<AdminResetPasswordVerifyResponse> => {
+    const response = await apiClient.post<{ data: AdminResetPasswordVerifyResponse }>(
+      '/auth/admin/forgot-password/verify-otp',
+      data
+    );
     return response.data.data;
   },
 
-  confirmResetPasswordPhone: async (data: ResetPasswordPhoneConfirmData): Promise<{ message: string }> => {
-    const response = await apiClient.post<{ message: string }>('/auth/reset-password-phone-confirm', data);
+  confirmAdminForgotPassword: async (
+    data: AdminResetPasswordConfirmData
+  ): Promise<{ message: string }> => {
+    const response = await apiClient.post<{ message: string }>(
+      '/auth/admin/forgot-password/confirm',
+      data
+    );
     return response.data;
   },
 

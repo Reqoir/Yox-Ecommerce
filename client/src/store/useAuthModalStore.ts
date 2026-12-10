@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type AuthModalMode = 'login' | 'register' | 'forgot-password';
+export type AuthModalMode = 'login' | 'register';
 
 interface AuthModalState {
   isOpen: boolean;

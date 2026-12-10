@@ -33,7 +33,20 @@ export class ResetPasswordPhoneConfirmUseCase {
       throw ApiError.badRequest('Password must be between 8 and 128 characters.');
     }
 
-    // 1. Verify reset token (short-lived 15m JWT_RESET_SECRET)
+    // 1. Validate Redis readiness up front (fail closed in production if Redis is unavailable)
+    const redis = (() => {
+      try {
+        return getRedisClient();
+      } catch {
+        return null;
+      }
+    })();
+    const isRedisReady = Boolean(redis && redis.status === 'ready');
+    if (!isRedisReady && env.NODE_ENV === 'production') {
+      throw ApiError.internal('Unable to validate password reset session at this time. Please try again.');
+    }
+
+    // 2. Verify reset token (short-lived 15m JWT_RESET_SECRET)
     let payload: any;
     try {
       payload = verifyResetToken(data.resetToken);
@@ -45,30 +58,20 @@ export class ResetPasswordPhoneConfirmUseCase {
       throw ApiError.unauthorized('Invalid password reset session. Please try again.');
     }
 
-    // Enforce single-use reset token consumption (fail closed in production if Redis is unavailable)
-    try {
-      const redis = getRedisClient();
-      if (redis && redis.status === 'ready') {
-        const consumed = await redis.del(`pwd_reset_phone:${payload.jti}`);
-        if (consumed === 0) {
-          throw ApiError.unauthorized('This password reset link has already been used or expired.');
-        }
-      } else if (env.NODE_ENV === 'production') {
-        throw ApiError.internal('Unable to validate password reset session at this time. Please try again.');
-      }
-    } catch (err: any) {
-      if (err instanceof ApiError) throw err;
-      if (env.NODE_ENV === 'production') {
-        throw ApiError.internal('Unable to validate password reset session at this time. Please try again.');
+    const redisKey = `pwd_reset_phone:${payload.jti}`;
+    if (isRedisReady && redis) {
+      const existingSession = await redis.get(redisKey);
+      if (!existingSession) {
+        throw ApiError.unauthorized('This password reset link has already been used or expired.');
       }
     }
 
-    // 2. Ensure selected account is part of the verified candidates
+    // 3. Ensure selected account is part of the verified candidates BEFORE consuming the session token
     if (!payload.candidateIds.includes(data.userId)) {
       throw ApiError.forbidden('Selected account does not belong to this verified mobile session.');
     }
 
-    // 3. Find the selected user and verify it is not a privileged account
+    // 4. Find the selected user and verify it is not a privileged account
     const user = await this.userRepository.findById(data.userId);
     if (!user) {
       throw ApiError.notFound('Selected account was not found.');
@@ -95,8 +98,19 @@ export class ResetPasswordPhoneConfirmUseCase {
       throw ApiError.unauthorized('This account has been deactivated or suspended. Please contact support.');
     }
 
-    // 4. Update ONLY this user's password (also increments tokenVersion)
+    // 5. Hash password first, then atomically consume the single-use reset token right before saving
     const hashedPassword = await hashPassword(data.newPassword);
+
+    if (isRedisReady && redis) {
+      const consumed = await redis.del(redisKey);
+      if (consumed === 0) {
+        throw ApiError.unauthorized('This password reset link has already been used or expired.');
+      }
+    } else if (env.NODE_ENV === 'production') {
+      throw ApiError.internal('Unable to validate password reset session at this time. Please try again.');
+    }
+
+    // 6. Update ONLY this user's password (also increments tokenVersion)
     user.updatePassword(hashedPassword);
     await this.userRepository.update(user.id, user);
 

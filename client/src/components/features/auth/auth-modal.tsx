@@ -8,6 +8,7 @@ import { useCartStore } from '@/store/useCartStore';
 import { useAuthModalStore } from '@/store/useAuthModalStore';
 import { authApi, CandidateAccount } from '@/api/auth';
 import { useMsg91Otp } from '@/hooks/useMsg91Otp';
+import { extractAuthErrorMessage } from '@/lib/password-validation';
 import { toast } from 'sonner';
 import {
   X,
@@ -207,12 +208,8 @@ export function AuthModal() {
         }
       }
     } catch (error: any) {
-      if (error.response?.status === 429) return;
-      if (error.response?.data?.errors && error.response.data.errors.length > 0) {
-        toast.error(error.response.data.errors[0].message);
-      } else {
-        toast.error(error.response?.data?.message || error?.message || 'Failed to verify OTP');
-      }
+      const msg = extractAuthErrorMessage(error, 'Failed to verify OTP');
+      if (msg) toast.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -239,8 +236,8 @@ export function AuthModal() {
         router.push(redirectUrl);
       }
     } catch (error: any) {
-      if (error.response?.status === 429) return;
-      toast.error(error.response?.data?.message || 'Failed to select account. Please try again.');
+      const msg = extractAuthErrorMessage(error, 'Failed to select account. Please try again.');
+      if (msg) toast.error(msg);
     } finally {
       setIsLoading(false);
       setSelectedAccountId(null);
@@ -339,11 +336,9 @@ export function AuthModal() {
               </p>
             </>
           ) : (
-            <>
-              <h2 className="text-2xl sm:text-[28px] font-normal tracking-tight text-gray-900 leading-tight">
-                Login / Sign Up
-              </h2>
-            </>
+            <h2 className="text-2xl sm:text-[28px] font-normal tracking-tight text-gray-900 leading-tight">
+              Login / Sign Up
+            </h2>
           )}
         </div>
 
