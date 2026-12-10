@@ -29,6 +29,10 @@ function mapToResponseDTO(offer: Offer, now: Date = new Date()): OfferResponseDT
   return {
     ...json,
     id: offer.id,
+    usedCount: offer.usedCount,
+    usageLimit: offer.usageLimit ?? null,
+    perUserLimit: offer.perUserLimit ?? null,
+    maxQuantityPerOrder: offer.maxQuantityPerOrder ?? null,
     createdAt: offer.createdAt,
     updatedAt: offer.updatedAt,
     isCurrentlyValid: offer.isCurrentlyValid(now),
@@ -67,6 +71,13 @@ export class CreateOfferUseCase implements IUseCase<CreateOfferRequestDTO, Offer
       badgeColor: input.badgeColor || null,
       priority: Number(input.priority || 0),
       isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+      usageLimit: input.usageLimit !== undefined && input.usageLimit !== null ? Number(input.usageLimit) : null,
+      usedCount: 0,
+      perUserLimit: input.perUserLimit !== undefined && input.perUserLimit !== null ? Number(input.perUserLimit) : null,
+      maxQuantityPerOrder:
+        input.maxQuantityPerOrder !== undefined && input.maxQuantityPerOrder !== null
+          ? Number(input.maxQuantityPerOrder)
+          : null,
     });
 
     const saved = await this.offerRepo.save(offer);
@@ -109,6 +120,9 @@ export class UpdateOfferUseCase implements IUseCase<{ id: string; data: UpdateOf
       badgeColor: input.data.badgeColor !== undefined ? input.data.badgeColor : currentProps.badgeColor,
       priority: input.data.priority !== undefined ? Number(input.data.priority) : currentProps.priority,
       isActive: input.data.isActive !== undefined ? Boolean(input.data.isActive) : currentProps.isActive,
+      usageLimit: input.data.usageLimit !== undefined ? input.data.usageLimit : currentProps.usageLimit,
+      perUserLimit: input.data.perUserLimit !== undefined ? input.data.perUserLimit : currentProps.perUserLimit,
+      maxQuantityPerOrder: input.data.maxQuantityPerOrder !== undefined ? input.data.maxQuantityPerOrder : currentProps.maxQuantityPerOrder,
       startDate: input.data.startDate !== undefined ? (input.data.startDate ? new Date(input.data.startDate) : null) : currentProps.startDate,
       endDate: input.data.endDate !== undefined ? (input.data.endDate ? new Date(input.data.endDate) : null) : currentProps.endDate,
       updatedAt: new Date(),
@@ -192,12 +206,9 @@ export class GetBestOfferForProductUseCase implements IUseCase<string, ProductBe
     const comparePrice = validComparePrices.length > 0 ? Math.max(...validComparePrices) : null;
 
     const now = new Date();
-    const applicableOffers = await this.offerRepo.findOffersForProduct(
-      product.id,
-      product.categoryId,
-      product.brandId,
-      now
-    );
+    const applicableOffers = (
+      await this.offerRepo.findOffersForProduct(product.id, product.categoryId, product.brandId, now)
+    ).filter((offer) => offer.isCurrentlyValid(now));
 
     let maxDiscountAmount = 0;
     let bestOffer: Offer | null = null;

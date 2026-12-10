@@ -23,7 +23,11 @@ import { Payment } from '../../domain/entities/payment.entity';
 import { IPaymentRepository } from '../../domain/repositories/payment.repository.interface';
 import { PaymentRepository } from '../../infrastructure/repositories/payment.repository';
 import { AtomicStockService } from '../../../inventory/application/services/atomic-stock.service';
-import { CheckoutPricingService } from '../../../orders/application/services/checkout-pricing.service';
+import {
+  CheckoutPricingService,
+  ClaimedOfferRecord,
+  releaseOrderOfferClaims,
+} from '../../../orders/application/services/checkout-pricing.service';
 import { toPaise } from '../../../orders/application/services/shipping-pricing.service';
 import { AuditLogService } from '../../../audit-logs/application/services/audit-log.service';
 import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entity';
@@ -158,9 +162,11 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
             await this.paymentRepo.atomicMarkFailed({ orderId: claimed._id.toString() });
           }
 
-          if (claimed.couponId) {
-            await this.pricingService.releaseCouponClaim(String(claimed.couponId));
-          }
+          await this.pricingService.releaseCheckoutOfferClaims({
+            userId,
+            couponId: claimed.couponId ? String(claimed.couponId) : null,
+            appliedOfferIds: Array.isArray((claimed as any).appliedOfferIds) ? (claimed as any).appliedOfferIds : [],
+          });
         }
       } catch (cleanupErr) {
         console.warn('Notice cleaning up stale pending orders:', cleanupErr);
@@ -198,9 +204,11 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
           await this.paymentRepo.atomicMarkFailed({ orderId: claimed.id });
         }
 
-        if (claimed.couponId) {
-          await this.pricingService.releaseCouponClaim(claimed.couponId);
-        }
+        await this.pricingService.releaseCheckoutOfferClaims({
+          userId,
+          couponId: claimed.couponId,
+          appliedOfferIds: claimed.appliedOfferIds,
+        });
       }
     }
 
@@ -292,17 +300,16 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
       reference: orderNumber,
     });
 
-    let couponClaimed = false;
+    let claimedOffers: ClaimedOfferRecord[] = [];
     let savedOrder: Order | null = null;
     try {
-      if (pricing.couponId) {
-        couponClaimed = await this.pricingService.atomicClaimCoupon(pricing.couponId);
-      }
+      claimedOffers = await this.pricingService.atomicClaimCheckoutOffers(userId, pricing);
 
       const order = Order.create({
         orderNumber,
         userId,
         couponId: pricing.couponId,
+        appliedOfferIds: pricing.appliedOfferIds,
         paymentId: null,
         subtotal: pricing.subtotal,
         discount: pricing.discount,
@@ -361,9 +368,9 @@ export class CreateRazorpayOrderUseCase implements IUseCase<CreateRazorpayOrderI
         keyId: env.RAZORPAY_KEY_ID,
       };
     } catch (error) {
-      // Compensating rollback: release stock, coupon claim, and fail pending order if gateway or payment record creation fails
-      if (couponClaimed && pricing.couponId) {
-        await this.pricingService.releaseCouponClaim(pricing.couponId);
+      // Compensating rollback: release stock, offer claims, and fail pending order if gateway or payment record creation fails
+      if (claimedOffers.length > 0) {
+        await this.pricingService.releaseCheckoutOfferClaims({ userId, claimedOffers });
       }
       if (savedOrder) {
         if (typeof this.orderRepo.atomicMarkPaymentFailed === 'function') {
@@ -666,9 +673,7 @@ export class RecordPaymentFailureUseCase implements IUseCase<RecordPaymentFailur
       }
     }
 
-    if (claimedOrder.couponId && this.offerRepo?.atomicDecrementUsage) {
-      await this.offerRepo.atomicDecrementUsage(claimedOrder.couponId).catch(() => undefined);
-    }
+    await releaseOrderOfferClaims(this.offerRepo, claimedOrder);
 
     return { success: true, message: 'Order marked as failed and stock released' };
   }

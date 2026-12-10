@@ -44,6 +44,7 @@ export function calculateBestOffer(
     if (!o.isActive) return false;
     if (o.startDate && new Date(o.startDate) > now) return false;
     if (o.endDate && new Date(o.endDate) < now) return false;
+    if (o.usageLimit != null && (o.usedCount ?? 0) >= o.usageLimit) return false;
 
     const matchesProduct = o.applicableProductIds && o.applicableProductIds.includes(prodIdStr);
     const matchesCategory = Boolean(

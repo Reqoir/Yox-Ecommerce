@@ -41,6 +41,10 @@ export interface Offer {
   badgeColor?: string | null;
   priority: number;
   isActive: boolean;
+  usageLimit?: number | null;
+  usedCount?: number;
+  perUserLimit?: number | null;
+  maxQuantityPerOrder?: number | null;
   createdAt: string;
   updatedAt: string;
   isCurrentlyValid?: boolean;
@@ -67,6 +71,9 @@ export interface CreateOfferDTO {
   badgeColor?: string | null;
   priority?: number;
   isActive?: boolean;
+  usageLimit?: number | null;
+  perUserLimit?: number | null;
+  maxQuantityPerOrder?: number | null;
 }
 
 export interface UpdateOfferDTO extends Partial<CreateOfferDTO> {}

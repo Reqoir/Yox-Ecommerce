@@ -24,7 +24,11 @@ import { AuditLogService } from '../../../audit-logs/application/services/audit-
 import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entity';
 import { NotificationService } from '../../../notifications/application/services/notification.service';
 import { AtomicStockService } from '../../../inventory/application/services/atomic-stock.service';
-import { CheckoutPricingService } from '../services/checkout-pricing.service';
+import {
+  CheckoutPricingService,
+  ClaimedOfferRecord,
+  releaseOrderOfferClaims,
+} from '../services/checkout-pricing.service';
 import { toPaise } from '../services/shipping-pricing.service';
 import {
   PlaceOrderRequestDTO,
@@ -50,6 +54,7 @@ export function mapToOrderResponseDTO(order: Order): OrderResponseDTO {
     orderNumber: order.orderNumber,
     userId: order.userId,
     couponId: order.couponId,
+    appliedOfferIds: order.appliedOfferIds,
     paymentId: order.paymentId,
     subtotal: order.subtotal,
     discount: order.discount,
@@ -213,18 +218,17 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
       reference: orderNumber,
     });
 
-    let couponClaimed = false;
+    let claimedOffers: ClaimedOfferRecord[] = [];
     let savedOrder: Order;
     try {
-      if (pricing.couponId) {
-        couponClaimed = await this.pricingService.atomicClaimCoupon(pricing.couponId);
-      }
+      claimedOffers = await this.pricingService.atomicClaimCheckoutOffers(userId, pricing);
 
       // Never trust client paymentStatus, paymentId, subtotal, discount, or totalAmount
       const order = Order.create({
         orderNumber,
         userId,
         couponId: pricing.couponId,
+        appliedOfferIds: pricing.appliedOfferIds,
         paymentId: null,
         subtotal: pricing.subtotal,
         discount: pricing.discount,
@@ -250,8 +254,8 @@ export class PlaceOrderUseCase implements IUseCase<{ userId: string; data: Place
 
       savedOrder = await this.orderRepo.save(order);
     } catch (error) {
-      if (couponClaimed && pricing.couponId) {
-        await this.pricingService.releaseCouponClaim(pricing.couponId);
+      if (claimedOffers.length > 0) {
+        await this.pricingService.releaseCheckoutOfferClaims({ userId, claimedOffers });
       }
       await this.atomicStockService
         .releaseOrderItems(reservationItems, {
@@ -561,9 +565,7 @@ export class CancelOrderUseCase implements IUseCase<{ id: string; userId?: strin
       }
     );
 
-    if (savedOrder.couponId && this.offerRepo?.atomicDecrementUsage) {
-      await this.offerRepo.atomicDecrementUsage(savedOrder.couponId).catch(() => undefined);
-    }
+    await releaseOrderOfferClaims(this.offerRepo, savedOrder);
 
     const actorInfo = await resolveActorDetails(input.actor || { id: input.userId, role: input.isAdmin ? 'ADMIN' : 'CUSTOMER' });
 

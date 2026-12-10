@@ -41,6 +41,7 @@ export interface IOfferDocument extends Document {
   usageLimit?: number | null;
   usedCount?: number;
   perUserLimit?: number | null;
+  maxQuantityPerOrder?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -96,6 +97,7 @@ const offerSchema = new Schema<IOfferDocument>(
     usageLimit: { type: Number, default: null, min: 0 },
     usedCount: { type: Number, default: 0, min: 0 },
     perUserLimit: { type: Number, default: null, min: 0 },
+    maxQuantityPerOrder: { type: Number, default: null, min: 1 },
   },
   {
     ...(baseSchemaOptions as any),

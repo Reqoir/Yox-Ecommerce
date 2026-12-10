@@ -52,6 +52,12 @@ export interface PricedCheckoutInputItem {
   imageUrl?: string | null;
 }
 
+export interface ClaimedOfferRecord {
+  offerId: string;
+  claimedGlobal: boolean;
+  claimedPerUser: boolean;
+}
+
 export interface CheckoutPricingResult {
   items: OrderItemSnapshot[];
   subtotal: number;
@@ -69,6 +75,8 @@ export interface CheckoutPricingResult {
     rule: ShippingRuleApplied;
   };
   couponId: string | null;
+  appliedOfferIds: string[];
+  offerPerUserLimits?: Record<string, number | null>;
   storeConfig: StoreCheckoutConfig;
 }
 
@@ -153,6 +161,31 @@ export function computeAuthoritativeTotalsPaise(params: {
     tax: fromPaise(taxPaise),
     totalAmount: fromPaise(totalAmountPaise),
   };
+}
+
+/**
+ * Releases both global usageLimit and per-user usage claims for all offers
+ * attached to a cancelled or failed order.
+ */
+export async function releaseOrderOfferClaims(
+  offerRepo: IOfferRepository | undefined,
+  order: { userId?: string | null; couponId?: string | null; appliedOfferIds?: string[] | null } | null | undefined
+): Promise<void> {
+  if (!offerRepo || !order) return;
+  const offerIds = Array.from(
+    new Set([
+      ...(Array.isArray(order.appliedOfferIds) ? order.appliedOfferIds : []),
+      ...(order.couponId ? [String(order.couponId)] : []),
+    ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+  );
+  for (const offerId of offerIds) {
+    if (offerRepo.atomicDecrementUsage) {
+      await offerRepo.atomicDecrementUsage(offerId).catch(() => undefined);
+    }
+    if (order.userId && offerRepo.atomicReleaseForUser) {
+      await offerRepo.atomicReleaseForUser(offerId, String(order.userId)).catch(() => undefined);
+    }
+  }
 }
 
 /**
@@ -305,7 +338,30 @@ export class CheckoutPricingService {
     }
 
     const resolvedLines: ResolvedLine[] = [];
-    const automaticOffers = await this.loadAutomaticOffers();
+    const rawAutomaticOffers = await this.loadAutomaticOffers();
+    const eligibleAutomaticOffers: Offer[] = [];
+
+    for (const offer of rawAutomaticOffers) {
+      if (!offer.isCurrentlyValid()) continue;
+      if (offer.usageLimit != null && offer.usedCount >= offer.usageLimit) continue;
+      if (offer.perUserLimit != null) {
+        if (offer.perUserLimit <= 0) continue;
+        if (offer.id) {
+          const userUsage = await this.getUserCouponUsage(input.userId, offer.id);
+          if (userUsage >= offer.perUserLimit) continue;
+        }
+      }
+      eligibleAutomaticOffers.push(offer);
+    }
+
+    const remainingOfferUnits = new Map<string, number>();
+    for (const offer of eligibleAutomaticOffers) {
+      if (offer.id && offer.maxQuantityPerOrder != null) {
+        remainingOfferUnits.set(offer.id, Math.max(0, offer.maxQuantityPerOrder));
+      }
+    }
+    const appliedOfferIdSet = new Set<string>();
+    const offerPerUserLimits: Record<string, number | null> = {};
 
     for (const rawItem of input.items) {
       if (!rawItem.variantId || typeof rawItem.variantId !== 'string') {
@@ -364,19 +420,36 @@ export class CheckoutPricingService {
       const lineSubtotal = Number((unitPrice * qty).toFixed(2));
       const displayName = variant.color ? `${variant.title || productName} - ${variant.color}` : productName;
 
-      // Automatic storefront offer (the price shown on product, cart and checkout pages)
+      // Automatic storefront offer (respecting global usageLimit, perUserLimit, and optional maxQuantityPerOrder)
+      const lineCandidateOffers = eligibleAutomaticOffers.filter((offer) => {
+        if (!offer.id || offer.maxQuantityPerOrder == null) return true;
+        return (remainingOfferUnits.get(offer.id) ?? 0) > 0;
+      });
       const auto = resolveAutomaticOfferDiscount(
         unitPrice,
         { productId: variant.productId, categoryId, brandId },
-        automaticOffers
+        lineCandidateOffers
       );
-      const autoLineDiscount = Number(Math.min(lineSubtotal, auto.unitDiscount * qty).toFixed(2));
+
+      let discountableQty = qty;
+      if (auto.offer && auto.offer.id && auto.offer.maxQuantityPerOrder != null) {
+        const rem = remainingOfferUnits.get(auto.offer.id) ?? 0;
+        discountableQty = Math.max(0, Math.min(qty, rem));
+        remainingOfferUnits.set(auto.offer.id, Math.max(0, rem - discountableQty));
+      }
+
+      const autoLineDiscount = Number(Math.min(lineSubtotal, auto.unitDiscount * discountableQty).toFixed(2));
+      const appliedAutoOfferId = autoLineDiscount > 0 && auto.offer?.id ? auto.offer.id : null;
+      if (appliedAutoOfferId && auto.offer) {
+        appliedOfferIdSet.add(appliedAutoOfferId);
+        offerPerUserLimits[appliedAutoOfferId] = auto.offer.perUserLimit ?? null;
+      }
 
       resolvedLines.push({
         productId: variant.productId,
         categoryId,
         brandId,
-        autoOfferId: auto.offer?.id ?? null,
+        autoOfferId: appliedAutoOfferId,
         snapshot: {
           productId: variant.productId,
           variantId: variant.id,
@@ -420,6 +493,9 @@ export class CheckoutPricingService {
         throw new ValidationError('This coupon has reached its maximum usage limit');
       }
       if (offer.perUserLimit != null) {
+        if (offer.perUserLimit <= 0) {
+          throw new ValidationError('This coupon is no longer available');
+        }
         const userUsage = await this.getUserCouponUsage(input.userId, offer.id || couponKey);
         if (userUsage >= offer.perUserLimit) {
           throw new ValidationError('You have already reached the per-user usage limit for this coupon');
@@ -442,9 +518,19 @@ export class CheckoutPricingService {
       // Never stack the same offer twice on a line it already discounts automatically
       const eligibleLines = scopedLines.filter((l) => !offer.id || l.autoOfferId !== offer.id);
 
-      // Coupons apply to the amount still payable after automatic offers
+      let couponRemainingUnits = offer.maxQuantityPerOrder != null ? offer.maxQuantityPerOrder : Infinity;
+      const lineEligibleNets = eligibleLines.map((line) => {
+        const lineNet = netOf(line);
+        if (!Number.isFinite(couponRemainingUnits)) return lineNet;
+        const lineQty = Math.max(1, line.snapshot.quantity || 1);
+        const cappedQty = Math.max(0, Math.min(lineQty, couponRemainingUnits));
+        couponRemainingUnits = Math.max(0, couponRemainingUnits - cappedQty);
+        return Number(((lineNet * cappedQty) / lineQty).toFixed(2));
+      });
+
+      // Coupons apply to the amount still payable after automatic offers (and maxQuantityPerOrder if configured)
       const eligibleSubtotal = Number(
-        eligibleLines.reduce((sum, line) => sum + netOf(line), 0).toFixed(2)
+        lineEligibleNets.reduce((sum, net) => sum + net, 0).toFixed(2)
       );
 
       if (eligibleSubtotal <= 0) {
@@ -470,6 +556,9 @@ export class CheckoutPricingService {
 
       couponDiscount = Number(Math.max(0, Math.min(eligibleSubtotal, rawDiscount)).toFixed(2));
       validatedCouponId = offer.id || couponKey;
+      if (validatedCouponId) {
+        offerPerUserLimits[validatedCouponId] = offer.perUserLimit ?? null;
+      }
 
       // Proportionally allocate the coupon on top of any automatic line discount
       if (couponDiscount > 0 && eligibleLines.length > 0) {
@@ -478,7 +567,7 @@ export class CheckoutPricingService {
           const share =
             index === eligibleLines.length - 1
               ? Number(Math.max(0, couponDiscount - allocated).toFixed(2))
-              : Number(((netOf(line) / eligibleSubtotal) * couponDiscount).toFixed(2));
+              : Number(((lineEligibleNets[index] / eligibleSubtotal) * couponDiscount).toFixed(2));
           allocated = Number((allocated + share).toFixed(2));
           line.snapshot.discount = Number(Math.min(line.snapshot.subtotal, line.snapshot.discount + share).toFixed(2));
         });
@@ -508,6 +597,8 @@ export class CheckoutPricingService {
         rule: totals.shippingResult.rule,
       },
       couponId: validatedCouponId,
+      appliedOfferIds: Array.from(appliedOfferIdSet),
+      offerPerUserLimits,
       storeConfig,
     };
   }
@@ -525,30 +616,159 @@ export class CheckoutPricingService {
     if (this.customCountUserCouponUsage) {
       return this.customCountUserCouponUsage(userId, couponId);
     }
+    if (this.offerRepo?.getUserUsageCount && mongoose.connection.readyState === 1) {
+      return this.offerRepo.getUserUsageCount(couponId, userId);
+    }
     if (mongoose.connection.readyState !== 1) return 0;
     return OrderModel.countDocuments({
       userId,
-      couponId,
       orderStatus: { $ne: 'CANCELLED' },
       paymentStatus: { $ne: 'FAILED' },
+      $or: [{ couponId }, { appliedOfferIds: couponId }],
     }).exec();
   }
 
-  public async atomicClaimCoupon(offerId: string | null | undefined): Promise<boolean> {
-    if (!offerId || !this.offerRepo?.atomicIncrementUsage) {
+  public async atomicClaimCoupon(
+    offerId: string | null | undefined,
+    options?: { userId?: string | null; perUserLimit?: number | null }
+  ): Promise<boolean> {
+    if (!offerId || !this.offerRepo) {
       return false;
     }
-    const updated = await this.offerRepo.atomicIncrementUsage(offerId);
-    if (!updated) {
-      throw new ValidationError('This coupon has reached its maximum usage limit or is no longer active');
+
+    let perUserLimit = options?.perUserLimit;
+    if (perUserLimit === undefined && options?.userId && this.offerRepo.atomicClaimForUser) {
+      const found = await this.offerRepo.findById(offerId).catch(() => null);
+      perUserLimit = found?.perUserLimit ?? null;
     }
-    return true;
+
+    let perUserClaimed = false;
+    if (options?.userId && perUserLimit != null && this.offerRepo.atomicClaimForUser) {
+      perUserClaimed = await this.offerRepo.atomicClaimForUser(offerId, options.userId, perUserLimit);
+      if (!perUserClaimed) {
+        throw new ValidationError('You have already reached the per-user usage limit for this offer');
+      }
+    }
+
+    if (this.offerRepo.atomicIncrementUsage) {
+      const updated = await this.offerRepo.atomicIncrementUsage(offerId);
+      if (!updated) {
+        if (perUserClaimed && options?.userId && this.offerRepo.atomicReleaseForUser) {
+          await this.offerRepo.atomicReleaseForUser(offerId, options.userId).catch(() => undefined);
+        }
+        throw new ValidationError('This coupon has reached its maximum usage limit or is no longer active');
+      }
+      return true;
+    }
+
+    return perUserClaimed;
   }
 
-  public async releaseCouponClaim(offerId: string | null | undefined): Promise<void> {
-    if (!offerId || !this.offerRepo?.atomicDecrementUsage) {
+  public async releaseCouponClaim(offerId: string | null | undefined, userId?: string | null): Promise<void> {
+    if (!offerId || !this.offerRepo) {
       return;
     }
-    await this.offerRepo.atomicDecrementUsage(offerId).catch(() => undefined);
+    if (this.offerRepo.atomicDecrementUsage) {
+      await this.offerRepo.atomicDecrementUsage(offerId).catch(() => undefined);
+    }
+    if (userId && this.offerRepo.atomicReleaseForUser) {
+      await this.offerRepo.atomicReleaseForUser(offerId, userId).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Atomically claims all offers used in a checkout pricing result (both promo coupon
+   * and any automatic storefront offers), rolling back prior claims if any offer fails.
+   */
+  public async atomicClaimCheckoutOffers(
+    userId: string,
+    pricing: Pick<CheckoutPricingResult, 'couponId' | 'appliedOfferIds' | 'offerPerUserLimits'>
+  ): Promise<ClaimedOfferRecord[]> {
+    if (!this.offerRepo) return [];
+
+    const offerIds = Array.from(
+      new Set([
+        ...(pricing.appliedOfferIds || []),
+        ...(pricing.couponId ? [pricing.couponId] : []),
+      ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+    );
+
+    const claimed: ClaimedOfferRecord[] = [];
+    try {
+      for (const offerId of offerIds) {
+        let perUserLimit = pricing.offerPerUserLimits?.[offerId];
+        if (perUserLimit === undefined && this.offerRepo.findById) {
+          const found = await this.offerRepo.findById(offerId).catch(() => null);
+          perUserLimit = found?.perUserLimit ?? null;
+        }
+
+        let claimedPerUser = false;
+        if (perUserLimit != null && userId && this.offerRepo.atomicClaimForUser) {
+          claimedPerUser = await this.offerRepo.atomicClaimForUser(offerId, userId, perUserLimit);
+          if (!claimedPerUser) {
+            throw new ConflictError('You have already reached the per-user usage limit for an offer in your cart.');
+          }
+        }
+
+        let claimedGlobal = false;
+        if (this.offerRepo.atomicIncrementUsage) {
+          const updated = await this.offerRepo.atomicIncrementUsage(offerId);
+          if (!updated) {
+            if (claimedPerUser && userId && this.offerRepo.atomicReleaseForUser) {
+              await this.offerRepo.atomicReleaseForUser(offerId, userId).catch(() => undefined);
+            }
+            throw new ConflictError(
+              'An offer or coupon in your order has just reached its usage limit. Please review your updated price.'
+            );
+          }
+          claimedGlobal = true;
+        }
+
+        if (claimedGlobal || claimedPerUser) {
+          claimed.push({ offerId, claimedGlobal, claimedPerUser });
+        }
+      }
+      return claimed;
+    } catch (error) {
+      await this.releaseCheckoutOfferClaims({ userId, claimedOffers: claimed });
+      throw error;
+    }
+  }
+
+  public async releaseCheckoutOfferClaims(params: {
+    userId?: string | null;
+    couponId?: string | null;
+    appliedOfferIds?: string[] | null;
+    claimedOffers?: ClaimedOfferRecord[];
+  }): Promise<void> {
+    if (!this.offerRepo) return;
+
+    if (params.claimedOffers && params.claimedOffers.length > 0) {
+      for (const record of params.claimedOffers) {
+        if (record.claimedGlobal && this.offerRepo.atomicDecrementUsage) {
+          await this.offerRepo.atomicDecrementUsage(record.offerId).catch(() => undefined);
+        }
+        if (record.claimedPerUser && params.userId && this.offerRepo.atomicReleaseForUser) {
+          await this.offerRepo.atomicReleaseForUser(record.offerId, params.userId).catch(() => undefined);
+        }
+      }
+      return;
+    }
+
+    const offerIds = Array.from(
+      new Set([
+        ...(params.appliedOfferIds || []),
+        ...(params.couponId ? [params.couponId] : []),
+      ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0))
+    );
+
+    for (const offerId of offerIds) {
+      if (this.offerRepo.atomicDecrementUsage) {
+        await this.offerRepo.atomicDecrementUsage(offerId).catch(() => undefined);
+      }
+      if (params.userId && this.offerRepo.atomicReleaseForUser) {
+        await this.offerRepo.atomicReleaseForUser(offerId, params.userId).catch(() => undefined);
+      }
+    }
   }
 }

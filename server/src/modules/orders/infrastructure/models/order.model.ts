@@ -29,6 +29,7 @@ export interface IOrderDocument extends Document {
   orderNumber: string;
   userId: string;
   couponId?: string | null;
+  appliedOfferIds?: string[];
   paymentId?: string | null;
   subtotal: number;
   discount: number;
@@ -120,6 +121,7 @@ const orderSchema = new Schema<IOrderDocument>(
     orderNumber: { type: String, required: true, unique: true, index: true, immutable: true },
     userId: { type: String, required: true, immutable: true },
     couponId: { type: String, default: null, immutable: true },
+    appliedOfferIds: { type: [String], default: [], immutable: true },
     paymentId: { type: String, default: null },
     subtotal: { type: Number, required: true, default: 0, immutable: true },
     discount: { type: Number, required: true, default: 0, immutable: true },

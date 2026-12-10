@@ -40,6 +40,12 @@ const offerBannerSchema = z.object({
   position: z.enum(['HERO', 'BANNER_STRIP', 'EXCLUSIVE', 'POPUP']).default('HERO'),
 });
 
+const optionalNullableInt = (minVal: number) =>
+  z.preprocess(
+    (val) => (val === '' || val === null ? null : val === undefined ? undefined : Number(val)),
+    z.number().finite().int().min(minVal).nullable().optional()
+  );
+
 const offerBaseSchema = z.object({
   title: z.string().trim().min(2, 'Offer title must be at least 2 characters').max(200),
   description: z.string().trim().max(1000).optional().nullable(),
@@ -60,6 +66,9 @@ const offerBaseSchema = z.object({
   badgeColor: z.string().trim().max(50).optional().nullable(),
   priority: z.coerce.number().int().min(0).max(10000).optional(),
   isActive: z.boolean().optional(),
+  usageLimit: optionalNullableInt(0),
+  perUserLimit: optionalNullableInt(0),
+  maxQuantityPerOrder: optionalNullableInt(1),
 });
 
 export const createOfferSchema = offerBaseSchema.superRefine((data, ctx) => {
@@ -102,6 +111,9 @@ export interface CreateOfferRequestDTO {
   badgeColor?: string | null;
   priority?: number;
   isActive?: boolean;
+  usageLimit?: number | null;
+  perUserLimit?: number | null;
+  maxQuantityPerOrder?: number | null;
 }
 
 export interface UpdateOfferRequestDTO extends Partial<CreateOfferRequestDTO> {}
@@ -127,6 +139,10 @@ export interface OfferResponseDTO {
   badgeColor?: string | null;
   priority: number;
   isActive: boolean;
+  usageLimit?: number | null;
+  usedCount: number;
+  perUserLimit?: number | null;
+  maxQuantityPerOrder?: number | null;
   createdAt: Date;
   updatedAt: Date;
   // Computed fields

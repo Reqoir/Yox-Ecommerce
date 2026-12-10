@@ -69,6 +69,7 @@ export interface OrderProps extends EntityProps {
   orderNumber: string;
   userId: string;
   couponId?: string | null;
+  appliedOfferIds?: string[];
   paymentId?: string | null;
   subtotal: number;
   discount: number;
@@ -103,6 +104,7 @@ export class Order extends BaseEntity<OrderProps> {
   private constructor(props: OrderProps) {
     super({
       ...props,
+      appliedOfferIds: Array.isArray(props.appliedOfferIds) ? [...props.appliedOfferIds] : [],
       shippingAddress: { ...props.shippingAddress },
       items: props.items ? props.items.map(item => ({ ...item })) : [],
       cancellationBankDetails: props.cancellationBankDetails ? { ...props.cancellationBankDetails } : null,
@@ -113,6 +115,7 @@ export class Order extends BaseEntity<OrderProps> {
   get orderNumber(): string { return this._props.orderNumber; }
   get userId(): string { return this._props.userId; }
   get couponId(): string | null | undefined { return this._props.couponId; }
+  get appliedOfferIds(): string[] { return this._props.appliedOfferIds ? [...this._props.appliedOfferIds] : []; }
   get paymentId(): string | null | undefined { return this._props.paymentId; }
   get subtotal(): number { return this._props.subtotal; }
   get discount(): number { return this._props.discount; }

@@ -28,6 +28,7 @@ import { AuditLogService } from '../../../audit-logs/application/services/audit-
 import { AuditAction } from '../../../audit-logs/domain/entities/audit-log.entity';
 import { IOfferRepository } from '../../../offers/domain/repositories/offer.repository.interface';
 import { OfferRepository } from '../../../offers/infrastructure/repositories/offer.repository';
+import { releaseOrderOfferClaims } from '../../../orders/application/services/checkout-pricing.service';
 
 export interface WebhookEventDeduplicator {
   recordIfNew(entry: {
@@ -363,9 +364,7 @@ export class HandleRazorpayWebhookUseCase {
       }
     );
 
-    if (failedOrder.couponId && this.offerRepo?.atomicDecrementUsage) {
-      await this.offerRepo.atomicDecrementUsage(failedOrder.couponId).catch(() => undefined);
-    }
+    await releaseOrderOfferClaims(this.offerRepo, failedOrder);
 
     return { received: true, event: eventType, orderId: failedOrder.id };
   }

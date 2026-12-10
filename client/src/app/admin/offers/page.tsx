@@ -103,6 +103,9 @@ export default function AdminOffersPage() {
   const [discountValue, setDiscountValue] = useState<number>(10);
   const [minOrderValue, setMinOrderValue] = useState<string>('');
   const [maxDiscountAmount, setMaxDiscountAmount] = useState<string>('');
+  const [usageLimit, setUsageLimit] = useState<string>('');
+  const [perUserLimit, setPerUserLimit] = useState<string>('');
+  const [maxQuantityPerOrder, setMaxQuantityPerOrder] = useState<string>('');
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [selectedBrandIds, setSelectedBrandIds] = useState<string[]>([]);
@@ -241,6 +244,9 @@ export default function AdminOffersPage() {
     setDiscountValue(15);
     setMinOrderValue('');
     setMaxDiscountAmount('');
+    setUsageLimit('');
+    setPerUserLimit('');
+    setMaxQuantityPerOrder('');
     setSelectedProductIds([]);
     setSelectedCategoryIds([]);
     setSelectedBrandIds([]);
@@ -277,6 +283,9 @@ export default function AdminOffersPage() {
     setDiscountValue(offer.discountValue);
     setMinOrderValue(offer.minOrderValue ? String(offer.minOrderValue) : '');
     setMaxDiscountAmount(offer.maxDiscountAmount ? String(offer.maxDiscountAmount) : '');
+    setUsageLimit(offer.usageLimit != null ? String(offer.usageLimit) : '');
+    setPerUserLimit(offer.perUserLimit != null ? String(offer.perUserLimit) : '');
+    setMaxQuantityPerOrder(offer.maxQuantityPerOrder != null ? String(offer.maxQuantityPerOrder) : '');
     setSelectedProductIds(offer.applicableProductIds || []);
     setSelectedCategoryIds(offer.applicableCategoryIds || []);
     setSelectedBrandIds(offer.applicableBrandIds || []);
@@ -324,6 +333,23 @@ export default function AdminOffersPage() {
       return;
     }
 
+    const parsedUsageLimit = usageLimit.trim() !== '' ? Number(usageLimit) : null;
+    const parsedPerUserLimit = perUserLimit.trim() !== '' ? Number(perUserLimit) : null;
+    const parsedMaxQtyPerOrder = maxQuantityPerOrder.trim() !== '' ? Number(maxQuantityPerOrder) : null;
+
+    if (parsedUsageLimit !== null && (!Number.isInteger(parsedUsageLimit) || parsedUsageLimit < 0)) {
+      toast.error('Total usage limit must be a non-negative whole number');
+      return;
+    }
+    if (parsedPerUserLimit !== null && (!Number.isInteger(parsedPerUserLimit) || parsedPerUserLimit < 1)) {
+      toast.error('Per-user limit must be a whole number of at least 1');
+      return;
+    }
+    if (parsedMaxQtyPerOrder !== null && (!Number.isInteger(parsedMaxQtyPerOrder) || parsedMaxQtyPerOrder < 1)) {
+      toast.error('Max units per order must be a whole number of at least 1');
+      return;
+    }
+
     const payload: CreateOfferDTO = {
       title: title.trim(),
       description: description.trim() || null,
@@ -333,6 +359,9 @@ export default function AdminOffersPage() {
       discountValue: Number(discountValue),
       minOrderValue: minOrderValue ? Number(minOrderValue) : null,
       maxDiscountAmount: maxDiscountAmount ? Number(maxDiscountAmount) : null,
+      usageLimit: parsedUsageLimit,
+      perUserLimit: parsedPerUserLimit,
+      maxQuantityPerOrder: parsedMaxQtyPerOrder,
       applicableProductIds: selectedProductIds,
       applicableCategoryIds: selectedCategoryIds,
       applicableBrandIds: selectedBrandIds,
@@ -618,15 +647,23 @@ export default function AdminOffersPage() {
                               </CardTitle>
                             </div>
                           </div>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                              offer.isActive
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-muted text-muted-foreground'
-                            }`}
-                          >
-                            {offer.isActive ? 'Active' : 'Inactive'}
-                          </span>
+                          {(() => {
+                            const isExhausted =
+                              offer.usageLimit != null && (offer.usedCount ?? 0) >= offer.usageLimit;
+                            return (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                  !offer.isActive
+                                    ? 'bg-muted text-muted-foreground'
+                                    : isExhausted
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                }`}
+                              >
+                                {!offer.isActive ? 'Inactive' : isExhausted ? 'Limit Reached' : 'Active'}
+                              </span>
+                            );
+                          })()}
                         </div>
                         {offer.description && (
                           <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{offer.description}</p>
@@ -676,6 +713,29 @@ export default function AdminOffersPage() {
                           {offer.offerType === 'CELEBRATION' && (
                             <p>🎉 Celebration event with auto-applied savings</p>
                           )}
+                        </div>
+
+                        {/* Usage Limits & Redemptions */}
+                        <div className="pt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="text-muted-foreground font-medium">
+                            Used:{' '}
+                            <span className="font-bold text-foreground">
+                              {offer.usedCount ?? 0}
+                              {offer.usageLimit != null ? ` / ${offer.usageLimit}` : ' (Unlimited)'}
+                            </span>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {offer.perUserLimit != null && (
+                              <span className="px-2 py-0.5 rounded bg-muted text-foreground font-semibold">
+                                Max {offer.perUserLimit}/user
+                              </span>
+                            )}
+                            {offer.maxQuantityPerOrder != null && (
+                              <span className="px-2 py-0.5 rounded bg-muted text-foreground font-semibold">
+                                Max {offer.maxQuantityPerOrder} qty/order
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </CardContent>
                     </div>
@@ -889,6 +949,63 @@ export default function AdminOffersPage() {
                       onChange={(e) => setMaxDiscountAmount(e.target.value)}
                       className="w-full px-3 py-1.5 text-sm border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-[#1A2E4C]/20"
                     />
+                  </div>
+                </div>
+
+                {/* Usage Limits & Per-User Caps */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-border/60">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">
+                      Total Usage Limit (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      placeholder="Unlimited"
+                      value={usageLimit}
+                      onChange={(e) => setUsageLimit(e.target.value)}
+                      className="w-full px-3 py-1.5 text-sm border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-[#1A2E4C]/20"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Max total orders storewide
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">
+                      Limit Per User (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      placeholder="Unlimited"
+                      value={perUserLimit}
+                      onChange={(e) => setPerUserLimit(e.target.value)}
+                      className="w-full px-3 py-1.5 text-sm border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-[#1A2E4C]/20"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Max orders per customer
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">
+                      Max Units Per Order (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      placeholder="Unlimited"
+                      value={maxQuantityPerOrder}
+                      onChange={(e) => setMaxQuantityPerOrder(e.target.value)}
+                      className="w-full px-3 py-1.5 text-sm border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-[#1A2E4C]/20"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Cap discounted qty per order
+                    </p>
                   </div>
                 </div>
               </div>

@@ -8,8 +8,19 @@
 import { IOfferRepository } from '../../domain/repositories/offer.repository.interface';
 import { Offer } from '../../domain/entities/offer.entity';
 import { OfferModel, IOfferDocument } from '../models/offer.model';
+import { OfferUsageModel } from '../models/offer-usage.model';
+import { OrderModel } from '../../../orders/infrastructure/models/order.model';
+import { invalidateCache } from '../../../../presentation/http/middleware/cache.middleware';
 import { Types } from 'mongoose';
 import { escapeRegex } from '@shared/utils/validation.helper';
+
+const NOT_EXHAUSTED_FILTER = {
+  $or: [
+    { usageLimit: null },
+    { usageLimit: { $exists: false } },
+    { $expr: { $lt: [{ $ifNull: ['$usedCount', 0] }, '$usageLimit'] } },
+  ],
+};
 
 export class OfferRepository implements IOfferRepository {
   private mapToDomain(doc: IOfferDocument): Offer {
@@ -38,6 +49,7 @@ export class OfferRepository implements IOfferRepository {
       usageLimit: data.usageLimit ?? null,
       usedCount: data.usedCount ?? 0,
       perUserLimit: data.perUserLimit ?? null,
+      maxQuantityPerOrder: data.maxQuantityPerOrder ?? null,
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
     });
@@ -56,7 +68,9 @@ export class OfferRepository implements IOfferRepository {
     }
 
     if (id && Types.ObjectId.isValid(id)) {
-      const updated = await OfferModel.findByIdAndUpdate(id, rest, { new: true }).exec();
+      // Never allow ordinary metadata edits to overwrite live atomic usedCount counters
+      const { usedCount: _usedCount, ...mutableFields } = rest as Record<string, any>;
+      const updated = await OfferModel.findByIdAndUpdate(id, mutableFields, { new: true }).exec();
       if (!updated) throw new Error('Offer not found');
       return this.mapToDomain(updated);
     } else {
@@ -121,6 +135,7 @@ export class OfferRepository implements IOfferRepository {
       $and: [
         { $or: [{ startDate: null }, { startDate: { $lte: now } }, { startDate: { $lte: nowIso } }] },
         { $or: [{ endDate: null }, { endDate: { $gte: now } }, { endDate: { $gte: nowIso } }] },
+        NOT_EXHAUSTED_FILTER,
       ],
     };
 
@@ -136,6 +151,7 @@ export class OfferRepository implements IOfferRepository {
       $and: [
         { $or: [{ startDate: null }, { startDate: { $lte: now } }, { startDate: { $lte: nowIso } }] },
         { $or: [{ endDate: null }, { endDate: { $gte: now } }, { endDate: { $gte: nowIso } }] },
+        NOT_EXHAUSTED_FILTER,
       ],
     };
 
@@ -172,6 +188,7 @@ export class OfferRepository implements IOfferRepository {
       $and: [
         { $or: [{ startDate: null }, { startDate: { $lte: now } }, { startDate: { $lte: nowIso } }] },
         { $or: [{ endDate: null }, { endDate: { $gte: now } }, { endDate: { $gte: nowIso } }] },
+        NOT_EXHAUSTED_FILTER,
         { $or: orConditions },
       ],
     };
@@ -190,25 +207,94 @@ export class OfferRepository implements IOfferRepository {
         $and: [
           { $or: [{ startDate: null }, { startDate: { $lte: now } }] },
           { $or: [{ endDate: null }, { endDate: { $gte: now } }] },
-          {
-            $or: [
-              { usageLimit: null },
-              { usageLimit: { $exists: false } },
-              { $expr: { $lt: [{ $ifNull: ['$usedCount', 0] }, '$usageLimit'] } },
-            ],
-          },
+          NOT_EXHAUSTED_FILTER,
         ],
       },
       { $inc: { usedCount: 1 }, $set: { updatedAt: now } },
       { new: true }
     ).exec();
+    if (doc) {
+      invalidateCache('offers:*').catch(() => undefined);
+    }
     return doc ? this.mapToDomain(doc) : null;
   }
 
   async atomicDecrementUsage(offerId: string): Promise<void> {
     if (!Types.ObjectId.isValid(offerId)) return;
-    await OfferModel.findOneAndUpdate(
+    const doc = await OfferModel.findOneAndUpdate(
       { _id: offerId, usedCount: { $gt: 0 } },
+      { $inc: { usedCount: -1 }, $set: { updatedAt: new Date() } }
+    ).exec();
+    if (doc) {
+      invalidateCache('offers:*').catch(() => undefined);
+    }
+  }
+
+  private async countLegacyUserOrders(offerId: string, userId: string): Promise<number> {
+    return OrderModel.countDocuments({
+      userId,
+      orderStatus: { $ne: 'CANCELLED' },
+      $or: [{ couponId: offerId }, { appliedOfferIds: offerId }],
+    }).exec();
+  }
+
+  async getUserUsageCount(offerId: string, userId: string): Promise<number> {
+    if (!offerId || !userId) return 0;
+    const usageDoc = await OfferUsageModel.findOne({ offerId, userId }).lean().exec();
+    if (usageDoc && typeof usageDoc.usedCount === 'number') {
+      return usageDoc.usedCount;
+    }
+    return this.countLegacyUserOrders(offerId, userId);
+  }
+
+  async atomicClaimForUser(offerId: string, userId: string, perUserLimit: number): Promise<boolean> {
+    if (!offerId || !userId || !Number.isFinite(perUserLimit) || perUserLimit <= 0) {
+      return false;
+    }
+    const now = new Date();
+
+    // Hot path: atomic conditional increment on existing ledger doc
+    const updated = await OfferUsageModel.findOneAndUpdate(
+      { offerId, userId, usedCount: { $lt: perUserLimit } },
+      { $inc: { usedCount: 1 }, $set: { updatedAt: now } },
+      { new: true }
+    ).exec();
+    if (updated) return true;
+
+    // If the ledger doc already exists, the user has reached perUserLimit
+    const existing = await OfferUsageModel.findOne({ offerId, userId }).lean().exec();
+    if (existing) return false;
+
+    // First-time ledger initialization (seed from legacy orders if any existed before ledger)
+    const legacyCount = await this.countLegacyUserOrders(offerId, userId);
+    if (legacyCount >= perUserLimit) {
+      try {
+        await OfferUsageModel.create({ offerId, userId, usedCount: legacyCount });
+      } catch {}
+      return false;
+    }
+
+    try {
+      await OfferUsageModel.create({ offerId, userId, usedCount: legacyCount + 1 });
+      return true;
+    } catch (err: any) {
+      // Concurrent first-time creation won E11000 unique index race — retry atomic bounded increment
+      if (err?.code === 11000) {
+        const raced = await OfferUsageModel.findOneAndUpdate(
+          { offerId, userId, usedCount: { $lt: perUserLimit } },
+          { $inc: { usedCount: 1 }, $set: { updatedAt: new Date() } },
+          { new: true }
+        ).exec();
+        return Boolean(raced);
+      }
+      throw err;
+    }
+  }
+
+  async atomicReleaseForUser(offerId: string, userId: string): Promise<void> {
+    if (!offerId || !userId) return;
+    await OfferUsageModel.findOneAndUpdate(
+      { offerId, userId, usedCount: { $gt: 0 } },
       { $inc: { usedCount: -1 }, $set: { updatedAt: new Date() } }
     ).exec();
   }

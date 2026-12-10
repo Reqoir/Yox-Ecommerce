@@ -44,6 +44,7 @@ export interface OfferProps {
   usageLimit?: number | null;
   usedCount?: number;
   perUserLimit?: number | null;
+  maxQuantityPerOrder?: number | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -91,6 +92,7 @@ export class Offer {
   get usageLimit(): number | null | undefined { return this.props.usageLimit; }
   get usedCount(): number { return this.props.usedCount ?? 0; }
   get perUserLimit(): number | null | undefined { return this.props.perUserLimit; }
+  get maxQuantityPerOrder(): number | null | undefined { return this.props.maxQuantityPerOrder; }
   get createdAt(): Date { return this.props.createdAt || new Date(); }
   get updatedAt(): Date { return this.props.updatedAt || new Date(); }
 
@@ -98,6 +100,7 @@ export class Offer {
     if (!this.props.isActive) return false;
     if (this.props.startDate && new Date(this.props.startDate) > now) return false;
     if (this.props.endDate && new Date(this.props.endDate) < now) return false;
+    if (this.props.usageLimit != null && (this.props.usedCount ?? 0) >= this.props.usageLimit) return false;
     return true;
   }
 

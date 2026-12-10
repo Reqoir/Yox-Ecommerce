@@ -48,6 +48,7 @@ export interface OrderResponseDTO {
   orderNumber: string;
   userId: string;
   couponId?: string | null;
+  appliedOfferIds?: string[];
   paymentId?: string | null;
   subtotal: number;
   discount: number;

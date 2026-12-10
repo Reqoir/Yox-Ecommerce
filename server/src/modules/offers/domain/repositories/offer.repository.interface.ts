@@ -15,5 +15,8 @@ export interface IOfferRepository {
   findOffersForProduct(productId: string, categoryId?: string | null, brandId?: string | null, now?: Date): Promise<Offer[]>;
   atomicIncrementUsage?(offerId: string): Promise<Offer | null>;
   atomicDecrementUsage?(offerId: string): Promise<void>;
+  atomicClaimForUser?(offerId: string, userId: string, perUserLimit: number): Promise<boolean>;
+  atomicReleaseForUser?(offerId: string, userId: string): Promise<void>;
+  getUserUsageCount?(offerId: string, userId: string): Promise<number>;
   delete(id: string): Promise<boolean>;
 }
